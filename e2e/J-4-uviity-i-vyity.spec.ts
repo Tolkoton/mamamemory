@@ -3,7 +3,7 @@
  * (.engine/journeys/J-4-uviity-i-vyity.md, v1, the owner's «Все так» of 2026-11-19).
  *
  * Written by the slice tester in mode `journey`, blind to the code. It touches only what is public: the URL,
- * the visible text, the screen's `data-state`, and the browser's own trip to Google.
+ * the visible text, the screen's `data-state`, the browser's own trip to Google, and its microphone.
  *
  * The readings it takes are the questions of its hand-in. The file is sealed only after they are answered.
  *  Q1  `data-state` carries the kind of the journey's state (the column «Вид»): S1 and S6 `ideal`; S3, S7 and S8
@@ -18,6 +18,13 @@
  *      Google's own is involved: «Cancel» is `error=access_denied`, a failure is an `error`, and «Continue» brings a
  *      code this spec made up. The halves that need Google to sign someone in are the owner's walk
  *      (owner_walk.py walk-card j-4): AC-1 and AC-2 after the ticks, AC-4's conversation, and AC-10's account B.
+ *      How (objection round 1, sign-out-phrase): the app sends the browser to Google by its server's redirects, and
+ *      Playwright hands a route only the first address of a redirect chain. So every page of the app the browser
+ *      opens is fetched here one hop at a time, and a redirect goes on as a navigation of its own, which a route
+ *      sees: what the app asked Google for arrives at the stand-in for Google, and the browser never reaches Google.
+ *  Voice: she speaks a phrase the way J-1 walks it (J-4 S1 «говорить → J-1»; J-1 steps 2–4): 🎤, the browser's fake
+ *      microphone, ➤, /api/transcribe answered with the phrase (200 {text}), then ➤ again once «Перевірте текст і
+ *      натисніть ➤ ще раз.» is shown. The journey shows no text field (objection round 1, sign-out-phrase).
  *  Q4  A made-up code after more than 30 minutes is «задовго» (S7), not «не вдався» (S8).
  *  Q5  AC-8: the browser keeps the sign-in for more than 8 days, and opening the app with it shows the conversation.
  *  Q6  AC-12: the walker signs in again with its own login file, in the same browser.
@@ -34,9 +41,12 @@ const APP_HOST = new URL(BASE_URL).host;
 const STORAGE_STATE = process.env.E2E_STORAGE_STATE;
 const TEST_ACCOUNT_EMAIL = 'walker@mamamemory.invalid'; // Q2: the walker's address (walker-mode, WALKER_EMAIL)
 
-const MINUTE = 60_000;
+const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
 const DAY_S = 24 * 60 * 60;
 const GOOGLE = /^https:\/\/accounts\.google\.com\//;
+const GOOGLE_PAGE = '<!doctype html><title>Google</title><p>Google</p>';
+const REDIRECTS = [301, 302, 303, 307, 308];
 const MADE_UP_CODE = 'e2e-a-code-google-never-issued';
 
 // What she sees, word for word from the journey (J-4 «Стани», «Відхилення» 4b).
@@ -48,6 +58,9 @@ const S7_TEXT = 'Вхід тривав задовго. Натисніть «Ув
 const S8_TEXT = 'Вхід не вдався. Натисніть «Увійти ще раз».';
 const ANSWER_4B = /Натисніть «Що я вмію», а внизу — «Вийти»\./;
 const THINKING = 'Думаю…';
+// How a spoken phrase goes in (J-1 «Стани» S7, S8).
+const LISTENING = 'Слухаю… Натисніть ➤, коли закінчите.';
+const CHECK_TEXT = 'Перевірте текст і натисніть ➤ ще раз.';
 
 // The questions she asks along the way, and what J-1 and J-3 say she sees in answer.
 const TASKS = 'які в мене задачі?'; // J-1 step 6
@@ -63,17 +76,38 @@ const NOBODY = { cookies: [], origins: [] };
 type Kind = 'ideal' | 'error' | 'empty' | 'question';
 type Cookies = Parameters<BrowserContext['addCookies']>[0];
 
-/** Google stands in here: every arrival at accounts.google.com is recorded and answered with a plain page. */
+/** A page that sends the browser on to `to` as a navigation of its own — one a route sees (Q3). */
+function onwards(to: string): string {
+  const where = JSON.stringify(to).replace(/</g, '\\u003c');
+  return `<!doctype html><meta charset="utf-8"><title></title><script>location.replace(${where});</script>`;
+}
+
+/**
+ * Google stands in here (Q3): every arrival of the browser at accounts.google.com is recorded and answered with a
+ * plain page. The app's own pages are fetched one hop at a time: a redirect of the app's server comes to the browser
+ * as a page that goes on to the same address, so the hop after it — Google's included — reaches a route too.
+ */
 async function answerGoogle(context: BrowserContext): Promise<URL[]> {
   const visits: URL[] = [];
   await context.route(GOOGLE, async (route) => {
-    visits.push(new URL(route.request().url()));
-    await route.fulfill({
-      status: 200,
-      contentType: 'text/html; charset=utf-8',
-      body: '<!doctype html><title>Google</title><p>Google</p>',
-    });
+    if (route.request().isNavigationRequest()) visits.push(new URL(route.request().url()));
+    await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: GOOGLE_PAGE });
   });
+  await context.route(
+    (url) => url.host === APP_HOST,
+    async (route) => {
+      const request = route.request();
+      if (!request.isNavigationRequest()) return route.fallback();
+      const response = await route.fetch({ maxRedirects: 0 });
+      const location = response.headers()['location'];
+      if (!REDIRECTS.includes(response.status()) || !location) return route.fulfill({ response });
+      return route.fulfill({
+        status: 200,
+        contentType: 'text/html; charset=utf-8',
+        body: onwards(new URL(location, request.url()).href),
+      });
+    },
+  );
   return visits;
 }
 
@@ -83,7 +117,13 @@ const test = base.extend<{ google: URL[] }>({
   },
 });
 
-test.use({ ...PHONE, browserName: 'chromium', baseURL: BASE_URL });
+test.use({
+  ...PHONE,
+  browserName: 'chromium',
+  baseURL: BASE_URL,
+  permissions: ['microphone'],
+  launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+});
 
 // ------------------------------------------------------------------ what the spec reads
 
@@ -113,6 +153,14 @@ async function expectState(page: Page, kind: Kind): Promise<void> {
 function press(scope: Page | Locator, name: string): Locator {
   return scope.getByRole('button', { name, exact: true }).or(scope.getByRole('link', { name, exact: true }));
 }
+
+/** A button of the conversation by its sign: 🎤, ➤ (J-4 S1). */
+function sign(page: Page, icon: string): Locator {
+  return page.getByRole('button').filter({ hasText: icon }).filter({ visible: true }).first();
+}
+
+const micButton = (page: Page): Locator => sign(page, '🎤');
+const sendButton = (page: Page): Locator => sign(page, '➤');
 
 /** Runs `go` and waits until the browser is on Google (S2); returns what the app asked Google for. */
 async function toGoogle(page: Page, google: URL[], go: () => Promise<unknown>): Promise<URL> {
@@ -150,19 +198,66 @@ async function expectPage(page: Page, text: string, kind: Kind, button: string):
 
 /** The conversation as it opens (S1): 🎤 ➤ ＋ and «Що я вмію», no Google screen on the way. */
 async function expectOpened(page: Page, google: URL[], googleVisits: number): Promise<void> {
-  await expect(page.getByRole('textbox')).toBeVisible();
-  await expect(page.locator('button', { hasText: '➤' })).toBeVisible();
+  await expect(micButton(page), '🎤').toBeVisible();
+  await expect(sendButton(page), '➤').toBeVisible();
   await expect(page.getByText('Що я вмію', { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await expectState(page, 'ideal');
   onApp(page);
   expect(google, 'no Google screen on the way to the conversation').toHaveLength(googleVisits);
 }
 
-/** She types a phrase and presses ➤; returns the screen once her question and its answer are there. */
+/** Waits until the screen shows `what` (word for word, across its lines) and `ready` holds. */
+async function shown(
+  page: Page,
+  what: string,
+  message: string,
+  ready: (text: string) => Promise<boolean> = async () => true,
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const now = await screenText(page);
+        return flat(now).includes(what) && (await ready(now));
+      },
+      { message, timeout: MINUTE },
+    )
+    .toBe(true);
+}
+
+/** Whether a field on the screen holds `phrase` — the recognised text may be shown in one (J-1 S8). */
+async function inField(page: Page, phrase: string): Promise<boolean> {
+  return page.evaluate(
+    (wanted) =>
+      Array.from(document.querySelectorAll('input, textarea')).some((field) =>
+        (field as HTMLInputElement).value.toLowerCase().includes(wanted),
+      ),
+    phrase.toLowerCase(),
+  );
+}
+
+/**
+ * She says a phrase (Voice, J-1 steps 2–4): 🎤 — «Слухаю…», she speaks, ➤ — the recognised text and «Перевірте
+ * текст…», ➤ again. Returns the screen once her question and its answer are there.
+ */
 async function ask(page: Page, phrase: string, answer: RegExp): Promise<string> {
   const before = await screenText(page);
-  await page.getByRole('textbox').fill(phrase);
-  await page.locator('button', { hasText: '➤' }).click();
+  await page.route(
+    '**/api/transcribe',
+    (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ text: phrase }) }),
+    { times: 1 },
+  );
+  await micButton(page).click();
+  await shown(page, LISTENING, '🎤 listens (J-1 S7)');
+  await page.waitForTimeout(2 * SECOND); // she speaks
+  await sendButton(page).click();
+  await shown(
+    page,
+    CHECK_TEXT,
+    `the recognised «${phrase}» to check (J-1 S8)`,
+    async (now) => times(now, phrase) > times(before, phrase) || (await inField(page, phrase)),
+  );
+  await sendButton(page).click();
   let after = '';
   await expect
     .poll(
@@ -180,14 +275,14 @@ async function ask(page: Page, phrase: string, answer: RegExp): Promise<string> 
   return after;
 }
 
-/** Whether a press on the text field reaches it (the window S5 lets nothing through but its own buttons). */
-async function fieldReachable(page: Page): Promise<boolean> {
-  const fields = page.getByRole('textbox');
-  if ((await fields.count()) === 0) return false;
-  return fields.first().evaluate((field) => {
-    const area = field.getBoundingClientRect();
+/** Whether a press on 🎤 reaches it — nothing of a closed window is left over it. */
+async function micReachable(page: Page): Promise<boolean> {
+  const mic = micButton(page);
+  if ((await mic.count()) === 0) return false;
+  return mic.evaluate((button) => {
+    const area = button.getBoundingClientRect();
     const top = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
-    return top !== null && (top === field || field.contains(top));
+    return top !== null && (top === button || button.contains(top));
   });
 }
 
@@ -216,7 +311,6 @@ async function openSignOutWindow(page: Page): Promise<Locator> {
   const named = flat(await box.innerText()).match(S5_QUESTION);
   expect(named?.[1], 'the window names the account signed in — the test account only (Q2)').toBe(TEST_ACCOUNT_EMAIL);
   await expect(box.getByRole('button', { name: 'ні', exact: true })).toBeVisible();
-  expect(await fieldReachable(page), 'the window answers a press only: the field under it is covered').toBe(false);
   return box;
 }
 
@@ -355,7 +449,7 @@ test.describe('J-4 signed in as the test account', () => {
     const asWas = await screenText(page);
     expect(times(asWas, TASKS), 'her question is still in the conversation').toBeGreaterThanOrEqual(times(conversation, TASKS));
     expect(times(asWas, TASKS_ANSWER), 'its answer too').toBeGreaterThanOrEqual(times(conversation, TASKS_ANSWER));
-    expect(await fieldReachable(page), 'the field takes her next question').toBe(true);
+    expect(await micReachable(page), '🎤 takes her next question').toBe(true);
     await ask(page, FILES, FILES_ANSWER); // J-4#AC-7: the next question is answered
     onApp(page);
     expect(google, 'no Google screen').toHaveLength(0);
@@ -371,13 +465,13 @@ test.describe('J-4 signed in as the test account', () => {
     const point = await outside(page, box);
     await page.mouse.click(point.x, point.y);
     await expectWindowClosed(page); // S5, «інше» → S1
-    expect(await fieldReachable(page)).toBe(true);
+    expect(await micReachable(page), 'a press reaches 🎤 again: the window is gone').toBe(true);
 
     await openSignOutWindow(page);
     await page.goBack();
     await expectWindowClosed(page); // S5, «стоп» → S1
     onApp(page);
-    await expect(page.getByRole('textbox')).toBeVisible();
+    await expect(micButton(page), '🎤').toBeVisible();
 
     await page.reload();
     await expectOpened(page, google, 0); // nothing changed: still signed in

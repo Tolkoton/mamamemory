@@ -91,3 +91,13 @@ From: lesson #aadca760 (gate, new-request-not-answer, 2026-11-19).
 Deadlock between two engine rules (2026-11-19, f6-tools close): point (b) of eval-switch said integration and journey «now»; the block tester's sealed disputed test was red by design (a finding for the builder). The fix slice (read-failure-words) could not start — testing.py request --point a refused while the journey check was not done — so verify-on-stop failed 3 times on the known finding and opened gate escalation 907; the fix's audit then could only BLOCK until the owner (Sonko) closed it, and the unchanged code could not be re-claimed. Wish: a red test the block tester handed in as a finding (failing: [...] in the hand-in) should not count toward a gate escalation while a fix slice for it is planned or the journey check it waits on is pending; or let point (a) of a fix slice start when the only pending check is a journey spec.
 
 From: lesson #194073c3 (overseer, read-failure-words, 2026-11-19).
+
+## 2026-11-19 — journey specs: `context.route` does not see the app's redirect to an outside sign-in
+- The J-4 spec stood in for Google with `context.route(/accounts\.google\.com/)`. The app reaches Google by a server
+  302; Playwright passes no redirected request to `route`, so the browser went to the real Google and the spec read the
+  real page's own requests (`/_/bscframe`, `/generate_204`). 12 tests red on a working sign-in.
+- The same run: the spec typed into `getByRole('textbox')`, which a voice-only app never had — the tester works without
+  the code, and the journey's «каже чи пише» read as a field.
+- Wish for `references/e2e.md` (journey mode): intercept the app's own redirecting route (`route.fetch({maxRedirects: 0})`
+  and read `Location`) rather than the outside host; and name how a phrase enters (field or voice) from the journey's S1
+  before a spec relies on it.
