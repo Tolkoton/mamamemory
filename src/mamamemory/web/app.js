@@ -6,14 +6,19 @@ import { speak } from "/speak.js";
 import { makePlay } from "/player.js";
 import { initialButton, onButton } from "/speak_button.js";
 import { restore } from "/open_questions.js";
-import { loadGuide, nextGuide } from "/help.js";
+import { loadGuide, nextGuide, nextSignOut, signOutQuestion } from "/help.js";
 import { bindButtons } from "/buttons.js";
 import { mineText } from "/dialog.js";
 import { buildCard } from "/card.js";
+import { pendingText, retire } from "/stale.js";
+import { buildDocument, openDocument } from "/documents.js";
 import { createRecorder } from "/recorder.js";
 import { initial, on, statusOf } from "/voice_state.js";
 
 const conversation = document.getElementById("conversation");
+// Id розмови на екрані (recent-turns): раз на завантаження, лише в пам'яті сторінки — закрила застосунок, нова
+// розмова, старих обмінів сервер у підказку не бере (рішення власника 3).
+const conversationId = crypto.randomUUID();
 let lastReplyTo = null;
 let voice = initial(null);
 
@@ -40,14 +45,25 @@ async function post(url, body) {
 /** Повідомлення з новим `message_id` (повтор після обриву мережі — з тим самим). */
 async function message(text, replyTo) {
   try {
-    return await answerOf(await sendMessage(fetch, () => crypto.randomUUID(), text, replyTo));
+    return await answerOf(await sendMessage(fetch, () => crypto.randomUUID(), text, replyTo, conversationId));
   } catch {
     return NOT_SENT;
   }
 }
 
 /** Мамине повідомлення в розмові (dialog): абзац праворуч, без 🔊; очікуване питання й голос не змінює. */
+// Кнопки останнього повідомлення асистента: нова фраза мами чи нова відповідь робить їх старими (action-ui).
+let previousButtons = [];
+
+/** Старі кнопки — сірі з «Питання вже не діє.» одразу після них. */
+function retirePrevious() {
+  const note = retire(previousButtons, make);
+  if (note) previousButtons[previousButtons.length - 1].after(note);
+  previousButtons = [];
+}
+
 function renderMine(text) {
+  retirePrevious();
   if (!text) return;
   const item = document.createElement("p");
   item.className = "mine";
@@ -71,37 +87,82 @@ function make(tag, className, text) {
   return element;
 }
 
+/** Список документів (show-document): кнопка на кожну мітку → POST /api/document/answer з документом того ж індексу. */
+function documentButtons(reply) {
+  if (!reply.question || reply.question.kind !== "document_choose") return [];
+  if (!Array.isArray(reply.choices) || !Array.isArray(reply.documents)) return [];
+  return reply.choices.map((label, i) => ({
+    label,
+    url: "/api/document/answer",
+    body: { question_id: reply.question.id, material_id: reply.documents[i].material_id },
+  }));
+}
+
+/** Кнопки-рядки картки під питанням `document_choose` → POST /api/document/answer з `material_id` рядка. */
+function cardRows(card, reply) {
+  if (!reply.question || reply.question.kind !== "document_choose") return [];
+  return [...card.querySelectorAll("button.card-row")].map((element) => ({
+    element,
+    target: {
+      label: element.textContent,
+      url: "/api/document/answer",
+      body: { question_id: reply.question.id, material_id: element.dataset.materialId },
+    },
+  }));
+}
+
 function show(reply) {
+  retirePrevious();
+  let rows = [];
   if (reply.card) {
-    conversation.append(buildCard(reply.card, make));
+    const card = buildCard(reply.card, make);
+    conversation.append(card);
+    rows = cardRows(card, reply);
     conversation.append(speakButton(reply.text));
   } else {
     renderText(reply.text);
   }
+  if (Array.isArray(reply.documents) && !reply.question) {
+    for (const doc of reply.documents) conversation.append(buildDocument(make, doc, (d) => openDocument(d)));
+  }
   const targets = [];
   const button = yesButton(reply);
   if (button) targets.push({ label: "так", url: button.url, body: button.body });
-  for (const choice of clarifyButtons(reply)) targets.push(choice);
+  for (const choice of clarifyButtons(reply, conversationId)) targets.push(choice);
+  if (rows.length === 0) for (const choice of documentButtons(reply)) targets.push(choice);
   const elements = targets.map((target) => {
     const element = document.createElement("button");
     element.textContent = target.label;
     conversation.append(element);
     return element;
   });
+  // Рядки картки «Справи й файли» — ті самі кнопки повідомлення (сторожа, сірі на наступну відповідь).
+  for (const row of rows) {
+    targets.push(row.target);
+    elements.push(row.element);
+  }
   // Одна сторожа на всі кнопки повідомлення (one-message): один натиск — одна відповідь.
   const press = bindButtons(elements, post);
   elements.forEach((element, n) => {
-    element.addEventListener("click", () => pressed(press, targets[n]));
+    element.addEventListener("click", () => pressed(press, targets[n], reply.text));
   });
+  previousButtons = elements;
   lastReplyTo = nextReplyTo(reply);
   voice = on(voice, { type: "assistant_reply", reply }).state;
 }
 
 /** Відповідь на натиск: збій — лише текст (кнопки знову ввімкнені, очікуване питання те саме); інакше — `show`. */
-async function pressed(press, target) {
+async function pressed(press, target, questionText) {
+  // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
+  if (target.label === "так") status.textContent = pendingText(questionText || "");
   const answer = await press(target.url, target.body);
+  status.textContent = "";
   if (answer === null) return;
+  // Збій — кнопки цього повідомлення лишаються живими (one-message): не робити їх старими.
+  const kept = previousButtons;
+  if (answer.failed) previousButtons = [];
   renderMine(mineText("button", target.label));
+  if (answer.failed) previousButtons = kept;
   if (answer.failed) renderText(answer.text);
   else show(answer);
 }
@@ -258,6 +319,8 @@ window.mamamemory = { send };
 
 // Один блок `#guide`: перший клік відкриває, другий згортає (add-simply). Розмови й `reply_to` не чіпає.
 const guideBlock = document.getElementById("guide");
+const guideText = document.getElementById("guide-text");
+let guideEmail = null;
 document.getElementById("help").addEventListener("click", async () => {
   if (nextGuide(!guideBlock.hidden) === "close") {
     guideBlock.hidden = true;
@@ -266,7 +329,49 @@ document.getElementById("help").addEventListener("click", async () => {
   const guide = await loadGuide(fetch);
   if (guide === "login") window.location.href = "/auth/login";
   else if (guide) {
-    guideBlock.textContent = guide.text;
+    guideText.textContent = guide.text;
+    guideEmail = guide.email ?? null;
     guideBlock.hidden = false;
   }
 });
+
+// ------------------------------------------------------------------ «Вийти» (sign-out)
+
+// Вікно поверх розмови, лише натиском; розмови й `lastReplyTo` не чіпає (J-4 S5). Запис історії — щоб «назад»
+// Android закривав вікно, а не застосунок.
+const signOutWindow = document.getElementById("sign-out-window");
+const signOutText = document.getElementById("sign-out-text");
+const signOutYes = document.getElementById("sign-out-yes");
+const signOutNo = document.getElementById("sign-out-no");
+let signOutState = "closed";
+
+function stepSignOut(event) {
+  const { state, effect } = nextSignOut(signOutState, event);
+  signOutState = state;
+  if (effect === "push") {
+    history.pushState({ signOut: true }, "");
+    signOutText.textContent = signOutQuestion(guideEmail);
+    signOutYes.hidden = false;
+    signOutNo.hidden = false;
+    signOutWindow.hidden = false;
+  } else if (effect === "post") {
+    signOutText.textContent = "Виходжу…";
+    signOutYes.hidden = true;
+    signOutNo.hidden = true;
+    document.getElementById("sign-out-form").submit();
+  } else if (effect === "back") {
+    signOutWindow.hidden = true;
+    history.back();
+  } else if (effect === "reload") {
+    window.location.replace("/");
+  }
+  if (state === "closed") signOutWindow.hidden = true;
+}
+
+document.getElementById("sign-out").addEventListener("click", () => stepSignOut("open"));
+signOutYes.addEventListener("click", () => stepSignOut("yes"));
+signOutNo.addEventListener("click", () => stepSignOut("no"));
+signOutWindow.addEventListener("click", (event) => {
+  if (event.target === signOutWindow) stepSignOut("outside");
+});
+window.addEventListener("popstate", () => stepSignOut("popstate"));

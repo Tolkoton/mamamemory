@@ -1,0 +1,623 @@
+"""Пропозиції змін і видалень (F6 S3a confirm-core): модель лише пропонує, сервер виконує на «так» мами —
+по одній.
+
+Пропозиція під акаунтом `actions/current`; питання — `Question("action", "<id>:<index>")`, кнопки «так» «ні».
+Перенос — `propose_edit` (F6 S4 confirm-edit). Не робить: сірих кнопок (S5).
+"""
+
+import json
+import re
+import time
+import uuid
+from datetime import UTC, date, datetime
+from typing import Any
+from zoneinfo import ZoneInfo
+
+from mamamemory import planning
+from mamamemory.access import Session
+from mamamemory.errors import LoginExpired, MissingScopes
+from mamamemory.integrations.google_work import GoogleWork
+from mamamemory.integrations.store import Store
+from mamamemory.replies import Question, Reply
+
+ACTION_PATH = "actions/current"
+NOT_ACTUAL = "Питання вже не діє."
+FAILED = "Не вдалося змінити, спробуйте ще раз."
+NOTHING_CHANGED = "Добре, нічого не змінюю."
+YES_NO = ["так", "ні"]
+YES = frozenset({"так", "да", "так видали", "видаляй"})
+NO = frozenset({"ні", "не треба", "не", "стоп", "ні не треба"})
+REPEAT = frozenset({"повтори", "що", "яку саме", "зачекай"})
+WEEKDAYS = ("понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя")
+DONE = {
+    "delete_task": "Видалила «{}».",
+    "complete_task": "Позначила «{}» виконаною.",
+    "delete_event": "Видалила «{}».",
+}
+LEFT = "Добре, «{}» лишаю."
+HINT = "Скажіть назву інакше чи спитайте «які в мене задачі?», щоб побачити список."
+NEXT_AFTER_DELETE = (
+    " Це повторювана задача: Google поставив наступну — до {}. Щоб прибрати зовсім, попросіть допомогти "
+    "вимкнути повтор у Google Tasks."
+)
+NEXT_AFTER_COMPLETE = " Наступна — до {}."
+
+
+def propose(context: Any, kind: str, items: list[dict[str, Any]], missing: list[str] | None = None) -> Reply:
+    """Записати пропозицію (одна чинна — нова замінює стару) і спитати про перший елемент; `missing` — названі
+    назви, яких не знайдено (task-names)."""
+    proposal = {
+        "id": uuid.uuid4().hex,
+        "kind": kind,
+        "items": items,
+        "index": 0,
+        "created": context.now.isoformat(),
+        "missing": missing or [],
+    }
+    context.store.set(context.session.account_id, ACTION_PATH, proposal)
+    print(json.dumps({"event": "action", "kind": kind, "count": len(items)}))
+    return _question(proposal)
+
+
+def answer(
+    session: Session,
+    action_id: str,
+    said: str,
+    *,
+    store: Store,
+    calendar: GoogleWork,
+    now: datetime,
+    ai: Any = None,
+) -> Reply | None:
+    """Відповідь мами на питання про поточний елемент: «так» — виконати, «ні» — пропустити, «повтори» — те
+    саме питання; інша фраза — `None` (пропозиція знімається). Не поточний елемент — «Питання вже не діє.»."""
+    proposal = store.get(session.account_id, ACTION_PATH)
+    if proposal is None or action_id != _element_id(proposal):
+        return Reply(NOT_ACTUAL)
+    me = uuid.uuid4().hex
+    claimed = store.transact(
+        session.account_id, ACTION_PATH, lambda current: _claim(current, action_id, me, now)
+    )
+    if claimed is None:
+        return Reply(NOT_ACTUAL)
+    guarded = _Guarded(store, claimed["id"], me)
+    try:
+        return _answer_claimed(session, claimed, said, store=guarded, calendar=calendar, now=now, ai=ai)
+    finally:
+        guarded.release(session.account_id)
+
+
+def _answer_claimed(
+    session: Session,
+    proposal: dict[str, Any],
+    said: str,
+    *,
+    store: Any,
+    calendar: GoogleWork,
+    now: datetime,
+    ai: Any,
+) -> Reply | None:
+    """Відповідь на захоплену пропозицію (action-ui): усі записи — через `_Guarded`."""
+    if proposal["kind"] in EDIT_KINDS:
+        return _answer_edit(session, proposal, said, store=store, calendar=calendar, now=now, ai=ai)
+    words = _normal(said)
+    if words in REPEAT:
+        return _question(proposal)
+    if words not in YES and words not in NO:
+        store.delete(session.account_id, ACTION_PATH)
+        return None
+    item = proposal["items"][proposal["index"]]
+    report = ""
+    if words in YES:
+        try:
+            done = _run(calendar, proposal["kind"], item["id"])
+        except (LoginExpired, MissingScopes):
+            raise
+        except Exception as exc:
+            error = type(exc).__name__
+            failed = {"event": "error", "kind": "ActionFailed", "action": proposal["kind"], "error": error}
+            print(json.dumps(failed))
+            return _question(proposal, prefix=FAILED)
+        if done:
+            report = DONE[proposal["kind"]].format(item["title"]) + _next_one(calendar, proposal, item)
+            proposal = proposal | {"changed": proposal.get("changed", 0) + 1}
+        else:
+            report = f"Вже немає «{item['title']}»."
+    elif words == "ні":
+        proposal = proposal | {"refused": [*proposal.get("refused", []), proposal["index"]]}
+    return _advance(session, store, proposal, report)
+
+
+def _advance(session: Session, store: Store, proposal: dict[str, Any], report: str) -> Reply:
+    """Наступний елемент — звіт і питання однією відповіддю; останній — звіт, пропозиція знімається."""
+    following = proposal | {"index": proposal["index"] + 1}
+    if following["index"] < len(proposal["items"]):
+        store.set(session.account_id, ACTION_PATH, following)
+        return _question(following, prefix=report)
+    store.delete(session.account_id, ACTION_PATH)
+    return Reply(_last(proposal, report))
+
+
+def _last(proposal: dict[str, Any], report: str) -> str:
+    """Остання відповідь: звіт (без нього — «лишаю», коли щось уже змінено, чи «нічого не змінюю»), далі «Не
+    знайшла …», наприкінці підказка, коли всі здогадки однієї з назв відкинуто (J-2 S4, S8)."""
+    title = proposal["items"][proposal["index"]]["title"]
+    text = report or (LEFT.format(title) if proposal.get("changed", 0) else NOTHING_CHANGED)
+    if proposal.get("missing"):
+        text = f"{text} {_not_found(proposal['missing'])}"
+    return f"{text} {HINT}" if _all_guesses_refused(proposal) else text
+
+
+def _all_guesses_refused(proposal: dict[str, Any]) -> bool:
+    """Є названа назва з хоч однією здогадкою, і на кожну її здогадку сказано «ні»."""
+    refused = set(proposal.get("refused", []))
+    guessed: dict[str, set[int]] = {}
+    for number, item in enumerate(proposal["items"]):
+        for name in item.get("guess_for") or []:
+            guessed.setdefault(name, set()).add(number)
+    return any(numbers <= refused for numbers in guessed.values())
+
+
+def _not_found(missing: list[str]) -> str:
+    return "Не знайшла " + ", ".join(f"«{name}»" for name in missing) + "."
+
+
+def _next_one(calendar: GoogleWork, proposal: dict[str, Any], item: dict[str, Any]) -> str:
+    """Після видалення чи позначення задачі з датою: наступна відкрита з тією ж назвою й пізнішою датою, не з
+    інших елементів пропозиції, — додаток про повтор; рядок журналу без назв (task-names, J-2 3b)."""
+    kind = proposal["kind"]
+    if kind not in ("delete_task", "complete_task") or not item.get("due"):
+        return ""
+    started = time.monotonic()
+    try:
+        open_tasks = calendar.list_open_tasks()
+    except Exception as exc:
+        print(json.dumps({"event": "error", "kind": "RepeatCheckFailed", "error": type(exc).__name__}))
+        return ""
+    others = {other["id"] for other in proposal["items"]} - {item["id"]}
+    title, due = item["title"].casefold().strip(), date.fromisoformat(item["due"])
+    later = sorted(
+        t.due
+        for t in open_tasks
+        if t.title.casefold().strip() == title and t.id not in others and t.due and t.due > due
+    )
+    checked = {
+        "event": "repeat_check",
+        "kind": kind,
+        "later_same_title": len(later),
+        "own_id_open": any(t.id == item["id"] for t in open_tasks),
+        "ms": round((time.monotonic() - started) * 1000),
+    }
+    print(json.dumps(checked))
+    if not later:
+        return ""
+    when = f"{later[0].day} {MONTHS[later[0].month - 1]}"
+    return (NEXT_AFTER_DELETE if kind == "delete_task" else NEXT_AFTER_COMPLETE).format(when)
+
+
+def _run(calendar: GoogleWork, kind: str, item_id: str) -> bool:
+    """Виконати один елемент; `False` — його вже немає (`complete_task` не повідомляє — `True`)."""
+    if kind == "delete_task":
+        return calendar.delete_task(item_id)
+    if kind == "delete_event":
+        return calendar.delete_event(item_id)
+    calendar.complete_task(item_id)
+    return True
+
+
+def _question(proposal: dict[str, Any], *, prefix: str = "") -> Reply:
+    """Питання про поточний елемент; перше (не після збою) — з «Не знайшла …»: перед питанням, а після
+    здогадки — за ним (J-2 S3)."""
+    items, index = proposal["items"], proposal["index"]
+    item = items[index]
+    counted = f" ({index + 1} з {len(items)})" if len(items) > 1 else ""
+    when = f" ({item['when']})" if item.get("when") else ""
+    guess = bool(item.get("guess_for"))
+    if guess:
+        verb = (
+            f"Позначити її виконаною{counted}?"
+            if proposal["kind"] == "complete_task"
+            else f"Видалити її{counted}?"
+        )
+        asked = f"Може, «{item['title']}»? {verb}"
+    elif proposal["kind"] == "complete_task":
+        asked = f"Позначити «{item['title']}» виконаною{counted}?"
+    elif proposal["kind"] == "delete_event":
+        asked = f"Видалити подію «{item['title']}»{when}{counted}?"
+    else:
+        asked = f"Видалити «{item['title']}»{counted}?" if counted else f"Видалити задачу «{item['title']}»?"
+    text = f"{prefix} {asked}" if prefix else asked
+    if index == 0 and proposal.get("missing") and prefix != FAILED:
+        note = _not_found(proposal["missing"])
+        text = f"{text} {note}" if guess else f"{note} {text}"
+    return Reply(text, Question("action", _element_id(proposal), None), choices=list(YES_NO))
+
+
+def _element_id(proposal: dict[str, Any]) -> str:
+    if proposal["kind"] in EDIT_KINDS:
+        return f"{proposal['id']}:{proposal['step']}"
+    return f"{proposal['id']}:{proposal['index']}"
+
+
+def _normal(said: str) -> str:
+    """Регістр, пунктуація, пробіли: «Так, видали!» → «так видали»."""
+    return " ".join(re.sub(r"[^\w\s'ʼ’]", " ", said.casefold()).split())
+
+
+def event_when(start: datetime | None, zone: str) -> str:
+    """«вівторок, 14:00» у зоні календаря; подія на весь день — лише день тижня."""
+    if start is None:
+        return ""
+    local = (start if start.tzinfo else start.replace(tzinfo=UTC)).astimezone(ZoneInfo(zone))
+    return f"{WEEKDAYS[local.weekday()]}, {local:%H:%M}"
+
+
+# ------------------------------------------------------------------ перенос (F6 S4 confirm-edit)
+
+EDIT_KINDS = ("edit_event", "edit_task")
+MONTHS = planning.schedule.MONTHS
+GENITIVE = ("понеділка", "вівторка", "середи", "четверга", "пʼятниці", "суботи", "неділі")
+ACCUSATIVE = ("понеділок", "вівторок", "середу", "четвер", "пʼятницю", "суботу", "неділю")
+ORDINALS = (
+    "перший",
+    "другий",
+    "третій",
+    "четвертий",
+    "пʼятий",
+    "шостий",
+    "сьомий",
+    "восьмий",
+    "девʼятий",
+    "десятий",
+)
+MAX_REPEATS = 2
+PAST = "Цей час уже минув."
+
+
+def propose_edit(
+    context: Any, kind: str, items: list[dict[str, Any]], new_start: str | None, new_day: str | None
+) -> Reply:
+    """Пропозиція переносу: кілька — «котрий?»; одна — «на коли?» чи питання переносу (виконає `answer`)."""
+    proposal = {
+        "id": uuid.uuid4().hex,
+        "kind": kind,
+        "items": items,
+        "chosen": None,
+        "new_start": new_start,
+        "new_day": new_day or (new_start[:10] if new_start else None),
+        "step": 0,
+        "repeats": 0,
+        "stage": "choose",
+        "created": context.now.isoformat(),
+    }
+    print(json.dumps({"event": "action", "kind": kind, "count": len(items)}))
+    zone = context.calendar.timezone()
+    if len(items) > 1:
+        return _save_edit(context.session, context.store, proposal, zone)
+    return _after_choice(context.session, context.store, proposal | {"chosen": 0}, zone, context.now)
+
+
+def labels(session: Session, store: Store) -> list[str]:
+    """Мітки кнопок поточного кроку «котрий?» (для `POST /api/action/answer`)."""
+    proposal = store.get(session.account_id, ACTION_PATH)
+    if proposal is None or proposal.get("kind") not in EDIT_KINDS or proposal.get("stage") != "choose":
+        return []
+    return _labels(proposal, ZoneInfo(proposal.get("zone") or "UTC"))
+
+
+def _answer_edit(
+    session: Session,
+    proposal: dict[str, Any],
+    said: str,
+    *,
+    store: Store,
+    calendar: GoogleWork,
+    now: datetime,
+    ai: Any,
+) -> Reply | None:
+    zone = calendar.timezone()
+    words = _normal(said)
+    if words in NO:
+        return _end(session, store)
+    if words in REPEAT:
+        return _repeat(session, store, proposal, zone)
+    stage = proposal["stage"]
+    if stage == "choose":
+        return _answer_choose(session, store, proposal, said, words, zone, now)
+    if stage == "when":
+        found = _parse(ai, said, proposal, zone, now)
+        if found is None:
+            store.delete(session.account_id, ACTION_PATH)
+            return None
+        return _with_when(session, store, proposal, found, zone, now)
+    if words in YES:
+        return _execute(session, store, proposal, calendar, zone)
+    if words.startswith("ні ") or words.startswith("не "):
+        found = _parse(ai, said, proposal, zone, now)
+        if found is None:
+            return _end(session, store)
+        return _with_when(session, store, proposal, found, zone, now)
+    store.delete(session.account_id, ACTION_PATH)
+    return None
+
+
+def _answer_choose(
+    session: Session, store: Store, proposal: dict[str, Any], said: str, words: str, zone: str, now: datetime
+) -> Reply | None:
+    names = _labels(proposal, ZoneInfo(zone))
+    if said in names:
+        return _after_choice(session, store, proposal | {"chosen": names.index(said)}, zone, now)
+    picked = _picked(proposal, said, words, zone)
+    if picked is None:
+        store.delete(session.account_id, ACTION_PATH)
+        return None
+    if len(picked) != 1:
+        return _repeat(session, store, proposal, zone)
+    return _after_choice(session, store, proposal | {"chosen": picked[0]}, zone, now)
+
+
+def _picked(proposal: dict[str, Any], said: str, words: str, zone: str) -> list[int] | None:
+    """Номери, на які вказує відповідь («другий», день тижня, «14:00»); `None` — це не вибір."""
+    items = proposal["items"]
+    plain = words.replace("'", "ʼ").replace("’", "ʼ")
+    for number, ordinal in enumerate(ORDINALS):
+        if plain == ordinal and number < len(items):
+            return [number]
+    if proposal["kind"] == "edit_event":
+        starts = [datetime.fromisoformat(i["start"]).astimezone(ZoneInfo(zone)) for i in items]
+        for day, names in enumerate(zip(WEEKDAYS, GENITIVE, ACCUSATIVE, strict=True)):
+            if any(name in plain.split() for name in names):
+                return [n for n, start in enumerate(starts) if start.weekday() == day]
+        times = re.findall(r"\b(\d{1,2})[:.](\d{2})\b", said)
+        if times:
+            hour, minute = int(times[0][0]), int(times[0][1])
+            return [n for n, start in enumerate(starts) if (start.hour, start.minute) == (hour, minute)]
+    return None
+
+
+def _after_choice(
+    session: Session, store: Store, proposal: dict[str, Any], zone: str, now: datetime
+) -> Reply:
+    """Вибрано елемент: є все — питання переносу; бракує — «на коли?»."""
+    if proposal["kind"] == "edit_event" and proposal["new_start"]:
+        return _to_move(session, store, proposal, zone, now)
+    if proposal["kind"] == "edit_task" and proposal["new_day"]:
+        return _to_move(session, store, proposal, zone, now)
+    return _save_edit(session, store, proposal | {"stage": "when", "repeats": 0}, zone)
+
+
+def _to_move(session: Session, store: Store, proposal: dict[str, Any], zone: str, now: datetime) -> Reply:
+    if _is_past(proposal, zone, now):
+        moved = proposal | {"stage": "when", "new_start": None, "new_day": None, "repeats": 0}
+        return _save_edit(session, store, moved, zone, prefix=PAST)
+    return _save_edit(session, store, proposal | {"stage": "move", "repeats": 0}, zone)
+
+
+def _with_when(
+    session: Session,
+    store: Store,
+    proposal: dict[str, Any],
+    found: dict[str, str | None],
+    zone: str,
+    now: datetime,
+) -> Reply:
+    """Нове значення з `parse_when`: час — питання переносу; лише день для події — «о котрій?»."""
+    start, day = found["start"], found["day"]
+    if proposal["kind"] == "edit_event":
+        if start:
+            return _to_move(session, store, proposal | {"new_start": start, "new_day": start[:10]}, zone, now)
+        return _save_edit(
+            session,
+            store,
+            proposal | {"stage": "when", "new_start": None, "new_day": day, "repeats": 0},
+            zone,
+        )
+    return _to_move(session, store, proposal | {"new_day": day or (start[:10] if start else None)}, zone, now)
+
+
+def _parse(
+    ai: Any, said: str, proposal: dict[str, Any], zone: str, now: datetime
+) -> dict[str, str | None] | None:
+    """`parse_when` для задачі чи події (та сама схема й підказка, назва — елемента); не відповідь —
+    `None`."""
+    item = proposal["items"][proposal["chosen"]]
+    subject = {"title": item["title"], "constraints": {"day": proposal.get("new_day")}}
+    prompt = planning._when_prompt(said, subject, now, ZoneInfo(zone))
+    answer = ai.generate_json("parse_when", prompt, planning.WHEN_SCHEMA)
+    if answer.get("is_answer") is not True:
+        return None
+    start, day = planning._start_local(answer.get("start_local")), planning._day(answer.get("day"))
+    if start is None and day is None:
+        return None
+    return {"start": start[:16] if start else None, "day": day or (start[:10] if start else None)}
+
+
+def _is_past(proposal: dict[str, Any], zone: str, now: datetime) -> bool:
+    local_now = now.astimezone(ZoneInfo(zone))
+    if proposal["kind"] == "edit_event":
+        return _local(proposal["new_start"], zone) < now
+    return datetime.fromisoformat(proposal["new_day"]).date() < local_now.date()
+
+
+def _execute(
+    session: Session, store: Store, proposal: dict[str, Any], calendar: GoogleWork, zone: str
+) -> Reply:
+    item = proposal["items"][proposal["chosen"]]
+    try:
+        if proposal["kind"] == "edit_event":
+            old_start, old_end = datetime.fromisoformat(item["start"]), datetime.fromisoformat(item["end"])
+            start = _local(proposal["new_start"], zone)
+            done = calendar.move_event(item["id"], start, start + (old_end - old_start))
+            target = _when_text(start, zone, ACCUSATIVE)
+        else:
+            day = datetime.fromisoformat(proposal["new_day"]).date()
+            done = calendar.patch_task(item["id"], due=day)
+            target = _day_text(day, ACCUSATIVE)
+    except (LoginExpired, MissingScopes):
+        raise
+    except Exception as exc:
+        failed = {
+            "event": "error",
+            "kind": "ActionFailed",
+            "action": proposal["kind"],
+            "error": type(exc).__name__,
+        }
+        print(json.dumps(failed))
+        return _edit_question(proposal, zone, prefix=FAILED)
+    store.delete(session.account_id, ACTION_PATH)
+    return Reply(f"Перенесла «{item['title']}» на {target}." if done else f"Вже немає «{item['title']}».")
+
+
+def _end(session: Session, store: Store) -> Reply:
+    store.delete(session.account_id, ACTION_PATH)
+    return Reply(NOTHING_CHANGED)
+
+
+def _repeat(session: Session, store: Store, proposal: dict[str, Any], zone: str) -> Reply:
+    """Те саме питання ще раз; третє поспіль — «Добре, нічого не змінюю.»."""
+    if proposal["stage"] == "move":
+        return _edit_question(proposal, zone)
+    if proposal["repeats"] >= MAX_REPEATS:
+        return _end(session, store)
+    return _save_edit(session, store, proposal | {"repeats": proposal["repeats"] + 1}, zone, same=True)
+
+
+def _save_edit(
+    session: Session,
+    store: Store,
+    proposal: dict[str, Any],
+    zone: str,
+    *,
+    prefix: str = "",
+    same: bool = False,
+) -> Reply:
+    """Записати крок і поставити його питання; новий крок — новий id питання (старі кнопки — «не діє»)."""
+    grow = 1 if proposal.get("asked") and not same else 0
+    saved = proposal | {"step": proposal["step"] + grow, "asked": True, "zone": zone}
+    store.set(session.account_id, ACTION_PATH, saved)
+    return _edit_question(saved, zone, prefix=prefix)
+
+
+def _edit_question(proposal: dict[str, Any], zone: str, *, prefix: str = "") -> Reply:
+    stage, items = proposal["stage"], proposal["items"]
+    question = Question("action", _element_id(proposal), None)
+    if stage == "choose":
+        asked = (
+            f"Котрий «{items[0]['title']}»?"
+            if proposal["kind"] == "edit_event"
+            else f"Котра задача «{items[0]['title']}»?"
+        )
+        return Reply(_join(prefix, asked), question, choices=_labels(proposal, ZoneInfo(zone)))
+    item = items[proposal["chosen"]]
+    if stage == "when":
+        if prefix == PAST:
+            return Reply(f"{PAST} На коли перенести «{item['title']}»?", question)
+        if proposal["kind"] == "edit_task":
+            asked = f"На який день перенести задачу «{item['title']}»?"
+        elif proposal.get("new_day"):
+            asked = f"О котрій годині перенести «{item['title']}»?"
+        else:
+            asked = f"На коли перенести «{item['title']}»? Скажіть день і годину."
+        return Reply(_join(prefix, asked), question)
+    if proposal["kind"] == "edit_event":
+        old = _when_text(datetime.fromisoformat(item["start"]), zone, GENITIVE)
+        new = _when_text(_local(proposal["new_start"], zone), zone, ACCUSATIVE)
+        asked = f"Перенести «{item['title']}» з {old} на {new}?"
+    else:
+        new_day = datetime.fromisoformat(proposal["new_day"]).date()
+        asked = f"Перенести задачу «{item['title']}» на {_day_text(new_day, ACCUSATIVE)}?"
+    return Reply(_join(prefix, asked), question, choices=list(YES_NO))
+
+
+def _labels(proposal: dict[str, Any], zone: ZoneInfo) -> list[str]:
+    """Мітки кнопок «котрий?»: подія — «вівторок 10 листопада, 14:00»; задача — «X — до 10 листопада»
+    чи «X — без дати»; однакові — « (1)», « (2)» за порядком."""
+    raw: list[str] = []
+    for item in proposal["items"]:
+        if proposal["kind"] == "edit_event":
+            raw.append(_when_text(datetime.fromisoformat(item["start"]), zone.key, WEEKDAYS))
+        elif item.get("due"):
+            due = datetime.fromisoformat(item["due"]).date()
+            raw.append(f"{item['title']} — до {due.day} {MONTHS[due.month - 1]}")
+        else:
+            raw.append(f"{item['title']} — без дати")
+    seen: dict[str, int] = {}
+    named: list[str] = []
+    for label in raw:
+        if raw.count(label) > 1:
+            seen[label] = seen.get(label, 0) + 1
+            named.append(f"{label} ({seen[label]})")
+        else:
+            named.append(label)
+    return named
+
+
+def _when_text(moment: datetime, zone: str, forms: tuple[str, ...]) -> str:
+    local = moment.astimezone(ZoneInfo(zone))
+    return f"{_day_text(local.date(), forms)}, {local:%H:%M}"
+
+
+def _day_text(day: Any, forms: tuple[str, ...]) -> str:
+    return f"{forms[day.weekday()]} {day.day} {MONTHS[day.month - 1]}"
+
+
+def _local(value: str, zone: str) -> datetime:
+    return datetime.fromisoformat(value).replace(tzinfo=ZoneInfo(zone))
+
+
+def _join(prefix: str, asked: str) -> str:
+    return f"{prefix} {asked}" if prefix else asked
+
+
+# ------------------------------------------------------------------ захоплення (F6 S5 action-ui)
+
+BUSY_STALE_S = 120  # [тех] довше за таймаут запиту Cloud Run: обірваний запит не блокує назавжди
+
+
+def _claim(current: dict[str, Any] | None, action_id: str, me: str, now: datetime) -> dict[str, Any] | None:
+    """Захопити поточне питання: та сама пропозиція, той самий крок, `busy` немає чи він старший за 120 с."""
+    if current is None or _element_id(current) != action_id:
+        return None
+    busy = current.get("busy")
+    if busy and (now - datetime.fromisoformat(busy["at"])).total_seconds() <= BUSY_STALE_S:
+        return None
+    return current | {"busy": {"by": me, "at": now.isoformat()}}
+
+
+class _Guarded:
+    """`Store` для однієї захопленої відповіді: пише й видаляє `actions/current`, лише поки пропозиція та
+    сама й `busy` — свій; інакше нічого не змінює (нова пропозиція чи інша відповідь не затираються)."""
+
+    def __init__(self, store: Store, proposal_id: str, me: str) -> None:
+        self._store, self._proposal_id, self._me = store, proposal_id, me
+
+    def get(self, account_id: str, path: str) -> dict[str, Any] | None:
+        return self._store.get(account_id, path)
+
+    def _mine(self, current: dict[str, Any] | None) -> bool:
+        busy = (current or {}).get("busy") or {}
+        return current is not None and current.get("id") == self._proposal_id and busy.get("by") == self._me
+
+    def set(self, account_id: str, path: str, document: dict[str, Any]) -> None:
+        fresh = {k: v for k, v in document.items() if k != "busy"}
+        self._store.transact(account_id, path, lambda current: fresh if self._mine(current) else None)
+
+    def delete(self, account_id: str, path: str) -> None:
+        owned: list[bool] = []
+
+        def check(current: dict[str, Any] | None) -> None:
+            owned.append(self._mine(current))
+
+        self._store.transact(account_id, path, check)
+        if owned and owned[-1]:
+            self._store.delete(account_id, path)
+
+    def release(self, account_id: str) -> None:
+        """Зняти свій `busy`, якщо пропозиція лишилась (повтор, збій Google)."""
+
+        def drop(current: dict[str, Any] | None) -> dict[str, Any] | None:
+            if not self._mine(current) or current is None:
+                return None
+            return {k: v for k, v in current.items() if k != "busy"}
+
+        self._store.transact(account_id, ACTION_PATH, drop)

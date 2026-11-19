@@ -1,7 +1,7 @@
 """Оригінали фото й файлів у Cloud Storage (F3 S2, `integrations.files`): об'єкт `{account_id}/{material_id}`.
 
 Той самий `material_id` перезаписує той самий об'єкт (повтор без дубля).
-Не робить: читання, видалення, перегляду.
+`get` читає оригінал для показу (F6 S6). Не робить: видалення.
 """
 
 from collections.abc import Callable
@@ -19,6 +19,12 @@ class Files:
         blob = self._client().bucket(self._bucket).blob(name)
         blob.upload_from_string(data, content_type=mime, timeout=self._call_timeout_s)
         return f"gs://{self._bucket}/{name}"
+
+    def get(self, account_id: str, material_id: str) -> bytes:
+        """Вміст об'єкта `{account_id}/{material_id}`."""
+        name = f"{_segment(account_id)}/{_segment(material_id)}"
+        blob = self._client().bucket(self._bucket).blob(name)
+        return bytes(blob.download_as_bytes(timeout=self._call_timeout_s))
 
     def _client(self) -> Any:
         if self._built is None:

@@ -12,8 +12,17 @@ export function yesButton(reply) {
   return null;
 }
 
-/** Кнопки під уточненням (clarify): фраза варіанта → POST /api/clarify {clarify_id, option}. */
-export function clarifyButtons(reply) {
+/** Кнопки під уточненням (clarify): фраза варіанта → POST /api/clarify {clarify_id, option}. З `conversation`
+ * (recent-turns) кнопки під питанням дії несуть id розмови. */
+export function clarifyButtons(reply, conversation) {
+  if (reply.question && reply.question.kind === "action" && Array.isArray(reply.choices)) {
+    // Питання дії (F6 S3a): «так» / «ні» → POST /api/action/answer.
+    return reply.choices.map((label) => ({
+      label,
+      url: "/api/action/answer",
+      body: { action_id: reply.question.id, answer: label, ...(conversation ? { conversation } : {}) },
+    }));
+  }
   if (!reply.question || reply.question.kind !== "clarify" || !Array.isArray(reply.choices)) return [];
   return reply.choices.map((label, i) => ({
     label,
@@ -29,9 +38,15 @@ export function nextReplyTo(reply) {
   return { kind, id, fingerprint };
 }
 
-/** Надсилає повідомлення з новим `message_id`; обрив мережі — ще одна спроба з тим самим тілом (і id). */
-export async function sendMessage(fetchFn, newId, text, replyTo) {
-  const body = JSON.stringify({ text, reply_to: replyTo, message_id: newId() });
+/** Надсилає повідомлення з новим `message_id` (і id розмови, коли даний — recent-turns); обрив мережі — ще одна
+ * спроба з тим самим тілом (і id). */
+export async function sendMessage(fetchFn, newId, text, replyTo, conversation) {
+  const body = JSON.stringify({
+    text,
+    reply_to: replyTo,
+    message_id: newId(),
+    ...(conversation ? { conversation } : {}),
+  });
   const request = () =>
     fetchFn("/api/message", { method: "POST", headers: { "Content-Type": "application/json" }, body });
   try {

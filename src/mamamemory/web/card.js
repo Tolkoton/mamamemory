@@ -9,10 +9,16 @@ export function buildCard(card, make) {
     if (section.heading) root.append(make("h4", "card-heading", section.heading));
     const list = make("ul", "card-list", null);
     for (const item of section.items) {
-      const row = make("li", "card-row", null);
-      if (item.time) row.append(make("span", "card-time", item.time));
-      row.append(make("span", "card-text", item.text));
-      if (item.note) row.append(make("span", "card-note", item.note));
+      const row = make("li", item.material_id ? "card-item" : "card-row", null);
+      // find-document: рядок файла — кнопка, що показує його (J-3 v2 S11).
+      const body = item.material_id ? make("button", "card-row", null) : row;
+      if (item.material_id) {
+        body.dataset.materialId = item.material_id;
+        row.append(body);
+      }
+      if (item.time) body.append(make("span", "card-time", item.time));
+      body.append(make("span", "card-text", item.text));
+      if (item.note) body.append(make("span", "card-note", item.note));
       list.append(row);
     }
     root.append(list);

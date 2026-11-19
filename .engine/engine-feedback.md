@@ -56,3 +56,38 @@ From: lesson #30f9676f (overseer, show-schedule, 2026-11-12).
 A smoke that checks a model reply through one helper (_reordered) can print PASS while the production path rejects the same reply on another field (is_answer). A new gate on a model field must also be asserted by every existing smoke of that parse, and the builder must read the model replies in the report, not grep for FAIL.
 
 From: lesson #19a492b9 (overseer, plans-not-questions, 2026-11-12).
+
+## 2026-11-15 — testing.py не читає номери slices з літерою (S3a/S3b)
+- Point (b) для confirm-core («S3a confirm-core» у f6-tools.md) отримав `facts.feature: null` і без journeys — фіча
+  перенумерована цілими S1–S8. Пропозиція: або читати `S\d+[a-z]?`, або попереджати при розборі DAG.
+
+## 2026-11-19 — testing.py: здача slice-tester з текстом перед JSON не записується
+- Двічі (recent-turns 20261119T101112Z-73be52, task-names 20261119T110349Z-936a87): tester закінчив звітом (проза, потім
+  ```json …```), SubagentStop не записав здачу — запит лишився pending, 0 hand-ins, без відмови з причиною. Повторна
+  відповідь «лише JSON» записується. Пропозиція: `parse_answer` бере останній ```json-блок; або hook відмовляє з
+  причиною «лише JSON», щоб tester відповів знову сам.
+
+## 2026-11-19 — verify-on-stop blocks every turn on a sealed test that a pending supersede request (testin
+
+verify-on-stop blocks every turn on a sealed test that a pending supersede request (testing.py request <old> --tester supersede --by <new>) is rewriting: the red is the one the new sealed contract's exit criterion names as superseded. The gate could read the pending supersede request and report that test as 'superseded, rewrite in flight' instead of a failure; today the builder can only wait through repeated blocks (new-request-not-answer, 2026-11-19, tests/test_tools_all.py::test_I2_without_the_flag_…).
+
+From: lesson #aadca760 (gate, new-request-not-answer, 2026-11-19).
+
+## 2026-11-19 — a second `testing.py request` silently replaces the pending one
+- `testing.py request sign-out-phrase --tester block` (20261119T161850Z-28273c), then, while that tester was still
+  writing, `… --tester journey` (20261119T161936Z-370251): the pending pointer moved to the journey request, and the
+  block tester's hand-in was rejected (`rejections: 1` on the journey request) — 17 written tests unrecorded.
+- Wish: refuse a new request while another is pending (name it), or keep one pending request per mode.
+
+## 2026-11-19 — `journey_e2e.py operator-run` does not pass `E2E_*` keys of project.env to Playwright
+- `operator_run` runs Playwright with `os.environ | {BASE_URL, PLAYWRIGHT_JSON_OUTPUT_NAME, E2E_REVISION}`;
+  `load_env(project.env)` is read only for `E2E_CLEANUP_CMD`. e2e.md says «its path in `E2E_STORAGE_STATE`» — a key in
+  project.env never reaches the spec; the operator must export it on the command.
+- Also: the run has no `playwright install` step, so `@playwright/test` must match a browser revision already cached.
+- Wish: export the `E2E_*` keys of project.env into the Playwright step; name the browser-revision premise in e2e.md.
+
+## 2026-11-19 — Deadlock between two engine rules (2026-11-19, f6-tools close): point (b) of eval-switch s
+
+Deadlock between two engine rules (2026-11-19, f6-tools close): point (b) of eval-switch said integration and journey «now»; the block tester's sealed disputed test was red by design (a finding for the builder). The fix slice (read-failure-words) could not start — testing.py request --point a refused while the journey check was not done — so verify-on-stop failed 3 times on the known finding and opened gate escalation 907; the fix's audit then could only BLOCK until the owner (Sonko) closed it, and the unchanged code could not be re-claimed. Wish: a red test the block tester handed in as a finding (failing: [...] in the hand-in) should not count toward a gate escalation while a fix slice for it is planned or the journey check it waits on is pending; or let point (a) of a fix slice start when the only pending check is a journey spec.
+
+From: lesson #194073c3 (overseer, read-failure-words, 2026-11-19).

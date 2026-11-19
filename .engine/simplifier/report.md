@@ -71,6 +71,21 @@ Nothing listed here was removed.
 
 ### flag_only (0)
 
+## 2026-11-15T12:53:04Z — f6-tools requirements
+
+### confirm (1)
+- `F-cee3c980` **.engine/journeys/J-2-zminyty-chy-vydalyty.md:64-79** — invented_requirement: The right-hand screen in the owner picture shows a batch confirmation («Знайшла 3: … Видалити всі ці 3?» with a single так/ні). No owner statement asks for this, and it contradicts the journey's own decision: one question per match (S6, deviation 1b, AC-6, the Зміни line «кілька — «так» на кожну окремо», and f6-tools.md:13 and :24 «Кілька — по одній»). If that panel were dropped or redrawn as «Видалити «aSXSA» (1 з 3)?», the behaviour the journey and F6 specify would stay the same, and no builder or tester could read a batch-delete screen from it.
+  - evidence: read .engine/journeys/J-2-zminyty-chy-vydalyty.md:73 picture panel: «Видалити всі ці 3?» with one pair of так/ні buttons; read .engine/journeys/J-2-zminyty-chy-vydalyty.md:24 S6: «по одній — «Видалити «aSXSA» (1 з 3)?» … після відповіді — наступна»; read .engine/journeys/J-2-zminyty-chy-vydalyty.md:59 AC-6: an «(1 з 3)» question for each match; only those answered «так» are deleted; read .engine/journeys/J-2-zminyty-chy-vydalyty.md:123 owner decision v1: «кілька — «так» на кожну окремо»; read .engine/architecture/feature/f6-tools.md:24 build parameter quoting the owner: «підтвердити видалення кожне». Кілька — по одній; grep .engine/journeys/J-2-zminyty-chy-vydalyty.md:73 «Видалити всі ці» appears nowhere else in the repository; nothing else asks for a batch confirmation; judgement  The panel looks like a leftover from before the owner's per-item decision. The journey is owner-sealed, so changing it is the owner's act.
+  - test safety none, reversal risk low, protected false, traces to: none found for the batch confirmation; the owner decision (J-2 Зміни v1, f6-tools.md:24) asks for the opposite
+
+### flag_only (0)
+
+## 2026-11-15T12:53:04Z — f6-tools architecture
+
+### confirm (0)
+
+### flag_only (0)
+
 ## 2026-11-18T10:02:55Z — code, nightly 2026-11-18
 
 ### confirm (0)
@@ -84,3 +99,19 @@ Nothing listed here was removed.
   - evidence: signal S-97c1e857 vulture: unused variable 'LOGIN_AGAIN' (60% confidence); grep src/mamamemory/cases/documents.py:26 no Python file in src or tests reads 'LOGIN_AGAIN'. The only other uses are the JS constant and its JS contract test; read src/mamamemory/web/documents.js:6 the JS client defines the same string itself and renders it at line 83. It does not take it from the server; read src/mamamemory/cases/documents.py:22-34 no comment marks it as a mirror of the JS text or as part of a contract
   - test safety none, reversal risk low, protected false, traces to: none found
   - validator: confirm -> flag_only: logic with no test protecting it is flagged, not acted on
+
+## 2026-11-19T12:04:34Z — f7-sign-in architecture
+
+### confirm (0)
+
+### flag_only (1)
+- APPLIED BY THE ARCHITECT `F-8ece8478` **.engine/architecture/feature/f7-sign-in.md:111-112** — speculative_slice: The 'again with account chooser' flag that S1 (the tracer bullet) is told to carry in the mm_login cookie has nothing in S1 that sets it, because `/auth/login?again=1` only arrives in S3 (line 131). Its one reader is the S4 page reached by cancelling after a sign-out, a path no J-4 acceptance criterion names. S1 delivers AC-2, AC-3, AC-4, AC-5 and AC-9 the same without it, so the flag can move to S3 or be dropped there (for example, the S4 button links `/auth/login?again=1` itself).
+  - applied to the plan 2026-11-19T12:04:42Z: Прапорець «знову з вибором акаунта» перенесено з S1 у S3 (sign-out), де з'являється /auth/login?again=1. — nothing is asked of the owner
+  - evidence: read .engine/architecture/feature/f7-sign-in.md:111 S1 contract: the flag rides in mm_login; read .engine/architecture/feature/f7-sign-in.md:131 `/auth/login?again=1` is in S3; judgement  move or simplify, not delete
+  - test safety none, reversal risk medium, protected false, traces to: J-4#AC-6 covers only the first «Увійти» after sign-out
+
+## 2026-11-19T12:06:00Z — f7-sign-in requirements (J-4)
+
+### confirm (0)
+
+### flag_only (0)

@@ -8,6 +8,7 @@
 import hashlib
 import json
 import re
+import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -30,6 +31,7 @@ DRAFT_PATH = "plans/current"
 TASK_ID = "t1"
 HORIZON = timedelta(days=7)
 STALE_AFTER = timedelta(hours=24)
+REQUEST_VERBS = ("додай", "додати", "додайте", "додавай")  # [тех] нове прохання — не відповідь
 
 ASK_DURATION = "Скільки часу це займе?"
 WRITTEN_TEXT = "Записала в календар."
@@ -277,6 +279,22 @@ def answer_duration(
     return found if found is not None else _repeat(session, calendar, store, now, config)
 
 
+def new_request(text: str) -> bool:
+    """Перше слово фрази — нове прохання з `REQUEST_VERBS`: це не відповідь на коротке питання плану."""
+    words = text.split()
+    return bool(words) and _without_edge_marks(words[0]).casefold() in REQUEST_VERBS
+
+
+def _without_edge_marks(word: str) -> str:
+    """Слово без розділових знаків (Unicode P*) на краях."""
+    start, end = 0, len(word)
+    while start < end and unicodedata.category(word[start]).startswith("P"):
+        start += 1
+    while end > start and unicodedata.category(word[end - 1]).startswith("P"):
+        end -= 1
+    return word[start:end]
+
+
 def try_answer_duration(
     session: Session,
     plan_id: str,
@@ -289,6 +307,8 @@ def try_answer_duration(
     config: Config,
 ) -> Reply | None:
     """Як `answer_duration`, але фраза, що не є тривалістю, — `None` (чернетка без змін; stuck-question)."""
+    if new_request(text):
+        return None
     deps = Deps(calendar, store, now, config, session.account_id)
     draft = store.get(session.account_id, DRAFT_PATH)
     if draft is not None and _too_old_to_answer(draft, now):
@@ -320,6 +340,8 @@ def try_answer_when(
 ) -> Reply | None:
     """Відповідь на «Коли «X»?» режиму «додай задачу» (add-simply): дата й час — задачі; лише день — питання
     години; без дня й часу — те саме питання; не відповідь — `None` (чернетка без змін)."""
+    if new_request(text):
+        return None
     deps = Deps(calendar, store, now, config, session.account_id)
     draft = store.get(session.account_id, DRAFT_PATH)
     if draft is not None and _too_old_to_answer(draft, now):

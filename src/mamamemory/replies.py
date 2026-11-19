@@ -6,7 +6,18 @@
 from dataclasses import dataclass, field
 from typing import Literal
 
-QuestionKind = Literal["duration", "plan", "limits", "priorities", "case", "clarify", "when"]
+QuestionKind = Literal[
+    "duration",
+    "plan",
+    "limits",
+    "priorities",
+    "case",
+    "clarify",
+    "when",
+    "action",
+    "document_choose",
+    "document_case",
+]
 
 
 @dataclass(frozen=True)
@@ -38,6 +49,8 @@ class CardItem:
     time: str | None
     text: str
     note: str | None = None
+    material_id: str | None = None
+    """Рядок файла в «Справи й файли» (find-document) — натискається."""
 
 
 @dataclass(frozen=True)
@@ -55,6 +68,18 @@ class Card:
 
 
 @dataclass(frozen=True)
+class Document:
+    """Документ справи для показу в розмові (F6 S6): `kind` — `photo` чи `file`, `title` — назва справи,
+    `date` — «13 листопада»."""
+
+    material_id: str
+    kind: str
+    mime: str
+    title: str
+    date: str
+
+
+@dataclass(frozen=True)
 class Reply:
     text: str
     question: Question | None = None
@@ -62,3 +87,5 @@ class Reply:
     choices: list[str] | None = None
     """Фрази двох варіантів під питанням `clarify` — для двох кнопок (clarify)."""
     card: Card | None = None
+    documents: list[Document] | None = None
+    """Документи справи (show-document): один — показ; кілька — під питанням `document_choose`."""

@@ -3,6 +3,10 @@
 Written by the slice tester from the sealed contract `.engine/slices/access-shell.md`. Without the list of
 allowed accounts (`.engine/slices/open-sign-in.md`): any account gets a session (Seam 2), `email_verified`
 is not checked (Q1).
+
+Superseded in part by `.engine/slices/sign-in-pages.md`: a callback that did not end in a sign-in answers the
+sign-in page of its reason (200, one button to `/auth/login`), no longer 302 to `/auth/login` or 400. The six
+tests it changed keep their ids, because its exit criterion names them; each docstring says what it holds now.
 """
 
 import base64
@@ -10,6 +14,7 @@ import hashlib
 import json
 import time
 from datetime import UTC, datetime, timedelta
+from html.parser import HTMLParser
 from typing import Any, cast
 from urllib.parse import parse_qs, urlparse
 
@@ -29,7 +34,7 @@ from requests.structures import CaseInsensitiveDict
 from mamamemory import access
 from mamamemory.config import SCOPES, Config
 from mamamemory.errors import MissingScopes
-from mamamemory.http.app import create_app
+from mamamemory.http.app import SIGN_IN_PAGES, create_app
 from mamamemory.integrations.google_auth import Claims, GoogleAuth, Tokens
 from mamamemory.integrations.store import InMemoryStore
 
@@ -139,6 +144,77 @@ def path_of(resp: Any) -> str:
     return str(urlparse(resp.headers["location"]).path)
 
 
+TO_LOGIN = "/auth/login"
+
+
+def flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+class PageReader(HTMLParser):
+    """Reads an HTML page as a browser shows it: the text outside scripts and styles, and every link."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.links: list[tuple[str | None, list[str]]] = []
+        self.hidden = 0
+        self.in_link = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("script", "style"):
+            self.hidden += 1
+        elif tag == "a":
+            self.links.append((dict(attrs).get("href"), []))
+            self.in_link = True
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("script", "style"):
+            self.hidden = max(0, self.hidden - 1)
+        elif tag == "a":
+            self.in_link = False
+
+    def handle_data(self, data: str) -> None:
+        if self.hidden:
+            return
+        self.parts.append(data)
+        if self.in_link and self.links:
+            self.links[-1][1].append(data)
+
+
+def assert_sign_in_page(resp: Any, reason: str) -> None:
+    """The answer is the sign-in page of `reason` (sign-in-pages, `http.SIGN_IN_PAGES`): 200 HTML with the
+    text of that reason and of no other, and one link-button with its label to `/auth/login`."""
+    assert resp.status_code == 200, (reason, resp.status_code, resp.headers.get("location"))
+    assert resp.headers.get("content-type", "").startswith("text/html"), resp.headers.get("content-type")
+    reader = PageReader()
+    reader.feed(resp.text)
+    reader.close()
+    shown = flat(" ".join(reader.parts))
+    text, button = SIGN_IN_PAGES[reason]
+    assert flat(text) in shown, (reason, shown)
+    for other, (other_text, _label) in SIGN_IN_PAGES.items():
+        if other != reason:
+            assert flat(other_text) not in shown, (reason, other, shown)
+    links = [(href, flat("".join(label))) for href, label in reader.links]
+    assert len(links) == 1, links
+    href, label = links[0]
+    assert label == flat(button), (reason, label)
+    assert href is not None and urlparse(href).path == TO_LOGIN, href
+
+
+def assert_login_cookie_kept(rig: Rig, before: str, resp: Any) -> None:
+    """`mm_login` stays as it was: the answer does not remove it, and the browser still holds its value."""
+    removals = [
+        h
+        for h in resp.headers.get_list("set-cookie")
+        if h.lower().startswith("mm_login=")
+        and ("max-age=0" in h.lower() or "expires=thu, 01 jan 1970" in h.lower())
+    ]
+    assert removals == [], removals
+    assert rig.client.cookies.get("mm_login") == before
+
+
 # ------------------------------------------------------------------ Seam 1: the callback over HTTP
 
 
@@ -209,56 +285,67 @@ def test_callback_email_not_verified_still_gives_a_session() -> None:
 
 
 def test_callback_state_other_than_login_cookie_is_400() -> None:
+    """sign-in-pages: a state other than the one in `mm_login` answers the page «failed» (200, not 400); no
+    session, no exchange, and `mm_login` stays."""
     rig = Rig()
     rig.login()
+    before = rig.client.cookies.get("mm_login")
+    assert before
     resp = rig.callback(state="state-forged")
-    assert resp.status_code == 400
+    assert_sign_in_page(resp, "failed")
     rig.no_session(resp)
     assert rig.google.exchanges == []
+    assert_login_cookie_kept(rig, before, resp)
 
 
 def test_callback_second_tab_overwrites_login_cookie_so_first_callback_is_400() -> None:
+    """sign-in-pages: the second tab's `mm_login` replaces the first, so the first tab's callback answers the
+    page «failed» (200, not 400); no session, and the second tab's `mm_login` stays."""
     rig = Rig()
     rig.login()
     rig.login()
+    second = rig.client.cookies.get("mm_login")
+    assert second
     resp = rig.callback(state="state-1")
-    assert resp.status_code == 400
+    assert_sign_in_page(resp, "failed")
     rig.no_session(resp)
+    assert_login_cookie_kept(rig, second, resp)
 
 
 def test_callback_without_login_cookie_redirects_to_login() -> None:
+    """sign-in-pages: no `mm_login` and no session answers the page «failed» (200, not 302 to the login)."""
     rig = Rig()
     resp = rig.callback(state="state-1")
-    assert resp.status_code == 302
-    assert path_of(resp) == "/auth/login"
+    assert_sign_in_page(resp, "failed")
     rig.no_session(resp)
 
 
 def test_callback_with_login_cookie_expired_by_injected_now_redirects_to_login() -> None:
+    """sign-in-pages: `mm_login` is there, but the app's clock is past `login_max_age_s` (600 s here):
+    `LoginTooSlow` answers the page «slow» (200, not 302 to `/auth/login`)."""
     rig = Rig()
     rig.login()
     rig.clock.at = T0 + timedelta(minutes=11)
     resp = rig.callback(state="state-1")
-    assert resp.status_code == 302
-    assert path_of(resp) == "/auth/login"
+    assert_sign_in_page(resp, "slow")
     rig.no_session(resp)
 
 
 def test_callback_with_error_and_no_code_redirects_to_login() -> None:
+    """sign-in-pages: `error=access_denied` without `code` answers the page «cancelled» (200, not 302)."""
     rig = Rig()
     rig.login()
     resp = rig.client.get("/auth/callback", params={"error": "access_denied", "state": "state-1"})
-    assert resp.status_code == 302
-    assert path_of(resp) == "/auth/login"
+    assert_sign_in_page(resp, "cancelled")
     rig.no_session(resp)
 
 
 def test_callback_missing_scopes_redirects_to_login() -> None:
+    """sign-in-pages: `MissingScopes` from `exchange` answers the page «scopes» (200, not 302)."""
     rig = Rig(exchange_error=MissingScopes(frozenset({TASKS})))
     rig.login()
     resp = rig.callback()
-    assert resp.status_code == 302
-    assert path_of(resp) == "/auth/login"
+    assert_sign_in_page(resp, "scopes")
     rig.no_session(resp)
 
 

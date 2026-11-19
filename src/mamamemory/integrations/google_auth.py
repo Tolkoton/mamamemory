@@ -4,6 +4,7 @@
 """
 
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import google.auth.transport.requests
@@ -50,10 +51,11 @@ class GoogleAuth:
         self._token_adapter = token_adapter
         self._certs_request = certs_request or google.auth.transport.requests.Request()
 
-    def authorization_url(self) -> tuple[str, str, str]:
-        """(url, state, code_verifier)."""
+    def authorization_url(self, *, choose_account: bool = False) -> tuple[str, str, str]:
+        """(url, state, code_verifier); `choose_account` — Google показує вибір акаунта (після виходу)."""
         flow = self._flow()
-        url, state = flow.authorization_url(access_type="offline", prompt="consent")
+        prompt = "select_account consent" if choose_account else "consent"
+        url, state = flow.authorization_url(access_type="offline", prompt=prompt)
         return url, state, str(flow.code_verifier)
 
     def exchange(self, code: str, code_verifier: str) -> Tokens:
@@ -62,16 +64,15 @@ class GoogleAuth:
         if self._token_adapter is not None:
             flow.oauth2session.mount("https://", self._token_adapter)
         try:
-            flow.fetch_token(code=code, code_verifier=code_verifier)
+            flow.fetch_token(code=code, code_verifier=code_verifier, timeout=self._config.call_timeout_s)
             token: dict[str, Any] = dict(flow.oauth2session.token)
         except Warning as changed:
             token = _token_after_scope_change(changed, self._config.scopes)
         return _tokens(token)
 
     def verify_id_token(self, token: str) -> Claims:
-        info = google_id_token.verify_oauth2_token(
-            token, self._certs_request, audience=self._config.oauth_client_id
-        )
+        certs = partial(self._certs_request, timeout=self._config.call_timeout_s)
+        info = google_id_token.verify_oauth2_token(token, certs, audience=self._config.oauth_client_id)
         return Claims(
             sub=str(info["sub"]), email=str(info["email"]), email_verified=bool(info.get("email_verified"))
         )

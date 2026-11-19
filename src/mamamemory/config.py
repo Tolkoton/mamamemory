@@ -26,6 +26,7 @@ DEFAULT_MODELS: Mapping[str, ModelChoice] = {
     "parse_duration": ModelChoice("gemini-3.5-flash-lite"),
     "parse_when": ModelChoice("gemini-3.5-flash-lite"),
     "route": ModelChoice("gemini-3.5-flash-lite"),
+    "tools": ModelChoice("gemini-3.5-flash-lite"),
     "parse_limits": ModelChoice("gemini-3.5-flash-lite"),
     "parse_priorities": ModelChoice("gemini-3.5-flash-lite"),
     "parse_edit": ModelChoice("gemini-3.5-flash-lite"),
@@ -34,8 +35,10 @@ DEFAULT_MODELS: Mapping[str, ModelChoice] = {
     "name_case": ModelChoice("gemini-3.5-flash-lite"),
     "read_file": ModelChoice("gemini-3.5-flash-lite"),
     "choose_material": ModelChoice("gemini-3.8-flash"),
+    "find_document": ModelChoice("gemini-4-hydrogen", "low"),
+    "summarize_document": ModelChoice("gemini-3.5-flash-lite"),
     "choose_option": ModelChoice("gemini-3.5-flash-lite"),
-    "transcribe": ModelChoice("gemini-3.8-flash"),
+    "transcribe": ModelChoice("gemini-3.8-flash", "low"),
     "answer_work": ModelChoice("gemini-3.5-flash-lite"),
     "answer_case": ModelChoice("gemini-3.5-flash-lite"),
 }
@@ -66,6 +69,8 @@ class Config:
     use_tasks: bool = False
     files_bucket: str = ""
     max_upload_bytes: int = 20 * 1024 * 1024
+    walker_token: str = ""
+    """Секрет тестового входу walker-а (walker-mode); порожньо — режиму немає (робочий сервіс)."""
     """Чи читати й писати Google Tasks (google-tasks F2); `load_config` вмикає."""
     """Чи питати «що важливіше?» (priorities F2); `load_config` вмикає."""
     """Чи питати мамині межі часу (time-limits F2); `load_config` вмикає, тести з `Config` напряму — ні."""
@@ -98,9 +103,15 @@ def _read(environ: Mapping[str, str]) -> Config:
         request_timeout_s=int(environ["REQUEST_TIMEOUT_S"]),
         call_timeout_s=int(environ["CALL_TIMEOUT_S"]),
         files_bucket=environ.get("FILES_BUCKET") or f"{environ['GCP_PROJECT']}-mamamemory-files",
+        walker_token=environ.get("WALKER_TOKEN", ""),
         ask_limits=True,
         ask_priorities=True,
         use_tasks=True,
+        # Цикл інструментів на сервері — Flash: smoke F6 S1 Flash 7/7, Flash-Lite 6/7 (власник: «флеш»);
+        # роздуми `low` — без них 3–14 с і збої Vertex (tools-speed, 2026-11-16); Hydrogen (model-hydrogen,
+        # 2026-11-18) — та сама точність; швидкість гуляє: 1,5–3,1 с в одному прогоні, 2,1–46,3 с (медіана
+        # 11 с) в іншому. Відкат — це значення і DEFAULT_MODELS["find_document"] назад на gemini-3.8-flash.
+        models={**DEFAULT_MODELS, "tools": ModelChoice("gemini-4-hydrogen", "low")},
     )
 
 

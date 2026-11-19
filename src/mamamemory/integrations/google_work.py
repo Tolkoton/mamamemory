@@ -11,10 +11,13 @@ from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from mamamemory import matching
+
 EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events"
 TIMEZONE_URL = "https://www.googleapis.com/calendar/v3/users/me/settings/timezone"
 UNTITLED = "(без назви)"
 TASKS_URL = "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks"
+GONE = (404, 410)
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,8 @@ class AgendaItem:
     start: datetime | None
     day: date
     all_day: bool
+    id: str = ""
+    end: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -142,6 +147,77 @@ class GoogleWork:
         """Закрити задачу; 404 — її вже нема, не помилка."""
         self._call("PATCH", f"{TASKS_URL}/{task_id}", json={"status": "completed"}, allow=(404,))
 
+    def find_tasks(self, text: str) -> list[TaskItem]:
+        """Відкриті задачі з тими самими словами в назві, будь-яке закінчення (`matching.matches`)."""
+        if not matching.words(text):
+            return []
+        return [task for task in self.list_open_tasks() if matching.matches(text, task.title)]
+
+    def find_events_any(self, texts: list[str], time_min: datetime, time_max: datetime) -> list[AgendaItem]:
+        """Події вікна, що збігаються хоч з однією назвою, у порядку часу (match-words): один прохід."""
+        wanted = [text for text in texts if matching.words(text)]
+        if not wanted:
+            return []
+        return [
+            item
+            for item, summary in self._window(time_min, time_max)
+            if any(matching.matches(text, summary) for text in wanted)
+        ]
+
+    def find_events(self, text: str, time_min: datetime, time_max: datetime) -> list[AgendaItem]:
+        """Події вікна з тими самими словами в назві, будь-яке закінчення; без `q` (шукає цілі слова)."""
+        return self.find_events_any([text], time_min, time_max)
+
+    def _window(self, time_min: datetime, time_max: datetime) -> list[tuple[AgendaItem, str]]:
+        """Усі не скасовані події вікна (усі сторінки) з їхніми назвами, у порядку часу."""
+        params: dict[str, str] = {
+            "timeMin": _rfc3339(time_min),
+            "timeMax": _rfc3339(time_max),
+            "singleEvents": "true",
+            "orderBy": "startTime",
+        }
+        found: list[tuple[AgendaItem, str]] = []
+        while True:
+            page = self._call("GET", EVENTS_URL, params=params).json()
+            zone = page.get("timeZone")
+            found += [
+                (_agenda_item(item, zone), str(item.get("summary") or ""))
+                for item in page.get("items", [])
+                if item.get("status") != "cancelled"
+            ]
+            if not page.get("nextPageToken"):
+                return found
+            params = params | {"pageToken": page["nextPageToken"]}
+
+    def delete_task(self, task_id: str) -> bool:
+        """Видалити задачу; 404 — її вже немає (`False`)."""
+        return bool(self._call("DELETE", f"{TASKS_URL}/{task_id}", allow=(404,)).status_code != 404)
+
+    def patch_task(self, task_id: str, *, title: str | None = None, due: date | None = None) -> bool:
+        """Змінити лише названі поля; 404 — `False`."""
+        body: dict[str, str] = {}
+        if title is not None:
+            body["title"] = title
+        if due is not None:
+            body["due"] = f"{due.isoformat()}T00:00:00.000Z"
+        if not body:
+            raise ValueError("patch_task: no field named")
+        return bool(self._call("PATCH", f"{TASKS_URL}/{task_id}", json=body, allow=(404,)).status_code != 404)
+
+    def move_event(self, event_id: str, start: datetime, end: datetime) -> bool:
+        """Перенести подію; без листів учасникам; 404 / 410 — `False`."""
+        body = {"start": {"dateTime": _rfc3339(start)}, "end": {"dateTime": _rfc3339(end)}}
+        response = self._call(
+            "PATCH", f"{EVENTS_URL}/{event_id}", params={"sendUpdates": "none"}, json=body, allow=GONE
+        )
+        return response.status_code not in GONE
+
+    def delete_event(self, event_id: str) -> bool:
+        """Видалити подію; без листів учасникам; 404 / 410 — `False`."""
+        url = f"{EVENTS_URL}/{event_id}"
+        response = self._call("DELETE", url, params={"sendUpdates": "none"}, allow=GONE)
+        return response.status_code not in GONE
+
     def _call(self, method: str, url: str, *, allow: tuple[int, ...] = (), **kwargs: Any) -> Any:
         if self._now() >= self._deadline:
             raise DeadlinePassed(f"{method} {url}")
@@ -168,12 +244,15 @@ def _agenda_item(item: dict[str, Any], zone: str | None) -> AgendaItem:
     """Подія з часом — початок у UTC і день у зоні календаря; на весь день — її дата, без часу."""
     title = str(item.get("summary") or UNTITLED)
     when = item.get("start", {})
+    item_id = str(item.get("id") or "")
     if "dateTime" not in when:
-        return AgendaItem(title, None, date.fromisoformat(when["date"]), True)
+        return AgendaItem(title, None, date.fromisoformat(when["date"]), True, item_id)
     local = datetime.fromisoformat(when["dateTime"])
     if zone:
         local = local.astimezone(ZoneInfo(zone))
-    return AgendaItem(title, local.astimezone(UTC), local.date(), False)
+    end = item.get("end", {})
+    finish = datetime.fromisoformat(end["dateTime"]).astimezone(UTC) if "dateTime" in end else None
+    return AgendaItem(title, local.astimezone(UTC), local.date(), False, item_id, finish)
 
 
 def _moment(when: dict[str, Any]) -> datetime:

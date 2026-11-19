@@ -9,7 +9,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from google.genai import types
+from google.genai import errors, types
 
 from mamamemory.config import DEFAULT_MODELS, Config, ModelChoice
 from mamamemory.errors import AudioRejected
@@ -29,6 +29,107 @@ class AI:
         """Як `generate_json`, з файлом `gs://` (фото, PDF) перед текстом (F3 S2)."""
         return self._generate(
             task_type, [types.Part.from_uri(file_uri=gs_uri, mime_type=mime), prompt], schema
+        )
+
+    def run_tools(
+        self,
+        task_type: str,
+        system: str,
+        user_text: str,
+        tools: list[Any],
+        context: Any,
+        *,
+        max_steps: int = 4,
+    ) -> Any:
+        """Цикл інструментів (F6 S1): виклики по черзі; перший `ToolResult` з `reply` — відповідь; інакше
+        відповіді функцій (з `id` і `name`) — наступний крок. Текст без виклику, невідома функція, аргументи
+        не за схемою, вичерпані кроки, дедлайн, будь-який виняток — `None` (у журнал лише назва й тип, C1).
+        Один повтор на весь виклик — після `ServerError` (tools-speed) чи зламаного кроку (tools-retry)."""
+        by_name = {tool.name: tool for tool in tools}
+        config = self._tools_config(task_type, system, tools)
+        contents: list[Any] = [types.Content(role="user", parts=[types.Part(text=user_text)])]
+        current = "model"
+        retried = False
+        try:
+            steps = 0
+            while steps < max_steps:
+                if datetime.now(UTC) >= context.deadline:
+                    return None
+                current = "model"
+                try:
+                    response = self._model_step(task_type, contents, config)
+                except errors.ServerError:
+                    # tools-speed: один повтор на весь цикл, лише на 5xx Vertex і поки є час.
+                    if retried or datetime.now(UTC) >= context.deadline:
+                        raise
+                    retried = True
+                    response = self._model_step(task_type, contents, config)
+                content = response.candidates[0].content if response.candidates else None
+                parts = (content.parts or []) if content else []
+                if not parts and _malformed(response):
+                    # tools-retry: той самий один повтор — зламаний крок ще раз з тими самими `contents`.
+                    again = not retried and datetime.now(UTC) < context.deadline
+                    _log_malformed(response, again)
+                    if not again:
+                        return None
+                    retried = True
+                    continue
+                steps += 1
+                calls = [part.function_call for part in parts if part.function_call]
+                if not calls:
+                    return None
+                answers: list[Any] = []
+                for call in calls:
+                    tool = by_name.get(call.name or "")
+                    args = dict(call.args or {})
+                    if tool is None or not _valid(args, tool.parameters_json_schema):
+                        return None
+                    current = tool.name
+                    result = tool.run(context, args)
+                    if result.reply is not None:
+                        return result.reply
+                    answers.append(
+                        types.Part(
+                            function_response=types.FunctionResponse(
+                                id=call.id, name=call.name, response={"result": result.summary}
+                            )
+                        )
+                    )
+                contents += [content, types.Content(role="user", parts=answers)]
+            return None
+        except Exception as exc:
+            failed = {"event": "error", "kind": "ToolFailed", "tool": current, "error": type(exc).__name__}
+            print(json.dumps(failed))
+            return None
+
+    def _model_step(self, task_type: str, contents: list[Any], config: Any) -> Any:
+        return self._client_instance().models.generate_content(
+            model=self._config.models[task_type].model, contents=contents, config=config
+        )
+
+    def _tools_config(self, task_type: str, system: str, tools: list[Any]) -> Any:
+        """Оголошення інструментів, режим `AUTO`, automatic function calling вимкнено, без схеми відповіді."""
+        choice = self._config.models[task_type]
+        declarations = [
+            types.FunctionDeclaration(
+                name=tool.name,
+                description=tool.description,
+                parameters_json_schema=tool.parameters_json_schema,
+            )
+            for tool in tools
+        ]
+        return types.GenerateContentConfig(
+            system_instruction=system,
+            tools=[types.Tool(function_declarations=declarations)],
+            tool_config=types.ToolConfig(
+                function_calling_config=types.FunctionCallingConfig(mode=types.FunctionCallingConfigMode.AUTO)
+            ),
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            thinking_config=(
+                types.ThinkingConfig(thinking_level=types.ThinkingLevel(choice.thinking_level))
+                if choice.thinking_level
+                else None
+            ),
         )
 
     def _generate(self, task_type: str, contents: Any, schema: dict[str, Any]) -> dict[str, Any]:
@@ -116,3 +217,36 @@ def _thinking(choice: ModelChoice) -> types.ThinkingConfig | None:
     if not choice.thinking_level:
         return None
     return types.ThinkingConfig(thinking_level=types.ThinkingLevel(choice.thinking_level))
+
+
+MALFORMED = ("MALFORMED_RESPONSE", "MALFORMED_FUNCTION_CALL")
+
+
+def _malformed(response: Any) -> bool:
+    """Крок зламаний (tools-retry): `finish_reason` за значенням — `MALFORMED_RESPONSE` SDK будує
+    псевдочленом переліку."""
+    return _finish(response) in MALFORMED
+
+
+def _finish(response: Any) -> Any:
+    finish = response.candidates[0].finish_reason if response.candidates else None
+    return getattr(finish, "value", finish)
+
+
+def _log_malformed(response: Any, retried: bool) -> None:
+    """Рядок журналу зламаного кроку — без назв і текстів (C1)."""
+    print(
+        json.dumps({"event": "tools", "kind": "Malformed", "finish": _finish(response), "retried": retried})
+    )
+
+
+def _valid(args: dict[str, Any], schema: dict[str, Any]) -> bool:
+    """Аргументи за схемою інструмента: обов'язкові є, значення enum — з переліку, зайвих немає."""
+    properties = schema.get("properties", {})
+    if any(name not in args for name in schema.get("required", [])):
+        return False
+    for name, value in args.items():
+        spec = properties.get(name)
+        if spec is None or ("enum" in spec and value not in spec["enum"]):
+            return False
+    return True

@@ -172,6 +172,21 @@ class F1App:
         assert client.cookies.get("mm_session"), f"{who}: the callback set no session"
         return client
 
+    def sign_in_for_voice(self, who: str) -> TestClient:
+        """The same person signs in once more at the wall clock, for the voice requests only.
+
+        `speech` holds its deadline against the wall clock, so the voice request runs at the real time, while
+        planning runs at the fixed `NOW`; a session issued at `NOW` is older than `session_max_age_s` at the
+        wall clock once a week has passed since `NOW`. This sign-in keeps the voice request's session valid at
+        the voice request whatever today's date is.
+        """
+        planning_time = self.clock.at
+        self.clock.at = datetime.now(UTC)
+        try:
+            return self.sign_in(who)
+        finally:
+            self.clock.at = planning_time
+
     def guide_seen(self, sub: str) -> None:
         """The F5 guide was already shown, so `/api/open` holds only the open questions of F1."""
         self.store.set(sub, assistant.GUIDE_PATH, {"shown": "2026-11-01T09:00:00+00:00"})
@@ -281,8 +296,9 @@ def test_S2_to_S3_recognised_text_goes_as_request_two_with_its_reply_to() -> Non
     # and the recognised answer goes back with that question as its reply_to.
     f1 = F1App(NO_TIME, AT_TEN, duration_min=None, start_local=None)
     a = f1.sign_in("A")
+    voice = f1.sign_in_for_voice("A")
 
-    first = f1.transcribe(a)
+    first = f1.transcribe(voice)
     assert first.status_code == 200, first.text
     text = first.json()["text"]
     assert isinstance(text, str) and text == NO_TIME
@@ -295,7 +311,7 @@ def test_S2_to_S3_recognised_text_goes_as_request_two_with_its_reply_to() -> Non
     assert asked["text"] == ASK_WHEN, asked
     assert asked["plan"] is None
 
-    second = f1.transcribe(a)
+    second = f1.transcribe(voice)
     assert second.status_code == 200, second.text
     answer = second.json()["text"]
     assert answer == AT_TEN
@@ -358,7 +374,9 @@ def test_S2_S3_S4_to_S5_the_deployed_service_answers_what_the_measure_reads() ->
     a = f1.sign_in("A")
     shell = a.get("/")
     assert shell.status_code == 200
-    assert shell.headers["cache-control"] == "no-cache"
+    # Superseded by sign-out (Seam): «`GET /` — `Cache-Control: no-cache, no-store`» — read by directive.
+    shell_cache = {d.strip().lower() for d in shell.headers.get("cache-control", "").split(",")}
+    assert shell_cache == {"no-cache", "no-store"}, shell.headers.get("cache-control")
     assert 'rel="manifest"' in shell.text
 
     assert SONKO_DEPLOY.is_file(), f"{SONKO_DEPLOY} does not exist"
@@ -411,9 +429,10 @@ def test_AC1_install_from_chrome_and_any_google_account_signs_in_and_sees_only_i
 def test_AC2_voice_shows_the_recognised_text_and_sending_it_again_plans() -> None:
     f1 = F1App(TRACER)
     a = f1.sign_in("A")
+    voice = f1.sign_in_for_voice("A")
     mark = len(f1.store.touched)
 
-    heard = f1.transcribe(a)
+    heard = f1.transcribe(voice)
     assert heard.status_code == 200, heard.text
     assert heard.json() == {"text": TRACER}, "request 1 answers the recognised text only"
     assert f1.ai.calls == [], "request 1 plans nothing"

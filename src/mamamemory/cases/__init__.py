@@ -90,6 +90,8 @@ class Material:
     in_description: bool
     asked: Literal["create", "which"] | None = None
     """Яке питання справ поставлено матеріалу в `pending` (S3): «Створити справу?» чи «У яку справу?»."""
+    summary: str | None = None
+    """Короткий опис файла — що це за документ (find-document)."""
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,38 @@ class Case:
     created: datetime
     stale: bool = False
     """Опис треба перебудувати з усіх текстів справи (обірваний переклад, S4)."""
+
+
+KINDS_UK = {"note": "нотатка", "photo": "фото", "file": "файл"}
+SUMMARY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"summary": {"type": "string", "description": "що це за документ, один рядок"}},
+    "required": ["summary"],
+}
+SUMMARY_WORDS = 400
+
+
+def summarize(material: Material, *, ai: AI) -> str | None:
+    """Один рядок: що це за документ (find-document); порожньо чи збій моделі — `None`."""
+    words = " ".join(material.text.split()[:SUMMARY_WORDS])
+    prompt = (
+        f"Вид: {KINDS_UK.get(material.kind, material.kind)}; тип: {material.mime or '-'}.\n"
+        f"Розпізнаний вміст:\n{words}\n"
+        "Напиши один рядок українською до 15 слів: що це за документ, про кого чи що, дата документа, якщо є "
+        "(наприклад «Резюме, AI-інженер, англійською», «Аналіз крові, 13 листопада»)."
+    )
+    try:
+        summary = str(ai.generate_json("summarize_document", prompt, SUMMARY_SCHEMA).get("summary") or "")
+    except DeadlinePassed:
+        raise
+    except Exception:
+        return None
+    return " ".join(summary.split()) or None
+
+
+def save_material(session: Session, store: Store, material: Material) -> None:
+    """Записати матеріал (і його короткий опис)."""
+    _save_material(session, store, material)
 
 
 def placed_text(name: str) -> str:
@@ -172,10 +206,34 @@ def add_file(
         )
         _save_material(session, store, material)
     if material.state == "new":
-        return place(
+        reply = place(
             session, material, ai=ai, store=store, now=now, config=config, deadline=deadline, clock=clock
         )
-    return _finish_placed(session, material, ai=ai, store=store, deadline=deadline, clock=clock)
+    else:
+        reply = _finish_placed(session, material, ai=ai, store=store, deadline=deadline, clock=clock)
+    _summarize_after(session, material.material_id, ai=ai, store=store, deadline=deadline, clock=clock)
+    return reply
+
+
+def _summarize_after(
+    session: Session,
+    material_id: str,
+    *,
+    ai: AI,
+    store: Store,
+    deadline: datetime,
+    clock: Callable[[], datetime],
+) -> None:
+    """Короткий опис після розкладання (find-document), поки є час; не вийшло — доповнить пошук."""
+    material = _material(session, store, material_id)
+    if material is None or material.summary is not None or clock() >= deadline:
+        return
+    try:
+        summary = summarize(material, ai=ai)
+    except DeadlinePassed:
+        return
+    if summary is not None:
+        _save_material(session, store, dataclasses.replace(material, summary=summary))
 
 
 def _stored_file(
@@ -690,6 +748,7 @@ def _material_from(material_id: str, data: dict[str, Any]) -> Material:
         datetime.fromisoformat(data["created"]),
         bool(data.get("in_description")),
         data.get("asked") or ("create" if data["state"] == "pending" else None),
+        data.get("summary"),
     )
 
 

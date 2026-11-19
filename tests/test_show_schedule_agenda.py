@@ -106,17 +106,30 @@ def test_list_agenda_keeps_free_events_too() -> None:
 
 
 def test_list_agenda_timed_event_starts_in_utc_on_its_day_in_calendar_zone() -> None:
-    found = agenda([[event("e1", "Нічний рейс", at("2026-11-16T00:30:00+01:00"))]])
+    # Superseded by google-writes (Seam): `AgendaItem` carries `id` and `end` (the end in UTC).
+    found = agenda(
+        [[event("e1", "Нічний рейс", at("2026-11-16T00:30:00+01:00"), end=at("2026-11-16T02:00:00+01:00"))]]
+    )
     assert found == [
-        AgendaItem("Нічний рейс", datetime(2026, 11, 15, 23, 30, tzinfo=UTC), date(2026, 11, 16), False)
+        AgendaItem(
+            "Нічний рейс",
+            datetime(2026, 11, 15, 23, 30, tzinfo=UTC),
+            date(2026, 11, 16),
+            False,
+            id="e1",
+            end=datetime(2026, 11, 16, 1, 0, tzinfo=UTC),
+        )
     ]
     start = found[0].start
     assert start is not None and start.utcoffset() == timedelta(0)
+    end = found[0].end
+    assert end is not None and end.utcoffset() == timedelta(0)
 
 
 def test_seam2_list_agenda_all_day_event_has_no_start_and_its_date() -> None:
     found = agenda([[event("e1", "Відпустка", day("2026-11-18"), end=day("2026-11-21"))]])
-    assert found == [AgendaItem("Відпустка", None, date(2026, 11, 18), True)]
+    # Superseded by google-writes (Seam): an all-day event carries its `id`, and `end` is `None`.
+    assert found == [AgendaItem("Відпустка", None, date(2026, 11, 18), True, id="e1", end=None)]
 
 
 def test_seam2_list_agenda_event_without_summary_is_untitled() -> None:

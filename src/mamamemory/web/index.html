@@ -18,7 +18,24 @@
     .card li { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid #eef4f0; }
     .card-time { font-weight: bold; min-width: 5.5em; }
     .card-note { color: #777; margin-left: auto; }
-    #guide { background: #fff; border: 2px solid #2f6b4f; border-radius: 12px; padding: 12px; margin: 0 0 8px; white-space: pre-line; }
+    button.stale { background: #c9cfcb !important; color: #555 !important; }
+    .stale-note { color: #777; font-size: 16px; margin: 2px 0 8px; }
+    .doc { margin: 6px 0 10px; }
+    button.card-row { display: block; width: 100%; text-align: left; font-size: 20px; padding: 12px; margin: 4px 0; }
+    .doc-photo { display: block; max-width: 100%; max-height: 50vh; border-radius: 8px; }
+    .doc-file { font-size: 22px; margin: 4px 0; }
+    .doc-failed { color: #a33; font-size: 18px; }
+    #viewer { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; flex-direction: column; overflow: auto; }
+    #viewer img { max-width: 100%; margin: auto; touch-action: pinch-zoom; }
+    .viewer-close { position: sticky; top: 0; align-self: flex-end; margin: 8px; font-size: 20px; }
+    #guide { background: #fff; border: 2px solid #2f6b4f; border-radius: 12px; padding: 12px; margin: 0 0 8px; }
+    #guide-text { white-space: pre-line; margin: 0 0 12px; }
+    #sign-out { font-size: 20px; padding: 8px 20px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; }
+    #sign-out-window { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    #sign-out-window[hidden] { display: none; }
+    .sign-out-box { background: #fff; border-radius: 16px; padding: 20px; max-width: 520px; font-size: 22px; }
+    .sign-out-box p { margin: 0 0 16px; }
+    .sign-out-box button { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; margin-right: 12px; }
     #help { font-size: 20px; padding: 8px 20px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; margin-bottom: 8px; }
     #conversation button { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; }
     #draft { font-size: 24px; min-height: 1.5em; }
@@ -31,10 +48,21 @@
   </style>
 </head>
 <body>
-  <main id="mamamemory-shell">
+  <div id="sign-out-window" data-state="question" hidden>
+    <div class="sign-out-box" role="dialog" aria-modal="true">
+      <p id="sign-out-text"></p>
+      <button id="sign-out-yes">так</button>
+      <button id="sign-out-no">ні</button>
+    </div>
+  </div>
+  <form id="sign-out-form" method="post" action="/auth/logout" hidden></form>
+  <main id="mamamemory-shell" data-state="ideal">
     <h1>Мамина пам'ять</h1>
     <button id="help">Що я вмію</button>
-    <p id="guide" hidden></p>
+    <div id="guide" hidden>
+      <p id="guide-text"></p>
+      <button id="sign-out">Вийти</button>
+    </div>
     <section id="conversation" aria-live="polite"></section>
     <p id="draft" aria-live="polite"></p>
     <p id="status" aria-live="polite"></p>

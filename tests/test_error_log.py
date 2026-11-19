@@ -3,8 +3,15 @@
 Written by the slice tester from the sealed contract `.engine/slices/access-shell.md`. The error that goes
 through the one handler moved from `NotAllowed` (gone, `.engine/slices/open-sign-in.md`) to
 `OAuthStateMismatch` → 400, another error of the same handling.
+
+Superseded by `.engine/slices/sign-in-pages.md`: the callback catches `OAuthStateMismatch` itself and
+answers the sign-in page «failed» (200, no longer 400), with one journal line of kind `OAuthStateMismatch`,
+status 200. The test id is kept, because that contract's exit criterion names it; the line still carries no
+secret.
 """
 
+import html
+import json
 from datetime import UTC, datetime
 from typing import cast
 
@@ -13,7 +20,7 @@ from fastapi.testclient import TestClient
 from google.oauth2.credentials import Credentials
 
 from mamamemory.config import SCOPES, Config
-from mamamemory.http.app import create_app
+from mamamemory.http.app import SIGN_IN_PAGES, create_app
 from mamamemory.integrations.google_auth import Claims, GoogleAuth, Tokens
 from mamamemory.integrations.store import InMemoryStore
 
@@ -74,10 +81,20 @@ def test_error_through_the_one_handler_writes_one_stdout_line_without_token_cook
     capfd.readouterr()
 
     resp = client.get("/auth/callback", params={"code": "code-SECRET-1", "state": "state-forged"})
-    assert resp.status_code == 400  # OAuthStateMismatch, translated by the one handler
+    assert resp.status_code == 200  # sign-in-pages: OAuthStateMismatch answers the page «failed», not 400
+    failed_text, _button = SIGN_IN_PAGES["failed"]
+    assert " ".join(failed_text.split()) in " ".join(html.unescape(resp.text).split()), resp.text
 
     lines = [line for line in capfd.readouterr().out.splitlines() if line.strip()]
     assert len(lines) == 1, lines
     line = lines[0]
     for secret in (*SECRETS, login_cookie, STRANGER):
         assert secret not in line, f"the log line carries {secret!r}: {line}"
+    assert "{" in line, line
+    entry = json.loads(line[line.index("{") :])
+    assert {k: entry.get(k) for k in ("event", "kind", "path", "status")} == {
+        "event": "error",
+        "kind": "OAuthStateMismatch",
+        "path": "/auth/callback",
+        "status": 200,
+    }, entry

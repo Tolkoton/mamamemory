@@ -3,12 +3,14 @@
 (calm-open). Нічого не записує.
 """
 
+import json
 import re
 from datetime import date, datetime, time, timedelta, tzinfo
 from zoneinfo import ZoneInfo
 
 from mamamemory.access import Session
 from mamamemory.config import Config
+from mamamemory.errors import LoginExpired, MissingScopes, NotSignedIn
 from mamamemory.integrations.google_work import AgendaItem, GoogleWork, TaskItem
 from mamamemory.replies import Card, CardItem, CardSection, Reply
 
@@ -24,6 +26,7 @@ NO_OPEN_TASKS = "Відкритих задач немає."
 TASKS_OFF = "Список задач вимкнено."
 NOTHING_ROW = "В календарі нічого немає."
 TASKS_FAILED = "Не вдалося прочитати задачі, спробуйте ще раз."
+CALENDAR_FAILED = "Не вдалося прочитати календар, спробуйте ще раз."
 WEEKDAYS = ("Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця", "Субота", "Неділя")
 MONTHS = (
     "січня", "лютого", "березня", "квітня", "травня", "червня",
@@ -43,11 +46,19 @@ def period(text: str) -> str:
 
 
 def show(session: Session, text: str, *, calendar: GoogleWork, now: datetime, config: Config) -> Reply:
-    """Події календаря за період з тексту, по днях; немає — «На … в календарі нічого немає.»."""
+    """Події календаря за період з тексту, по днях; немає — «На … в календарі нічого немає.»; календар не
+    прочитався — `CALENDAR_FAILED` (read-failure-words); протухлий вхід піднімається."""
     kind = period(text)
-    tz = ZoneInfo(calendar.timezone())
-    start, end = _window(kind, now.astimezone(tz))
-    items = calendar.list_agenda(start, end)
+    try:
+        tz = ZoneInfo(calendar.timezone())
+        start, end = _window(kind, now.astimezone(tz))
+        items = calendar.list_agenda(start, end)
+    except (LoginExpired, MissingScopes, NotSignedIn):
+        raise
+    except Exception as exc:
+        failed = {"event": "error", "kind": "CalendarFailed", "error": type(exc).__name__}
+        print(json.dumps(failed), flush=True)
+        return Reply(CALENDAR_FAILED)
     tasks = _due_in(_open_tasks(calendar), start.date(), end.date()) if config.use_tasks else []
     events = (
         [f"{HEADERS[kind]}:", *_lines(kind, items, start.date(), tz)]

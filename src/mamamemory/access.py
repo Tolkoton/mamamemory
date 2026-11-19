@@ -9,16 +9,23 @@ from datetime import datetime
 from typing import Any
 
 from google.oauth2.credentials import Credentials
-from itsdangerous import BadSignature, URLSafeSerializer
+from itsdangerous import BadData, BadSignature, URLSafeSerializer
 
 from mamamemory.errors import LoginExpired, NotSignedIn
 from mamamemory.integrations.google_auth import GoogleAuth, Tokens
 from mamamemory.integrations.store import Store
 
+
+class LoginTooSlow(NotSignedIn):
+    """Cookie входу чинне, але вхід тривав довше за `LOGIN_MAX_AGE_S` (sign-in-pages, J-4 S7)."""
+
+
 SESSION_SALT = "session"
 LOGIN_SALT = "login"
 TOKENS_PATH = "private/google"
 PROFILE_PATH = "settings/profile"
+SIGN_OUT_PATH = "private/sign_out"
+RENEW_AFTER_S = 86400  # [тех] cookie сесії оновлюється не частіше раз на добу (stay-signed-in)
 LANGUAGES = ("uk",)
 DEFAULT_LANGUAGE = "uk"
 
@@ -55,21 +62,68 @@ def session_cookie_value(sub: str, email: str, now: datetime, *, key: str) -> st
     return _dump({"sub": sub, "email": email, "iat": _epoch(now)}, key=key, salt=SESSION_SALT)
 
 
-def login_cookie_value(state: str, code_verifier: str, now: datetime, *, key: str) -> str:
-    """Значення `mm_login` (salt `login`)."""
-    return _dump({"state": state, "verifier": code_verifier, "iat": _epoch(now)}, key=key, salt=LOGIN_SALT)
+def renewed_session_cookie(cookie: str | None, now: datetime, *, key: str, max_age_s: int) -> str | None:
+    """Чинне cookie сесії, старше за `RENEW_AFTER_S`, — нове значення з тими самими `sub` і `email`, `iat` =
+    зараз; молодше, нечинне чи прострочене — `None` (stay-signed-in)."""
+    try:
+        claims = verify_session_cookie(cookie, now, key=key, max_age_s=max_age_s)
+    except (NotSignedIn, LoginExpired, BadData):
+        return None
+    if _age_s(claims.iat, now) <= RENEW_AFTER_S:
+        return None
+    return session_cookie_value(claims.sub, claims.email, now, key=key)
+
+
+def record_sign_out(store: Store, account_id: str, now: datetime) -> None:
+    """Час виходу акаунта (sign-out): cookie сесії з `iat` не пізніше за нього — відкликані."""
+    store.set(account_id, SIGN_OUT_PATH, {"at": _epoch(now)})
+
+
+def signed_out_since(store: Store, account_id: str, iat: int) -> bool:
+    """Cookie з `iat` не пізніше за записаний вихід; документа немає чи `at` не число — `False`."""
+    document = store.get(account_id, SIGN_OUT_PATH) or {}
+    at = document.get("at")
+    return isinstance(at, int | float) and not isinstance(at, bool) and iat <= at
+
+
+def login_cookie_again(cookie: str | None, *, key: str) -> bool:
+    """`mm_login` з чинним підписом і прапорцем «знову з вибором акаунта» (sign-out); інакше `False`."""
+    try:
+        payload = _load(cookie, key=key, salt=LOGIN_SALT)
+    except (NotSignedIn, BadData):
+        return False
+    return payload.get("again") is True
+
+
+def login_cookie_value(
+    state: str, code_verifier: str, now: datetime, *, key: str, again: bool = False
+) -> str:
+    """Значення `mm_login` (salt `login`); `again` — вхід після виходу просить вибір акаунта (sign-out)."""
+    payload: dict[str, Any] = {"state": state, "verifier": code_verifier, "iat": _epoch(now)}
+    if again:
+        payload["again"] = True
+    return _dump(payload, key=key, salt=LOGIN_SALT)
 
 
 def read_login_cookie(cookie: str | None, now: datetime, *, key: str, max_age_s: int) -> tuple[str, str]:
-    """(state, code_verifier) з `mm_login`; відсутнє чи прострочене — NotSignedIn."""
+    """(state, code_verifier) з `mm_login`; відсутнє чи не читається — `NotSignedIn`, старше за `max_age_s` —
+    `LoginTooSlow` (sign-in-pages)."""
     payload = _load(cookie, key=key, salt=LOGIN_SALT)
     try:
         state, verifier, iat = str(payload["state"]), str(payload["verifier"]), int(payload["iat"])
     except (KeyError, TypeError, ValueError) as exc:
         raise NotSignedIn("malformed login cookie") from exc
     if _age_s(iat, now) > max_age_s:
-        raise NotSignedIn("login cookie expired")
+        raise LoginTooSlow("login cookie older than allowed")
     return state, verifier
+
+
+def login_cookie_state(cookie: str | None, *, key: str) -> str | None:
+    """`state` з `mm_login` без перевірки віку; не читається — `None` (чия це спроба входу, sign-in-pages)."""
+    try:
+        return str(_load(cookie, key=key, salt=LOGIN_SALT)["state"])
+    except (NotSignedIn, KeyError):
+        return None
 
 
 def google_credentials(store: Store, google: GoogleAuth, account_id: str) -> Credentials:

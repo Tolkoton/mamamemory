@@ -5,8 +5,11 @@
 """
 
 import dataclasses
+import hmac
+import html
 import json
 import re
+import urllib.parse
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
@@ -16,18 +19,18 @@ from typing import Any
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from mamamemory import access, assistant, cases, planning
+from mamamemory import access, actions, assistant, cases, planning, recent, walker
 from mamamemory.access import Session
+from mamamemory.cases import documents
 from mamamemory.config import Config
 from mamamemory.errors import (
     AudioRejected,
     LoginExpired,
     MissingScopes,
     NotSignedIn,
-    OAuthStateMismatch,
 )
 from mamamemory.integrations import tts
 from mamamemory.integrations.ai import AI, speech
@@ -40,8 +43,29 @@ from mamamemory.replies import Question, Reply
 
 SESSION_COOKIE = "mm_session"
 LOGIN_COOKIE = "mm_login"
+LOGIN_COOKIE_S = 34560000  # [тех] межа браузера 400 днів: «задовго» видно будь-коли, вік перевіряє сервер
+SIGN_IN_PAGES: dict[str, tuple[str, str]] = {
+    "scopes": (
+        "Без обох галочок я не бачу вашого календаря й задач. Натисніть «Увійти ще раз» і поставте обидві "
+        "галочки.",
+        "Увійти ще раз",
+    ),
+    "cancelled": (
+        "Вхід скасовано. Натисніть «Увійти»; на попередженні Google — маленьке «Advanced», як в інструкції.",
+        "Увійти",
+    ),
+    "slow": ("Вхід тривав задовго. Натисніть «Увійти ще раз».", "Увійти ще раз"),
+    "failed": ("Вхід не вдався. Натисніть «Увійти ще раз».", "Увійти ще раз"),
+}
+"""Сторінки входу (sign-in-pages, J-4 S3, S4, S7, S8): причина → (текст, напис кнопки)."""
+SIGNED_OUT_PAGE = ("Ви вийшли.", "Увійти")
+"""Сторінка після виходу (sign-out, J-4 S6): кнопка — вхід з вибором акаунта."""
+SIGN_IN_STATES = {"scopes": "error", "cancelled": "empty", "slow": "error", "failed": "error"}
+"""`data-state` сторінки входу — вид її стану з «Вид» J-4 (e2e-seam)."""
 WEB = Path(__file__).resolve().parents[1] / "web"
 TO_LOGIN = "/auth/login"
+AGAIN_LOGIN = "/auth/login?again=1"
+SIGNED_OUT = "/auth/signed-out"
 FAILED_TEXT = "Не вдалося, спробуйте ще раз."
 FAILED_SPEAK = "Не вдалося озвучити."
 MAX_SPEAK_CHARS = 10_000
@@ -93,6 +117,10 @@ def current_session(request: Request) -> Session:
         key=state.config.session_key,
         max_age_s=state.config.session_max_age_s,
     )
+    if claims.sub == walker.WALKER_ACCOUNT and not state.config.walker_token:
+        raise LoginExpired("the walker's session is not valid on a service without the walker token")
+    if access.signed_out_since(state.store, claims.sub, claims.iat):
+        raise LoginExpired("signed out")
     return Session(
         account_id=claims.sub,
         google_credentials=partial(access.google_credentials, state.store, state.google, claims.sub),
@@ -105,6 +133,8 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/privacy", _privacy, methods=["GET"])
     app.add_api_route("/auth/login", _login, methods=["GET"])
     app.add_api_route("/auth/callback", _callback, methods=["GET"])
+    app.add_api_route("/auth/logout", _logout, methods=["POST"])
+    app.add_api_route("/auth/signed-out", _signed_out, methods=["GET"])
     app.add_api_route("/app.js", _script("app.js"), methods=["GET"])
     app.add_api_route("/reply_to.js", _script("reply_to.js"), methods=["GET"])
     app.add_api_route("/voice_state.js", _script("voice_state.js"), methods=["GET"])
@@ -119,6 +149,12 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/buttons.js", _script("buttons.js"), methods=["GET"])
     app.add_api_route("/dialog.js", _script("dialog.js"), methods=["GET"])
     app.add_api_route("/card.js", _script("card.js"), methods=["GET"])
+    app.add_api_route("/stale.js", _script("stale.js"), methods=["GET"])
+    app.add_api_route("/documents.js", _script("documents.js"), methods=["GET"])
+    app.add_api_route("/api/files/{material_id}", _file, methods=["GET", "HEAD"])
+    app.add_api_route("/api/document/answer", _document_answer, methods=["POST"])
+    if app.state.config.walker_token:
+        _add_walker_login(app)
     app.add_api_route("/api/open", _open, methods=["GET"])
     app.add_api_route("/api/guide", _guide, methods=["GET"])
     app.add_api_route("/api/message", _message, methods=["POST"])
@@ -127,12 +163,29 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/api/case/confirm", _case_confirm, methods=["POST"])
     app.add_api_route("/api/upload", _upload, methods=["POST"])
     app.add_api_route("/api/clarify", _clarify, methods=["POST"])
+    app.add_api_route("/api/action/answer", _action_answer, methods=["POST"])
     app.add_api_route("/api/speak", _speak, methods=["POST"])
 
 
 def _shell(request: Request) -> Response:
     current_session(request)
-    return FileResponse(WEB / "index.html", media_type="text/html")
+    response = FileResponse(WEB / "index.html", media_type="text/html")
+    response.headers["Cache-Control"] = "no-cache, no-store"  # «назад» після виходу не показує розмову з кешу
+    _renew_session(request, response)
+    return response
+
+
+def _renew_session(request: Request, response: Response) -> None:
+    """Відкриття застосунку з сесією, старшою за добу, — новий строк того самого cookie (stay-signed-in)."""
+    state = request.app.state
+    value = access.renewed_session_cookie(
+        request.cookies.get(SESSION_COOKIE),
+        state.now(),
+        key=state.config.session_key,
+        max_age_s=state.config.session_max_age_s,
+    )
+    if value is not None:
+        _set_cookie(response, SESSION_COOKIE, value, state.config.session_max_age_s)
 
 
 def _open(request: Request) -> dict[str, Any]:
@@ -157,8 +210,15 @@ def _guide(request: Request) -> dict[str, Any]:
 
     Нічого не пише."""
     session = current_session(request)
-    text = assistant.guide_text(access.language(session, request.app.state.store))
-    return {"reply": _reply_json(Reply(text))}
+    state = request.app.state
+    text = assistant.guide_text(access.language(session, state.store))
+    claims = access.verify_session_cookie(
+        request.cookies.get(SESSION_COOKIE),
+        state.now(),
+        key=state.config.session_key,
+        max_age_s=state.config.session_max_age_s,
+    )
+    return {"reply": _reply_json(Reply(text)), "email": claims.email}
 
 
 class SpeakTooLong(Exception):
@@ -174,28 +234,35 @@ class OpenQuestionSourceFailed(Exception):
 
 
 async def _message(request: Request) -> dict[str, Any]:
-    """`{text, reply_to, message_id?}` → `Reply` (через `assistant.handle_message`)."""
+    """`{text, reply_to, message_id?, conversation?}` → `Reply` (через `assistant.handle_message`); з
+    `conversation` — обмін записано в останні обміни розмови (recent-turns)."""
     session, calendar, now = _api_call(request)
     body = await request.json()
     reply_to = Question(**body["reply_to"]) if body.get("reply_to") else None
     state = request.app.state
-    message_id = body.get("message_id")
-    lawful = isinstance(message_id, str) and CLIENT_ID.fullmatch(message_id) is not None
+    text = str(body.get("text", ""))
+    given = body.get("message_id")
+    message_id = (
+        given if isinstance(given, str) and CLIENT_ID.fullmatch(given) is not None else uuid.uuid4().hex
+    )
+    conversation = _conversation(body)
     return _answer(
         request,
         lambda: assistant.handle_message(
             session,
-            str(body.get("text", "")),
+            text,
             reply_to,
             ai=state.ai,
             calendar=calendar,
             store=state.store,
             config=state.config,
             now=now,
-            message_id=message_id if lawful else uuid.uuid4().hex,
+            message_id=message_id,
             deadline=_deadline(state.config, now),
             clock=state.now,
+            conversation=conversation,
         ),
+        _remembering(session, state.store, conversation, text, now, message_id),
     )
 
 
@@ -221,6 +288,86 @@ async def _case_confirm(request: Request) -> dict[str, Any]:
             deadline=_deadline(state.config, now),
             clock=state.now,
         ),  # fmt: skip
+    )
+
+
+ACTION_ID = re.compile(r"[0-9a-f]{32}:\d+")
+
+
+async def _action_answer(request: Request) -> dict[str, Any]:
+    """`{action_id, answer: «так» | «ні»}` → `actions.answer` (кнопки під питанням дії, F6 S3a)."""
+    session, calendar, now = _api_call(request)
+    body = await request.json()
+    action_id, said = body.get("action_id"), body.get("answer")
+    state = request.app.state
+    if not isinstance(action_id, str) or ACTION_ID.fullmatch(action_id) is None or not isinstance(said, str):
+        return _reply_json(Reply(actions.NOT_ACTUAL))
+    if said not in actions.YES_NO and said not in actions.labels(session, state.store):
+        return _reply_json(Reply(actions.NOT_ACTUAL))
+    return _answer(
+        request,
+        lambda: (
+            actions.answer(
+                session, action_id, said, store=state.store, calendar=calendar, now=now, ai=state.ai
+            )
+            or Reply(actions.NOT_ACTUAL)
+        ),
+        _remembering(session, state.store, _conversation(body), said, now),
+    )
+
+
+class FileReadFailed(Exception):
+    """Оригінал не прочитано зі сховища (подробиці — не в журнал)."""
+
+
+NOT_FOUND_BODY = {"detail": "Not Found"}
+
+
+def _file(request: Request, material_id: str) -> Response:
+    """`GET|HEAD /api/files/{material_id}` — оригінал фото чи файла свого акаунта (show-document); чужий,
+    неіснуючий, нотатка, кривий id — той самий 404 (I2)."""
+    session = current_session(request)
+    state = request.app.state
+    material = (
+        documents.stored_file(session, state.store, material_id)
+        if CLIENT_ID.fullmatch(material_id) is not None and state.files is not None
+        else None
+    )
+    if material is None:
+        return JSONResponse(NOT_FOUND_BODY, status_code=404)
+    mime = material.mime or "application/octet-stream"
+    headers = {
+        "Content-Disposition": "inline",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    }
+    media_type = f"{mime}; charset=utf-8" if mime.startswith("text/") else mime
+    if request.method == "HEAD":
+        return Response(status_code=200, media_type=media_type, headers=headers)
+    try:
+        data = state.files.get(session.account_id, material.material_id)
+    except Exception:
+        _log_error(request, FileReadFailed(), 502)
+        return Response(status_code=502)
+    return Response(content=data, media_type=media_type, headers=headers)
+
+
+async def _document_answer(request: Request) -> dict[str, Any]:
+    """`{question_id, material_id}` → `documents.press` (натиск у списку документів, show-document)."""
+    session, calendar, _ = _api_call(request)
+    try:
+        body = await request.json()
+    except ValueError:
+        return _reply_json(Reply(actions.NOT_ACTUAL))
+    if not isinstance(body, dict):
+        return _reply_json(Reply(actions.NOT_ACTUAL))
+    question_id, material_id = body.get("question_id"), body.get("material_id")
+    if not isinstance(question_id, str) or not isinstance(material_id, str):
+        return _reply_json(Reply(actions.NOT_ACTUAL))
+    state = request.app.state
+    return _answer(
+        request,
+        lambda: documents.press(session, question_id, material_id, store=state.store, calendar=calendar),
     )
 
 
@@ -435,17 +582,49 @@ def _reply_json(reply: Reply) -> dict[str, Any]:
         data.pop("choices", None)
     if data.get("card") is None:
         data.pop("card", None)
+    else:
+        for section in data["card"]["sections"]:
+            for item in section["items"]:
+                if item.get("material_id") is None:
+                    item.pop("material_id", None)
+    if data.get("documents") is None:
+        data.pop("documents", None)
     return data
 
 
-def _answer(request: Request, handle: Callable[[], Reply]) -> dict[str, Any]:
-    """Помилка моделі чи Calendar — «Не вдалося» без питання; рядок у журнал без подробиць."""
+def _answer(
+    request: Request, handle: Callable[[], Reply], remember: Callable[[Reply], None] | None = None
+) -> dict[str, Any]:
+    """Помилка моделі чи Calendar — «Не вдалося» без питання; рядок у журнал без подробиць. `remember` — і
+    відповідь «Не вдалося» теж (recent-turns)."""
     try:
         reply = handle()
     except Exception as exc:
         _log_error(request, exc, 200)
         reply = Reply(FAILED_TEXT)
+    if remember is not None:
+        remember(reply)
     return _reply_json(reply)
+
+
+def _conversation(body: Any) -> str | None:
+    """Id розмови на екрані з тіла запиту; не рядок чи не `CLIENT_ID` — `None`."""
+    value = body.get("conversation")
+    return value if isinstance(value, str) and CLIENT_ID.fullmatch(value) is not None else None
+
+
+def _remembering(
+    session: Session,
+    store: Store,
+    conversation: str | None,
+    said: str,
+    now: datetime,
+    message_id: str | None = None,
+) -> Callable[[Reply], None] | None:
+    """Запис обміну після відповіді; без розмови — нічого."""
+    if conversation is None:
+        return None
+    return lambda reply: recent.remember(session, store, conversation, said, reply, now, message_id)
 
 
 def _script(name: str) -> Callable[[Request], Response]:
@@ -469,30 +648,52 @@ def _manifest() -> Response:
 
 def _login(request: Request) -> Response:
     state = request.app.state
-    url, oauth_state, verifier = state.google.authorization_url()
+    again = request.query_params.get("again") == "1"
+    if again:
+        url, oauth_state, verifier = state.google.authorization_url(choose_account=True)
+    else:
+        url, oauth_state, verifier = state.google.authorization_url()
     response = RedirectResponse(url, status_code=302)
-    value = access.login_cookie_value(oauth_state, verifier, state.now(), key=state.config.session_key)
-    _set_cookie(response, LOGIN_COOKIE, value, state.config.login_max_age_s)
+    key = state.config.session_key
+    value = access.login_cookie_value(oauth_state, verifier, state.now(), key=key, again=again)
+    _set_cookie(response, LOGIN_COOKIE, value, LOGIN_COOKIE_S)
     return response
 
 
 def _callback(request: Request) -> Response:
-    """Flow: відмова Google → cookie входу → state → обмін → ID token → дозволений → токени й сесія."""
+    """Повернення з Google за таблицею sign-in-pages (перший рядок згори): відмова, помилка Google, cookie
+    входу, «задовго», state, обмін, ID token, токени — сторінка входу з кнопкою; вдалося — сесія, 302 `/`."""
     state = request.app.state
-    code, returned_state = request.query_params.get("code"), request.query_params.get("state")
-    if request.query_params.get("error") or not code:
-        return _to_login()
-    expected_state, verifier = access.read_login_cookie(
-        request.cookies.get(LOGIN_COOKIE),
-        state.now(),
-        key=state.config.session_key,
-        max_age_s=state.config.login_max_age_s,
+    params = request.query_params
+    cookie = request.cookies.get(LOGIN_COOKIE)
+    another_attempt = access.login_cookie_state(cookie, key=state.config.session_key) not in (
+        None,
+        params.get("state"),
     )
-    if returned_state != expected_state:
-        raise OAuthStateMismatch("state differs from the login cookie")
-    tokens = state.google.exchange(code, verifier)
-    claims = state.google.verify_id_token(tokens.id_token)
-    state.store.set(claims.sub, access.TOKENS_PATH, access.tokens_document(tokens, state.now()))
+    if params.get("error") == "access_denied":
+        return _sign_in_failed(request, "cancelled", "SignInCancelled", keep_login=another_attempt)
+    if params.get("error") or not params.get("code"):
+        return _sign_in_failed(request, "failed", "SignInError", keep_login=another_attempt)
+    try:
+        expected_state, verifier = access.read_login_cookie(
+            cookie, state.now(), key=state.config.session_key, max_age_s=state.config.login_max_age_s
+        )
+    except access.LoginTooSlow:
+        return _sign_in_failed(request, "slow", "LoginTooSlow")
+    except NotSignedIn:
+        if _signed_in(request):
+            return RedirectResponse("/", status_code=302)
+        return _sign_in_failed(request, "failed", "NotSignedIn")
+    if params.get("state") != expected_state:
+        return _sign_in_failed(request, "failed", "OAuthStateMismatch", keep_login=True)
+    try:
+        tokens = state.google.exchange(params["code"], verifier)
+        claims = state.google.verify_id_token(tokens.id_token)
+        state.store.set(claims.sub, access.TOKENS_PATH, access.tokens_document(tokens, state.now()))
+    except MissingScopes:
+        return _sign_in_failed(request, "scopes", "MissingScopes")
+    except Exception as exc:
+        return _sign_in_failed(request, "failed", type(exc).__name__)
     response = RedirectResponse("/", status_code=302)
     value = access.session_cookie_value(claims.sub, claims.email, state.now(), key=state.config.session_key)
     _set_cookie(response, SESSION_COOKIE, value, state.config.session_max_age_s)
@@ -500,8 +701,127 @@ def _callback(request: Request) -> Response:
     return response
 
 
+def _logout(request: Request) -> Response:
+    """`POST /auth/logout` (sign-out): чинна сесія — запис виходу (крім walker-а, Q6); cookie сесії знято,
+    коли запит його приніс (`POST` з чужого сайту cookie `SameSite=Lax` не несе — і не знімає)."""
+    response = RedirectResponse(SIGNED_OUT, status_code=303)
+    if request.cookies.get(SESSION_COOKIE) is None:
+        return response
+    session = _session_or_none(request)
+    if session is not None and session.account_id != walker.WALKER_ACCOUNT:
+        access.record_sign_out(request.app.state.store, session.account_id, request.app.state.now())
+    response.delete_cookie(SESSION_COOKIE, secure=True, httponly=True, samesite="lax")
+    return response
+
+
+def _session_or_none(request: Request) -> Session | None:
+    try:
+        return current_session(request)
+    except (NotSignedIn, LoginExpired):
+        return None
+
+
+def _signed_out(request: Request) -> Response:
+    """`GET /auth/signed-out` — «Ви вийшли.» з «Увійти», що веде на вибір акаунта (J-4 S6)."""
+    return sign_in_page(*SIGNED_OUT_PAGE, AGAIN_LOGIN, "ideal")
+
+
+def _sign_in_failed(request: Request, reason: str, kind: str, *, keep_login: bool = False) -> Response:
+    """Сторінка входу причини з кнопкою на вхід, рядок журналу з `kind`; cookie входу знято, крім чужої
+    спроби."""
+    print(json.dumps({"event": "error", "kind": kind, "path": request.url.path, "status": 200}), flush=True)
+    text, button = SIGN_IN_PAGES[reason]
+    key = request.app.state.config.session_key
+    again = access.login_cookie_again(request.cookies.get(LOGIN_COOKIE), key=key)
+    response = sign_in_page(text, button, AGAIN_LOGIN if again else TO_LOGIN, SIGN_IN_STATES[reason])
+    if not keep_login:
+        response.delete_cookie(LOGIN_COOKIE, secure=True, httponly=True, samesite="lax")
+    return response
+
+
+def _signed_in(request: Request) -> bool:
+    """Сесія запиту чинна (callback перезавантажено після входу); збій сховища — ні (сторінка S8)."""
+    try:
+        current_session(request)
+    except Exception:
+        return False
+    return True
+
+
+def _add_walker_login(app: FastAPI) -> None:
+    """`/walker/login` для будь-якого методу (і TRACE, PROPFIND) — до маршрутизації, тож не 405."""
+
+    @app.middleware("http")
+    async def walker_login(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        if request.url.path == WALKER_LOGIN:
+            return await _walker_login(request)
+        return await call_next(request)
+
+
+WALKER_LOGIN = "/walker/login"
+
+
+async def _walker_login(request: Request) -> Response:
+    """`POST /walker/login` (тіло `token=…`) → сесія тестового акаунта `walker` (walker-mode); інакше — 404,
+    як неіснуючий маршрут."""
+    state = request.app.state
+    token = await _walker_token(request) if request.method == "POST" else None
+    expected = state.config.walker_token.encode()
+    if token is None or not expected or not hmac.compare_digest(token, expected):
+        return JSONResponse(NOT_FOUND_BODY, status_code=404)
+    response = RedirectResponse("/", status_code=302)
+    value = access.session_cookie_value(
+        walker.WALKER_ACCOUNT, walker.WALKER_EMAIL, state.now(), key=state.config.session_key
+    )
+    _set_cookie(response, SESSION_COOKIE, value, state.config.session_max_age_s)
+    return response
+
+
+async def _walker_token(request: Request) -> bytes | None:
+    """Токен з тіла форми як байти; кривий розбір — `None`."""
+    try:
+        fields = urllib.parse.parse_qs((await request.body()).decode("utf-8"), strict_parsing=True)
+    except ValueError:
+        return None
+    values = fields.get("token") or []
+    return values[0].encode() if len(values) == 1 else None
+
+
 def _set_cookie(response: Response, name: str, value: str, max_age_s: int) -> None:
     response.set_cookie(name, value, max_age=max_age_s, secure=True, httponly=True, samesite="lax")
+
+
+SIGN_IN_HTML = """<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мамина пам'ять</title>
+<style>
+  body {{ font-family: sans-serif; font-size: 22px; margin: 0; padding: 24px 16px; background: #faf8f4;
+          color: #222; }}
+  h1 {{ font-size: 26px; margin: 0 0 16px; color: #2f6b4f; }}
+  p {{ line-height: 1.4; margin: 0 0 28px; }}
+  a {{ display: inline-block; font-size: 24px; padding: 16px 32px; border-radius: 12px; background: #2f6b4f;
+       color: #fff; text-decoration: none; }}
+</style>
+</head>
+<body data-state="{state}">
+<h1>Мамина пам'ять</h1>
+<p>{text}</p>
+<a href="{href}">{button}</a>
+</body>
+</html>
+"""
+
+
+def sign_in_page(text: str, button: str, href: str, state: str = "error") -> HTMLResponse:
+    """Сторінка входу (sign-in-pages, J-4 S3, S4, S7, S8): заголовок, текст і одна кнопка-посилання; без сесії
+    й скриптів, не кешується."""
+    page = SIGN_IN_HTML.format(
+        text=html.escape(text), button=html.escape(button), href=html.escape(href), state=html.escape(state)
+    )
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
 
 def _to_login() -> Response:
@@ -509,18 +829,9 @@ def _to_login() -> Response:
 
 
 def _add_error_handling(app: FastAPI) -> None:
-    def handler(status: int, make: Callable[[], Response]) -> Callable[[Request, Exception], Response]:
-        def handle(request: Request, exc: Exception) -> Response:
-            _log_error(request, exc, status)
-            return make()
-
-        return handle
-
-    bad_state = partial(PlainTextResponse, "Вхід не вдався, спробуйте ще раз.", status_code=400)
     app.add_exception_handler(AudioRejected, _not_heard)
     for login_error in (NotSignedIn, LoginExpired, MissingScopes):
         app.add_exception_handler(login_error, _login_needed)
-    app.add_exception_handler(OAuthStateMismatch, handler(400, bad_state))
 
 
 def _not_heard(request: Request, exc: Exception) -> Response:

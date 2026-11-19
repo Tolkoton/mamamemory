@@ -1,5 +1,6 @@
 """Пригадування справи (F4 S3 case-recall): «що ми знаємо про пані Шмідт?» — справа з каталогу (3.8 Flash),
-відповідь з її опису, матеріалів і записів журналу про неї (Flash-Lite). Нічого не записує.
+відповідь з її опису, матеріалів і записів журналу про неї (Flash-Lite). Записує лише `recall/last` — справу,
+про яку щойно розповіла (F6 S6, «покажи сам документ»).
 """
 
 from datetime import UTC, datetime
@@ -8,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from mamamemory import cases
 from mamamemory.access import Session
-from mamamemory.cases import worklog
+from mamamemory.cases import documents, worklog
 from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import Store
@@ -38,9 +39,10 @@ def recall(
     known = cases.catalogue(session, store)
     if not known:
         return Reply(NOT_FOUND)
-    case = _chosen(known, ai.generate_json("classify_case", _choose_prompt(known, question), CHOOSE_SCHEMA))
+    case = choose(known, question, ai)
     if case is None:
         return Reply(NOT_FOUND)
+    documents.remember(session, store, case.case_id)
     nothing = Reply(f"Про «{case.name}» поки нічого не записано.")
     materials = cases.texts(session, case.case_id, store)
     entries = worklog.recent(session, store=store, now=now)
@@ -53,6 +55,11 @@ def recall(
     if result.get("found") is not True or not text:
         return nothing
     return Reply(text)
+
+
+def choose(known: list[cases.Case], text: str, ai: AI) -> cases.Case | None:
+    """Справа з каталогу за текстом (`classify_case`, 3.8 Flash); немає — `None`. Так само для документів."""
+    return _chosen(known, ai.generate_json("classify_case", _choose_prompt(known, text), CHOOSE_SCHEMA))
 
 
 def _chosen(known: list[cases.Case], answer: dict[str, Any]) -> cases.Case | None:

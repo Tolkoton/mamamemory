@@ -346,3 +346,332 @@
 - Smoke: Сонько (`~/sonko/done/2026-11-15-mamamemory-agenda-card-deploy.md`): smoke_schedule, smoke_tasks_list,
   smoke_guide, smoke_access_shell — `SMOKE PASSED`; `/card.js` без входу — 302.
 - Open: прохід власника — картка agenda-card-phone.
+
+## Slice F6 S1 TRACER — tools-loop (DONE — DEPLOYED rev mamamemory-00042-lhp, 2026-11-15)
+
+- Owner's word 2026-11-15: «нам треба писати тулколи». `mamamemory.tools` (`Tool`, `ToolContext`, `ToolResult`,
+  `calendar_list`, `tasks_list`); `AI.run_tools` (AUTO, AFC вимкнено, відповіді з `id`/`name`, до 4 кроків, `None`
+  на будь-що інше); `handle_message` — цикл лише з прапорцем `settings/use_tools` і без вхідного `reply_to`.
+- Модель: smoke — Flash 7/7, Flash-Lite 6/7 («додай задачу купити хліб» → tasks_list); на сервері Flash
+  (`load_config`), за замовчуванням у контракті — Flash-Lite.
+- Tests: 26 контрактних (tester; Q1–Q4 — `taken`); 989 pytest.
+- Smoke: Сонько (`~/sonko/done/2026-11-15-mamamemory-tools-loop-deploy.md`, `…-tools-flash-deploy.md`,
+  `…-tools-redeploy.md` — sha256 config.py 5b194dde…): smoke_tools_loop, schedule, tasks_list, guide, add_simply,
+  move_material, access_shell — `SMOKE PASSED`; прапорець на акаунті власника.
+- Перша викладка (00040) вийшла з Flash-Lite при ввімкненому прапорці — виправлено перевикладкою.
+- Open: прохід власника — картка tools-loop-phone.
+
+## Slice F6 S2 — google-writes (DONE — not deployed: no caller yet, 2026-11-15)
+
+- `GoogleWork.find_tasks`, `find_events` (q + фільтр назви), `delete_task`, `patch_task`, `move_event`,
+  `delete_event` (404/410 → `False`, `sendUpdates=none`); `AgendaItem.id` / `end`.
+- Tests: 21 контрактний (tester; Q1, Q2 — `taken`); supersede 2 тести show-schedule; 1011 pytest.
+- Smoke: справжні виклики Google — у smoke S3 (контракт).
+
+## Slice F6 S3a — confirm-core (DONE — DEPLOYED rev mamamemory-00043-4bx, 2026-11-15)
+
+- Owner's words 2026-11-15: «підтвердити видалення кожне», «так» на кожну окремо, «зробила» — виконаною після «так».
+  `mamamemory.actions` (пропозиція `actions/current`, id питання на елемент `<id>:<index>`, словник «так/ні/повтори»
+  цілою фразою, звіт + наступне питання, «Питання вже не діє.»); інструменти `tasks_delete`, `tasks_complete`,
+  `calendar_delete` лише пропонують; `assistant.answer_pending`; `POST /api/action/answer`; кнопки «так»/«ні».
+- Tests: 36 контрактних (tester; Q1–Q3 — `taken`); supersede 1 тест tools-loop; 1046 pytest + 89 node.
+- Smoke: Сонько (`~/sonko/done/2026-11-15-mamamemory-confirm-core-deploy.md`): smoke_confirm_core 6/6 і 6 smoke мови —
+  `SMOKE PASSED`; викладка, access shell — `SMOKE PASSED`.
+- J-2 v2 запечатано (картка 765, «І так.»).
+- Open: прохід власника — картка confirm-core-phone (справжні видалення в Google).
+
+## Slice F6 S4 — confirm-edit (DONE — DEPLOYED rev mamamemory-00044-4ft, 2026-11-15)
+
+- Власник 2026-11-15: зміни лише після «так»; 3+ однакових — «Всі, що в майбутньому показати». Інструменти
+  `calendar_edit`, `tasks_edit` лише пропонують; кроки `choose` (мітки з днем і часом / датою, однакові — «(1)»,
+  «(2)»), `when` (`parse_when`), `move` («з вівторка … на четвер …»); id питання на крок; «ні, на …» — нове питання;
+  повтор — не більше двох; минулий час — «Цей час уже минув…»; тривалість зберігається.
+- Tests: 48 контрактних (tester; Q1 — `other` → переписано на родовий/знахідний, Q2–Q6 — `taken`); supersede 2
+  (confirm-core, tools-loop — список `TOOLS`); 1094 pytest.
+- Smoke: Сонько (`~/sonko/done/2026-11-15-mamamemory-confirm-edit-deploy.md`): smoke_confirm_edit 6/6 і 7 smoke —
+  `SMOKE PASSED`; викладка, access shell — `SMOKE PASSED`.
+- Open: прохід власника — картка confirm-edit-phone.
+
+## Slice F6 S5 — action-ui (DONE — DEPLOYED rev mamamemory-00045-c77, 2026-11-15)
+
+- J-2 S11, крок 3; overseer confirm-core (подвійний натиск). `actions.answer` захоплює пропозицію `store.transact`
+  (`busy`, `BUSY_STALE_S` 120 с [тех]), підсумкові записи — умовні (`_Guarded`); `web/stale.js` (`retire`,
+  `pendingText`); старі кнопки сірі з «Питання вже не діє.» на нову фразу мами й нову відповідь; «Видаляю…» /
+  «Позначаю…» / «Переношу…» у рядку стану; маршрут `/stale.js`. Також: кнопки передають модель (`ai`) у
+  `actions.answer` (overseer confirm-edit).
+- Tests: 26 контрактних (tester; Q1 — `other` → «дієслово будь-де», Q2, Q3 — `taken`); 1111 pytest + 98 node.
+- Smoke: Сонько (`~/sonko/done/2026-11-15-mamamemory-action-ui-deploy.md`): 4 smoke — `SMOKE PASSED`; викладка,
+  access shell — `SMOKE PASSED`; `/stale.js` — 302.
+- Open: прохід власника — у картках confirm-core-phone і confirm-edit-phone (стара кнопка сіра).
+
+## Slice F6 S6 — show-document (DONE — DEPLOYED rev mamamemory-00046-bhl, 2026-11-15)
+
+- J-3#AC-1..5; власник 2026-11-15: справа «щойно говорили» — з `recall/last` без строку. `cases/documents.py`
+  (`remember`, `show`, `answer`, `press`, `stored_file`), `recall.choose` (той самий `classify_case`), інструмент
+  `case_show_material`, `TOOLS_RULE` з «документ справи»; питання `document_case` / `document_choose` до циклу
+  (повтор — не більше двох, «стоп» — «Добре.»); `GET|HEAD /api/files/{id}` (свій акаунт, той самий 404, nosniff,
+  utf-8 для тексту), `POST /api/document/answer`, `Files.get`; `web/documents.js` — фото в розмові й на весь екран,
+  PDF/HEIC — нова вкладка після HEAD, збій — «Не вдалося відкрити…», 401 — «увійдіть знову» і «Увійти».
+- Tests: 67 контрактних (tester; Q1, Q2 — `taken`); supersede 3 (tools-loop ×2, confirm-core — `TOOLS`, правило);
+  1172 pytest + 110 node.
+- Smoke: Сонько (`~/sonko/done/2026-11-15-mamamemory-show-document-deploy.md`): smoke_show_document 5/5 і ще 4 smoke —
+  `SMOKE PASSED`; викладка, access shell — `SMOKE PASSED`; `/documents.js` — 302, `/api/files/abc` — 401; читання бакета —
+  `roles/storage.objectAdmin` уже є. P-FILE-STREAM (200 з фото) — прохід власника.
+- Overseer: PASS.
+- Open: прохід власника — tasks/blocked/769-open-item-show-document-phone.md.
+
+## Slice F6 S7 — tools-all (DONE — DEPLOYED rev mamamemory-00047-5zf, 2026-11-16)
+
+- Вісім інструментів без параметрів (`tasks_add`, `plan_week`, `case_note`, `case_move`, `case_recall`,
+  `journal_working_on`, `journal_ask`, `help`) — та сама функція наміру з цілою фразою, ті самі аргументи, що
+  `_dispatch`; `ToolContext.clock`; нове `TOOLS_RULE`; описи з межами між сусідами, «пані X просила …» — без
+  інструмента (далі уточнення маршрутизатора).
+- Tests: 21 контрактний (tester; Q1, Q2 — `taken`); supersede 3 (tools-loop ×2, confirm-core); objection
+  skeleton-measure ×2 — тести-«бомби» за датою (сесія з 9 листопада старша 7 днів), виправлено тестувальником;
+  1193 pytest + 110 node.
+- Smoke: Сонько (`~/sonko/done/2026-11-16-mamamemory-tools-all-deploy.md`): smoke_tools_all 13/13 і ще 5 smoke —
+  `SMOKE PASSED`; викладка, access shell — `SMOKE PASSED`. Overseer: PASS.
+- Open: прохід власника — tasks/blocked (tools-all-phone).
+
+## Fix — розпізнавання голосу повільне й висить (DEPLOYED rev mamamemory-00049-d5s, 2026-11-16)
+
+- Власник 2026-11-16: «нескінченне розпізнаю». Журнали: `/api/transcribe` 200 за 10–14 с, два запити висіли до
+  перезавантаження сторінки; помилок немає. Причина: `transcribe` (gemini-3.8-flash) без рівня роздумів — 2,7–33 с
+  на записах PoC 2; з `low` — 1,3–2,1 с, той самий текст (`~/sonko/done/2026-11-16-mamamemory-transcribe-timing.md`).
+- `DEFAULT_MODELS["transcribe"]` = `gemini-3.8-flash, low` (rev 00048-wz2); клієнт Gemini з
+  `http_options.timeout = CALL_TIMEOUT_S × 1000` (15 с; rev 00049-d5s). Тести: `test_transcribe_speed.py`,
+  `test_model_call_timeout.py` (обидва спершу червоні); 1195 pytest.
+- Smoke: Сонько — `smoke_tools_all`, `smoke_guide`, access shell — `SMOKE PASSED`; журнал помилок порожній.
+
+## Slices match-words + match-endings — fix after the owner's walk (DONE — DEPLOYED rev mamamemory-00050-4fj, 2026-11-16)
+
+- Власник 2026-11-16 (скриншоти): «витри тестові таски» → «Не знайшла … «тестові»»; кілька назв — лише перша.
+  `mamamemory.matching` (`words`, `same_word`, `matches`): ті самі слова, закінчення лише з літер закінчень і «ся» /
+  «сь» («лікар» ≠ «ліки» — щоденні «ліки» не потрапляють у «скасуй лікаря»); `find_tasks` / `find_events` /
+  `find_events_any` без `q`; `other_titles` у `tasks_delete`, `tasks_complete`, `calendar_delete`; описи — «same
+  words, in any ending».
+- Tests: match-words 23 (tester; Q1–Q3 `taken`), match-endings 9 (tester); supersede 5 (match-words ×3, google-writes
+  ×2); 1227 pytest.
+- Smoke: Сонько (`~/sonko/done/2026-11-16-mamamemory-match-words-deploy.md`): match_words 4/4, confirm_core 6/6,
+  confirm_edit 6/6, tools_all 13/13 — `SMOKE PASSED`; access shell — `SMOKE PASSED`. Overseer: PASS.
+- Також знайдено: «Не зрозуміла» на першому «витри тестові таски» — `ToolFailed model ServerError` після 12–13 с (Flash
+  циклу без рівня роздумів) — наступний slice.
+
+## Slice tools-speed — fix after the owner's walk (CODE COMPLETE — DEPLOYED rev mamamemory-00051-ghf, WALK PENDING, 2026-11-16)
+
+- «Не зрозуміла» на першому «витри тестові таски»: `ToolFailed model ServerError` після 12–13 с. `load_config`:
+  `tools` = Flash `low`; `run_tools` — один повтор на `ServerError` на весь виклик, поки є дедлайн.
+- Tests: 11 контрактних (tester; Q1 `taken` — повтор понад `max_steps`); 1238 pytest.
+- Smoke: Сонько (`~/sonko/done/2026-11-16-mamamemory-tools-speed-deploy.md`): tools_loop Flash 7/7, tools_all 13/13
+  (32 с на 13 фраз), match_words 4/4, show_document 5/5 — `SMOKE PASSED`; smoke-скрипти тепер з `low`, як на сервері,
+  і друкують час кожного виклику — заміри: Сонько, `~/sonko/requests/2026-11-16-mamamemory-tools-speed-timing.request.md`.
+- Open: прохід власника + журнал /api/message за годину — tasks/blocked (tools-speed-phone). Overseer BLOCK #1 (час
+  кожного виклику, прохід) — виправлено.
+
+## Slice find-document — J-3 v2 (CODE COMPLETE — DEPLOYED rev mamamemory-00053-57t, WALK PENDING, 2026-11-17)
+
+- Власник 2026-11-17: «покажи мені моє резюме» → «Не зрозуміла»; «які в нас є папки і файли?» → розклад; «розберися,
+  чому воно не знає про документи»; спосіб — короткий опис при завантаженні й MEMORY.md («той файл і є memory MD»);
+  J-3 v2 затверджено («Добре, я затверджую і запускаю розробку»), запечатано Соньком (картка 772).
+- `Material.summary` + `cases.summarize` (Flash-Lite, після розкладання; старим — `ensure_summaries`);
+  `mamamemory.memory` — MEMORY.md (фокус: журнал і `recall/last`; що де лежить: справи з описами, файли з описами,
+  «Без справи»), `memory/current`, у системі циклу; `documents.find` (Flash `low` за покажчиком, спершу справа з
+  фокусу), `documents.catalogue` (картка «Справи й файли», рядки — кнопки); списки поза справою; мітки «опис · дата»;
+  `OPEN_FAILED` з виходом «які в мене файли?»; інструменти `document_find`, `documents_list`.
+- Tests: 51 контрактний (tester; Q1–Q4 `taken`); supersede 9 (tools-all ×3, tools-loop, confirm-core, show-document
+  JS ×4); 1287 pytest + 112 node.
+- Smoke: Сонько (`~/sonko/done/2026-11-17-mamamemory-find-document-deploy.md`): ланцюжком на справжньому тексті
+  резюме — опис «Резюме Senior AI інженера Майрона Леськіва англійською мовою»; (б) 3/3, (в) 4/4, 0,6–2,7 с на
+  виклик; ще 4 smoke — `SMOKE PASSED`. Звіт назвав стару ревізію — перевикладено з дослівним виводом
+  (`…-find-document-redeploy.md`): 00053-57t. Overseer: PASS (+ тест JSON `material_id`, `tests/test_card_json.py`).
+- Open: прохід власника — tasks/blocked (find-document-phone).
+
+## Slice walker-mode — тестовий вхід walker-а без Google (DEPLOYED — сервіс mamamemory-walker, 2026-11-18)
+
+- Власник 2026-11-18: «Найди спосіб, щоб він працював без входу». `WALKER_TOKEN` вмикає `POST /walker/login` (тіло
+  `token=…`, байтове порівняння, усе інше — 404 як неіснуючий маршрут); без токена сесія `walker` недійсна;
+  `walker.MemoryGoogle` — емулятор Calendar/Tasks під справжнім `GoogleWork` (409 на повторний id, `timeZone`,
+  `showCompleted`, замок), `seeded` — «Лікар» сьогодні 10:00, «Перукар» завтра 15:00, дві задачі; `main` — один
+  емулятор на процес, засів наново з новим днем. Окремий сервіс `mamamemory-walker` (ADR 0009).
+- Tests: 27 контрактних (tester; Q1, Q2 `taken`); 1315 pytest.
+- Smoke: Сонько (`~/sonko/done/2026-11-18-mamamemory-walker-service.md`): вхід за токеном 302 + cookie; той самий cookie на
+  робочому — 401; `/walker/login` на робочому — 404; `WALKER_TOKEN` у шаблоні робочого — 0; patch-і накладаються.
+  J-1 «сьогодні» не пройшов (подія 10:00 уже минула) → slice walker-seed. Overseer: PASS (після BLOCK: 405 → 404).
+
+## Slice model-hydrogen — інструменти й пошук документа на gemini-4-hydrogen (DEPLOYED rev mamamemory-00054-xnm, 2026-11-18)
+
+- Власник 2026-11-18: «Давай поміняємо його на Hydrogen, попробуємо.» Порівняння (compare-2): точність та сама
+  (13/13, 4/4, 4/4), 1,5–3,1 с проти 2,3–9,3 с. `load_config` tools і `DEFAULT_MODELS["find_document"]` →
+  `gemini-4-hydrogen` low; prompt `find_document`: «людина, що користується застосунком», «моє» не означає її імені в
+  документі (обидві моделі відкидали резюме з ім'ям власника). Розпізнавання голосу й справи — 3.8 Flash.
+- Tests: 13 контрактних (tester; Q1–Q3 `taken`); supersede 3 (tools-speed ×2, find-document); 1329 pytest + 112 node.
+- Smoke: Сонько (`~/sonko/done/2026-11-18-mamamemory-hydrogen-deploy.md`): усі 5 — `SMOKE PASSED`, «моє резюме» → резюме;
+  але час виклику в цьому прогоні — 29 викликів, 2,1–46,3 с, медіана 11,0 с (найгірші: «які в мене справи?» 46,3 с,
+  «покажи мені моє резюме» 22,3 с) проти 1,5–3,1 с годиною раніше і Flash 2,3–9,3 с — попередній доступ, потужність
+  гуляє. Відкат — два значення конфігу (Q4).
+- Open: прохід власника + рішення лишити Hydrogen чи відкотити — tasks/blocked (model-hydrogen-keep).
+
+## Slice walker-seed — «Лікар» у емуляторі walker-а о 23:00 (DEPLOYED, 2026-11-18)
+
+- Засіяна подія о 10:00 минала вдень; тепер сьогодні 23:00–23:30 у зоні. Tests: 7 (tester); supersede 3 (walker-mode).
+- Smoke: Сонько (`~/sonko/done/2026-11-18-mamamemory-walker-seed-deploy.md`): «що в мене на сьогодні?» → «• 23:00
+  Лікар»; п'ять ревізій `mamamemory-walker` (clean, a1-no-reaction, a2-task-starts-week, a45-stuck-question,
+  a8-duplicate-control), адреси `https://<тег>---mamamemory-walker-2mfebgg56q-ey.a.run.app`; storage state —
+  `/home/lao/sonko/walker-storage-state.json`. Далі — прогони калібрування (задача 760, крок 5).
+
+## Slice the tools loop sees the last three exchanges — recent-turns (DEPLOYED 2026-11-19 — OWNER WALK PENDING)
+
+- Module: `src/mamamemory/recent.py` (~125 LOC); wiring in `assistant.py` (`_with_memory`, the S14 rule),
+  `http/app.py` (`conversation`, `_remembering`), `web/message.js`, `web/app.js` (`conversationId` per page load).
+- Tests: 46 sealed contract tests by the independent tester (Seam 1–4, I1–I4, Q1 answered «taken»), all green;
+  full suite 1378 pytest + 116 node green.
+- Smoke: passed 12/12 (`scripts/smoke_recent_turns.py`, Sonko, `~/sonko/done/2026-11-19-mamamemory-recent-turns-deploy-2.md`;
+  try 1 failed 10/12 on a smoke-script bug: one deadline for all cases); `smoke_tools_all.py` passed 13/13.
+- Deployed: `mamamemory-00055-nc7`, 100% traffic, no `WALKER_TOKEN`; access shell smoke passed.
+- Owner walk: one J-2 card with task-names, after its deploy (the exit criterion's walk line).
+- Surprises: the `ask_which` tool of owner decision 4 broke the model's replies (`MALFORMED_RESPONSE`) once MEMORY.md is
+  in the system (spikes 4–7); the S14 text is given by the server instead (`recent.unclear_reference`), spike 8 68/69.
+- Open for next slice: task-names (sealed); `MALFORMED_RESPONSE` silent in `run_tools` (Deferred in the contract).
+
+## Slice broken and distorted task names, the missing one named, a repeating task told — task-names (DEPLOYED 2026-11-19 — OWNER WALK PENDING)
+
+- Module: `src/mamamemory/matching.py` (`compact`, `same_letters`, `near`, «завдання» as a service word),
+  `tools.py` (`_tasks_for`: full / same letters / guesses / missing, one list read), `actions.py` (guess question,
+  «Не знайшла …», hint after «ні» on every guess of a name, «Добре, «…» лишаю.», repeat check with its log line).
+- Tests: 39 sealed contract tests by the independent tester (Seam 1–3, 2a, I1–I4; Q1–Q3 answered «taken»); two
+  sealed tests superseded by the tester (match-words seam3, action-ui I2); full suite 1417 pytest + 116 node green.
+- Smoke: `smoke_task_names.py` passed 3/3 (the walk phrase «Fitter завдання …» — the model called no tool, NOTE),
+  `smoke_match_words.py` passed (`~/sonko/done/2026-11-19-mamamemory-task-names-deploy.md`).
+- Deployed: `mamamemory-00056-5kw`, 100% traffic, no `WALKER_TOKEN`; access shell smoke passed.
+- Found on the way: the loop model sometimes answers `MALFORMED_RESPONSE` with no parts on a plain delete phrase
+  (1 of 5, already in production) — `run_tools` returns `None` silently and the phrase falls to the router; next slice.
+- Exit walk: the owner's walk on «Тест повтор 1/2» (delete AC-16, complete AC-18), Sonko reads the `repeat_check`
+  lines; one J-2 card with recent-turns.
+
+## Slice the tools loop repeats a broken model step once — tools-retry (DEPLOYED 2026-11-19)
+
+- Module: `src/mamamemory/integrations/ai.py` (`run_tools`: a step with no parts and finish `MALFORMED_RESPONSE` /
+  `MALFORMED_FUNCTION_CALL` repeats once, the same `contents`, the same one retry as `ServerError`, the step not used up;
+  a `{"event": "tools", "kind": "Malformed", …}` line).
+- Tests: 17 sealed contract tests by the independent tester (Seam 1, I1, Q1–Q2 «taken»); full suite 1434 pytest +
+  116 node green.
+- Spike: 5 runs × 10 of «видали задачу купити ліки» — no broken step at all (50 of 50 PASS); after the deploy
+  `smoke_tools_all.py` saw 2 retried steps: «видали задачу купити ліки» rescued (`retried: true` → PASS), «сплануй мені
+  тиждень» broken again (`retried: false`). k = 1 of n = 2 — the rescue is observed
+  (`~/sonko/done/2026-11-19-mamamemory-tools-retry.md`).
+- Deployed: `mamamemory-00057-7rd`, 100% traffic; `smoke_tools_all.py` passed on the second run; access shell passed.
+- Open: why the model breaks («сплануй мені тиждень» twice) — the contract's Deferred, trigger: a `retried: false` line
+  in the journal Sonko reads with card 779.
+
+## Slice the app says why the sign-in did not finish — sign-in-pages (F7 S1, tracer; DEPLOYED 2026-11-19 — OWNER WALK PENDING)
+
+- Module: `src/mamamemory/http/app.py` (`SIGN_IN_PAGES`, `sign_in_page`, `_callback` by the signal table, `_sign_in_failed`,
+  `_signed_in`, `LOGIN_COOKIE_S` 400 days; the global `OAuthStateMismatch → 400` handler removed), `access.py`
+  (`LoginTooSlow`, `login_cookie_state`), `integrations/google_auth.py` (token exchange and certificates with
+  `call_timeout_s`).
+- Tests: 29 sealed contract tests by the independent tester (Seam 1–3, 1a, I1; Q1–Q3 «taken»); 7 sealed tests of
+  access-shell / open-sign-in superseded by the tester; full suite 1463 pytest + 116 node green.
+- Deployed: `mamamemory-00058-wlv`, 100% traffic; `LOGIN_MAX_AGE_S=1800` on both service templates (walker: which tagged
+  revision serves it — to check with S2's deploy); `smoke_sign_in_pages.py` 3/3, `smoke_access_shell.py` passed
+  (`~/sonko/done/2026-11-19-mamamemory-sign-in-pages-deploy.md`). Audit PASS; the build ran with the overseer phase left
+  at `plan` (cleared before the claim) — lesson: clear it right after the seal.
+- Owner walk: one J-4 card after slice S3 sign-out.
+
+## Slice a new task does not join an unanswered old plan question — new-request-not-answer (DEPLOYED 2026-11-19 — OWNER WALK PENDING)
+
+- Owner's screenshot 2026-11-19 13:35: «Додай на 24 грудня … карту привітати …» → «Коли «Fitter …»? Скажіть день і
+  годину.» Cause (critic round 1, not my first reading): no question on screen, `tasks_add` → `start(replace_asking=False)`
+  appended to yesterday's asking draft and `_advance` asked its first task (stuck-question I1 «Broken by»).
+- Code: `assistant.handle_message` `replace_asking = True` from the first line; `tools._start` `replace_asking=True`;
+  `planning.REQUEST_VERBS` + `new_request` (first word, Unicode P* stripped at the edges) as the first line of
+  `try_answer_when` / `try_answer_duration`.
+- Tests: tester-written `tests/test_new_request_not_answer.py` (16) + `_disputed.py` (Q1–Q3 answered, reading taken), 19
+  green; supersede of `tests/test_tools_all.py::test_I2_without_the_flag_…` done (tester, `superseded`): 1482 pytest, 116 node green.
+- Also: dead `handler` closure removed from `http/app.py` `_add_error_handling` (sign-in-pages audit note).
+- Audit PASS (20261119T135357Z-95bfa0); test gap (action / document question on screen) → `tasks/proposed/782`.
+- Deployed: `mamamemory-00059-h9z`, 100%; `smoke_tools_all.py` 13/13, `smoke_access_shell.py` passed, `WALKER_TOKEN` 0
+  (`~/sonko/done/2026-11-19-mamamemory-new-request-deploy.md`). Walker: 100% on its calibration revision
+  `mamamemory-walker-00002-rax` (tag `clean`) by design; template `LOGIN_MAX_AGE_S=1800`, `SESSION_MAX_AGE_S=604800`.
+- Owner walk: PENDING — the contract's phone check (own draft «купити мило», then «купити хліб на п'ятницю»).
+
+## Slice sign-in lasts until she signs out herself — stay-signed-in (F7 S2; DEPLOYED 2026-11-19 — OWNER CHECK PENDING)
+
+- Code: `access.RENEW_AFTER_S = 86400`, `access.renewed_session_cookie` (valid cookie older than a day → new value, same
+  `sub`/`email`, `iat` now; younger, invalid incl. a signed non-JSON payload, expired → `None`); `http.app._shell` →
+  `_renew_session` sets `mm_session` with `Max-Age` = `session_max_age_s` on `GET /` only.
+- Tests: tester-written `tests/test_stay_signed_in.py` (14) + `_disputed.py` (Q1 answered, reading taken), 15 green;
+  1497 pytest, 116 node, ruff, format, mypy green.
+- Audit PASS (20261119T142517Z-670898). Deployed: `mamamemory-00060-7d4`, 100%; `SESSION_MAX_AGE_S=34560000`,
+  `LOGIN_MAX_AGE_S=1800` on both services; `WALKER_TOKEN` 0; `smoke_access_shell.py`, `smoke_sign_in_pages.py` passed
+  (`~/sonko/done/2026-11-19-mamamemory-stay-signed-in-deploy.md`); walker traffic stays on `00002-rax` (`clean`).
+- Owner: consent screen «Publishing status» — `tasks/blocked/784`; day-8 check in the J-4 walk card (after S3).
+- Deferred to S3 (carried into f7 S3): sign-out revokes copied session cookies (`signed_out_at` vs `iat`).
+
+## Slice «Вийти» at the bottom of «Що я вмію» — sign-out (F7 S3; DEPLOYED 2026-11-19 — OWNER WALK PENDING)
+
+- Server: `POST /auth/logout` → 303 `/auth/signed-out` (records `private/sign_out` `at` for a valid session except the
+  walker, Q6; removes `mm_session` only when the request carried it); `GET /auth/signed-out` — «Ви вийшли.» with
+  «Увійти» → `/auth/login?again=1`; `current_session` refuses cookies with `iat <= at` (copies and renewals included);
+  `?again=1` → `prompt=select_account consent` and `again` in `mm_login`, sign-in pages keep it; `/` —
+  `Cache-Control: no-cache, no-store`; `/api/guide` carries `email`; `_signed_in` treats a store failure as not signed in.
+- Web: `#guide` holds `#guide-text` and «Вийти»; the window `#sign-out-window` (question with the address, «так» «ні»,
+  «Виходжу…») stepped by `help.nextSignOut` with a history entry; the form posts to `/auth/logout`.
+- Tests: tester-written `tests/test_sign_out.py`, `_web.py`, `_disputed.py`, `web/sign_out_contract.test.js`,
+  `web/sign_out_disputed.test.js` (Q1–Q3 answered, reading taken); supersede of
+  `tests/test_f1_skeleton_integration.py:377` done (`superseded`); 1529 pytest, 127 node, ruff, format, mypy green.
+- Audit PASS (20261119T151953Z-98477d); test gap (logout while the store fails) → `tasks/proposed/`.
+- Deployed: `mamamemory-00061-g87`, 100%; `smoke_sign_out.py` 4/4, `smoke_access_shell.py`, `smoke_sign_in_pages.py`
+  passed; `WALKER_TOKEN` 0 (`~/sonko/done/2026-11-19-mamamemory-sign-out-deploy.md`).
+- Untested without a browser: the overlay covering 🎤/field/➤/＋ and the conversation untouched — the owner's J-4 walk.
+
+## Slice «як вийти з акаунта?» gets the way to «Вийти» — sign-out-phrase (F7 S4; DEPLOYED 2026-11-19 — OWNER WALK PENDING)
+
+- Spike (real models, `scripts/spike_sign_out_phrase.py`, `~/sonko/done/2026-11-19-mamamemory-spike-sign-out-phrase.md`):
+  the tools loop calls no tool on the three phrases 15/15; with `sign_out` the router takes them 15/15, neighbours kept.
+- Code: `assistant.SIGN_OUT_TEXT`; `sign_out` in `ROUTE_SCHEMA` (not in `ALWAYS`); the spike's line in `_route_prompt`;
+  `_dispatch` `sign_out` → `Reply(SIGN_OUT_TEXT)`. No tool change.
+- Tests: tester-written `tests/test_sign_out_phrase.py` (8) + `_disputed.py` (Q1, Q2 answered, reading taken), 10 green;
+  1539 pytest, 127 node, ruff, format, mypy green.
+- Audit PASS (20261119T160550Z-e6ee92). Deployed: `mamamemory-00062-8wf`, 100%; `smoke_sign_out_phrase.py` 21/21
+  (3 runs × 7 phrases, real models), `smoke_tools_all.py` 13/13, `smoke_access_shell.py` passed; `WALKER_TOKEN` 0
+  (`~/sonko/done/2026-11-19-mamamemory-sign-out-phrase-deploy.md`).
+- Closes F7: integration and journey debts (sign-in-pages, stay-signed-in, sign-out) fall due at point (b); J-4 owner walk.
+
+## Slice J-4 screens carry `data-state`; the project can run its journey spec — e2e-seam (CODE COMPLETE 2026-11-19)
+
+- Code: `<body data-state>` on every sign-in page (`SIGN_IN_STATES`: scopes/slow/failed `error`, cancelled `empty`;
+  «Ви вийшли.» `ideal`); `#mamamemory-shell` `ideal`, `#sign-out-window` `question`; `package.json` +
+  `package-lock.json` (`@playwright/test` 1.64.1 — Chromium 1248, cached at the operator); `.gitignore` +3 folders;
+  `project.env` `E2E_CLEANUP_CMD="true"` (J-4 writes no records).
+- Tests: tester-written `tests/test_e2e_seam.py` (14); 1570 pytest, 127 node, ruff, format, mypy green;
+  `npx playwright test e2e/ --list --repeat-each=3` → 33 tests; Chromium launch exit 0.
+- Next: the operator's run of J-4 on a tagged walker revision (`journey_e2e.py operator-run f7-sign-in`) needs a commit
+  of the tree (HEAD = tree) — the owner's act; then `journey-close`, then the owner's J-4 walk.
+
+## Slice a corpus of mama's phrases and the numbers to choose the loop's model by — eval-switch (F6 S8; EVAL DONE 2026-11-19 — MODEL CHOICE WITH THE OWNER)
+
+- Code: `mamamemory.evaluation` — `CORPUS` (28 rows: every tool, every route intent, the four contrasts, plan and case
+  answers), `timed_out`, `scores` (per `(kind, model)`, loop rows with `reply_to` skipped, router on `intent is None`
+  always wrong, nearest-rank percentiles), `report`; `scripts/eval_tools.py` (operator; `EVAL_MODELS` `id[:level]`).
+- Deviation from the Seam's wording: the script builds its client like `main._genai_client` (same 15 s per-call limit)
+  instead of importing it — importing `main` builds the whole app and needs the server's secrets.
+- Tests: tester-written `tests/test_eval_switch_corpus.py` (11), `_scores.py` (14), `_disputed.py` (Q1–Q5 answered,
+  reading taken), 30 green; 1600 pytest, 127 node, ruff, format, mypy green.
+- Audit PASS (20261119T174916Z-d5c2a1). Eval (`~/sonko/done/2026-11-19-mamamemory-eval-tools.md`): loop Hydrogen 62/66
+  (1 timeout, p50 2.2 s), Flash 63/66 (p50 2.4 s), Flash-Lite 66/66 (p50 0.7 s); router 59/84, same phrases 41/66.
+  Numbers and the advice (Flash-Lite) → card 776; the model is not changed (the owner's question). Mama's switch →
+  `tasks/blocked/787`.
+
+## Slice a calendar that does not answer is named in the reply — read-failure-words (DEPLOYED 2026-11-19)
+
+- Found by the F6 feature-close integration tests (Q1: J-1 S5 «Не вдалося прочитати…, спробуйте ще раз.»).
+- Code: `schedule.CALENDAR_FAILED`; `schedule.show` catches any failure of `timezone()` / `list_agenda` (login errors
+  rise); `assistant._loop_system` — a failed loop prompt (the calendar's zone) skips the loop and the router names it.
+- Tests: tester-written `tests/test_read_failure_words.py` (8) + `_disputed.py` (Q1 answered, reading taken); the F6
+  finding `tests/test_f6_tools_feature_close_disputed.py::test_q1_…` green; 1639 pytest, 127 node, ruff, format, mypy.
+- After audit 1 (BLOCK only on the open gate escalation 907, closed by Sonko 19:38): the two points the auditor named —
+  a skipped loop goes straight to the router (no pronoun check first), as the Seam says; a calendar failure in
+  `show` writes a `CalendarFailed` journal line (the old error handler logged it).
+- Audit PASS (20261119T194127Z-207e30) after BLOCK 1 on the gate escalation (closed by Sonko). Deployed:
+  `mamamemory-00063-xk2`, 100%; `smoke_tools_all.py`, `smoke_access_shell.py` passed; `WALKER_TOKEN` 0
+  (`~/sonko/done/2026-11-19-mamamemory-read-failure-deploy.md`). Two test gaps → `tasks/proposed/`.

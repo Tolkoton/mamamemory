@@ -8,19 +8,24 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
+from zoneinfo import ZoneInfo
 
-from mamamemory import access, cases, planning
+from mamamemory import access, actions, cases, memory, planning, recent, tools
 from mamamemory.access import Session
+from mamamemory.cases import documents
 from mamamemory.cases import recall as case_recall
 from mamamemory.config import Config
+from mamamemory.errors import LoginExpired, MissingScopes, NotSignedIn
 from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import Store
 from mamamemory.replies import Question, Reply, ReplyTo
+from mamamemory.tools import ToolContext
 
 CANNOT_TEXT = "Не зрозуміла. Скажіть «що ти вмієш?» — розкажу."
 GUIDE_PATH = "settings/guide_shown"
+TOOLS_FLAG_PATH = "settings/use_tools"
 
 
 def guide_text(language: str) -> str:
@@ -42,6 +47,10 @@ GUIDE_UK = (
 )
 
 
+SIGN_OUT_TEXT = "Натисніть «Що я вмію», а внизу — «Вийти»."
+"""Відповідь на «як вийти з акаунта?» (sign-out-phrase, J-4 4b): сам застосунок голосом не виходить."""
+
+
 ROUTE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -49,7 +58,8 @@ ROUTE_SCHEMA: dict[str, Any] = {
             "type": "string",
             "enum": [
                 "yes", "no", "not_needed", "case_name", "new_task", "edit", "note", "move", "plan_week",
-                "unsure", "help", "working_on", "schedule", "tasks", "work_question", "recall", "other",
+                "unsure", "help", "working_on", "schedule", "tasks", "work_question", "recall", "sign_out",
+                "other",
             ],
         },
         "options": {
@@ -75,12 +85,29 @@ def handle_message(
     message_id: str | None = None,
     deadline: datetime | None = None,
     clock: Callable[[], datetime] | None = None,
+    conversation: str | None = None,
 ) -> Reply:
     """Flow: відповідь на коротке питання плану → `planning`; інакше модель маршрутизації → план, правка,
-    нова задача, нотатка (`cases.add_note`) чи «так» на «Створити справу?» (`cases.confirm_case`)."""
+    нова задача, нотатка (`cases.add_note`) чи «так» на «Створити справу?» (`cases.confirm_case`).
+    `conversation` — id розмови на екрані: її останні обміни йдуть у підказку циклу (recent-turns)."""
     deadline = deadline or now + timedelta(seconds=config.request_timeout_s - 2 * config.call_timeout_s)
     clock = clock or (lambda: now)
-    replace_asking = False
+    if reply_to is not None and reply_to.kind in PENDING_KINDS:
+        pending = answer_pending(session, reply_to, text, store=store, calendar=calendar, now=now, ai=ai)
+        if pending is not None:
+            return pending
+        reply_to = None
+    if reply_to is None and _use_tools(session, store):
+        context = ToolContext(
+            session, text, now, deadline, store, calendar, ai, config, message_id, clock=clock
+        )
+        system = _loop_system(session, store, calendar, now, conversation)
+        found = ai.run_tools("tools", system, text, tools.TOOLS, context) if system is not None else None
+        if found is not None:
+            return cast(Reply, found)
+        if system is not None and recent.unclear_reference(text):
+            return Reply(recent.WHICH_TEXT)
+    replace_asking = True
     refused_kind: str | None = None
     answer_short = SHORT_ANSWERS.get(reply_to.kind) if reply_to is not None else None
     if reply_to is not None and answer_short is not None:
@@ -90,7 +117,7 @@ def handle_message(
         if found is not None:
             return found
         refused_kind = reply_to.kind
-        reply_to, replace_asking = None, True
+        reply_to = None
     if reply_to is not None and reply_to.kind == "clarify":
         chosen = _chosen(session, reply_to.id, text, ai=ai, store=store)
         if chosen is not None:
@@ -119,6 +146,80 @@ def handle_message(
     )  # fmt: skip
 
 
+def answer_pending(
+    session: Session,
+    reply_to: ReplyTo,
+    text: str,
+    *,
+    store: Store,
+    calendar: GoogleWork,
+    now: datetime,
+    ai: AI | None = None,
+) -> Reply | None:
+    """Крок 1 порядку маршрутизації (F6): відповідь на питання дії — `actions.answer`; на питання документів —
+    `documents.answer` (show-document); `None` — не відповідь (питання знято, фраза йде далі)."""
+    if reply_to.kind in DOCUMENT_KINDS:
+        if ai is None:
+            return None
+        return documents.answer(session, reply_to, text, store=store, ai=ai, calendar=calendar)
+    return actions.answer(session, reply_to.id, text, store=store, calendar=calendar, now=now, ai=ai)
+
+
+DOCUMENT_KINDS = ("document_choose", "document_case")
+PENDING_KINDS = ("action", *DOCUMENT_KINDS)
+TOOLS_RULE = (
+    "викликай інструмент, коли фраза просить одне з того, що вміють інструменти; "
+    "коли фраза двозначна чи ні про що з цього — нічого не відповідай"
+)
+
+
+def _use_tools(session: Session, store: Store) -> bool:
+    """Прапорець `settings/use_tools` (F6 S1); помилка читання — як без прапорця."""
+    try:
+        flag = store.get(session.account_id, TOOLS_FLAG_PATH)
+    except Exception:
+        return False
+    return bool(flag and flag.get("on") is True)
+
+
+def _loop_system(
+    session: Session, store: Store, calendar: GoogleWork, now: datetime, conversation: str | None
+) -> str | None:
+    """Підказка циклу; календар не дав поясу — `None`: цикл пропущено, фраза йде маршрутизатором
+    (read-failure-words), там показ розкладу назве збій."""
+    try:
+        return _with_memory(session, store, calendar, now, conversation)
+    except (LoginExpired, MissingScopes, NotSignedIn):
+        raise
+    except Exception:
+        return None
+
+
+def _with_memory(
+    session: Session, store: Store, calendar: GoogleWork, now: datetime, conversation: str | None = None
+) -> str:
+    """Системна підказка циклу, MEMORY.md (find-document; не прочиталась — без неї) і останні обміни розмови
+    (recent-turns; немає — без них)."""
+    system = _tools_system(calendar, now)
+    try:
+        markdown = memory.refresh(session, store=store, now=now, zone=calendar.timezone())
+        system = f"{system}\n\nПам'ять асистента:\n{markdown}"
+    except Exception:
+        pass
+    lines = recent.prompt_lines(recent.exchanges(session, store, conversation), calendar.timezone())
+    return f"{system}\n\n{lines}" if lines else system
+
+
+def _tools_system(calendar: GoogleWork, now: datetime) -> str:
+    """Системна підказка циклу: роль, «зараз» у зоні календаря, правило інструментів."""
+    zone = calendar.timezone()
+    local = now.astimezone(ZoneInfo(zone))
+    return (
+        "Ти — асистент літньої лікарки, що допомагає їй з планами й справами. "
+        f"Зараз {local:%Y-%m-%d %H:%M} (зона {zone}). Правило: {TOOLS_RULE}."
+    )
+
+
 def _dispatch(
     intent: str,
     session: Session,
@@ -139,6 +240,8 @@ def _dispatch(
     on_case = reply_to is not None and reply_to.kind == "case"
     if intent == "help":
         return Reply(guide_text(access.language(session, store)))
+    if intent == "sign_out":
+        return Reply(SIGN_OUT_TEXT)
     if intent == "move":
         return cases.move_material(
             session, text, ai=ai, store=store, now=now, config=config, deadline=deadline, clock=clock
@@ -419,6 +522,9 @@ def _route_prompt(
         "move — мама просить перекласти вже внесений матеріал (нотатку, фото, документ) в іншу справу "
         "(«переклади …», «це не до X, а до Y»); «нотатку про X перенеси в Y» — теж move: це матеріал, не "
         "задача плану; «перенеси <задачу з плану> на …» під планом — edit; "
+        "sign_out — мама питає, як вийти з акаунта, чи просить вийти («як вийти з акаунта?», "
+        "«вийди з акаунта», «як мені вилогінитись?»); це не help (що вміє асистент) і не new_task "
+        "(«нагадай вийти з дому» — задача). "
         "other — щось інше."
     )
 

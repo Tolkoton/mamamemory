@@ -20,3 +20,9 @@ memory pollution and confabulation amplification.
 - Self-improvement proposals: `.engine/overseer/audit.md`
 
 ## Cross-slice patterns
+
+## 2026-11-19 — PROGRESS marks a slice DONE only when every line of its sealed exit criterion is met or pa
+
+PROGRESS marks a slice DONE only when every line of its sealed exit criterion is met or parked on the board; until then CODE COMPLETE — SMOKE PENDING/PARKED.
+
+Cited: c3974d9a; 4d5a1f1f. Origin: lesson #c3974d9a (overseer, tools-speed, 2026-11-16).

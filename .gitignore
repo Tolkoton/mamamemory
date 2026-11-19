@@ -19,3 +19,12 @@
 .claude/unattended/logs/
 .claude/unattended/archive/
 # <<< engine
+
+# PoC outputs (synthetic data, reports)
+poc/out/
+__pycache__/
+
+# Journey specs (e2e-seam): Playwright's packages and what a run leaves
+node_modules/
+test-results/
+playwright-report/
