@@ -275,10 +275,16 @@ async function ask(page: Page, phrase: string, answer: RegExp): Promise<string> 
   return after;
 }
 
-/** Whether a press on 🎤 reaches it — nothing of a closed window is left over it. */
+/**
+ * Whether a press on 🎤 reaches it — nothing of a closed window is left over it. She scrolls to 🎤 and presses it, so
+ * 🎤 is brought into view first, as a press brings it (objection round 2, sign-out-phrase): below the fold of the
+ * phone's screen a point is no point of the screen, and `elementFromPoint` answers `null` for it. In view, whatever
+ * lies over 🎤 — a closed window's leftover included — is still what the point finds.
+ */
 async function micReachable(page: Page): Promise<boolean> {
   const mic = micButton(page);
   if ((await mic.count()) === 0) return false;
+  await mic.scrollIntoViewIfNeeded();
   return mic.evaluate((button) => {
     const area = button.getBoundingClientRect();
     const top = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
@@ -424,6 +430,10 @@ test.describe('J-4 on a phone that never signed in', () => {
 
 test.describe('J-4 signed in as the test account', () => {
   test.use({ storageState: STORAGE_STATE });
+  // Her questions go to the real model, and the spec's own waits govern — `shown` a minute, the answer in `ask` two —
+  // not Playwright's default of 30 s, which cut «J-4#AC-12» short at its first question (objection round 2). Two
+  // questions are 2 × 4 minutes at most; J-1, J-2 and J-3 give their walks a budget the same way.
+  test.describe.configure({ timeout: 10 * MINUTE });
 
   test('J-4#AC-6, steps 4–5: «Вийти», then «так» — «Ви вийшли.» and «Увійти», and «Увійти» asks Google for the account chooser', async ({
     page,
