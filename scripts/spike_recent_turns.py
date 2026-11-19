@@ -31,7 +31,10 @@ from mamamemory.integrations.store import InMemoryStore
 from mamamemory.replies import Reply
 from mamamemory.tools import Tool, ToolContext, ToolResult
 
-TOOLS_CHOICE = ModelChoice("gemini-4-hydrogen", "low")  # as `load_config` runs the loop (model-hydrogen)
+# as `load_config` runs the loop (model-hydrogen); MODEL and LEVEL (empty — none) try another loop model
+TOOLS_CHOICE = ModelChoice(
+    os.environ.get("MODEL", "gemini-4-hydrogen"), os.environ.get("LEVEL", "low") or None
+)
 RUNS = int(os.environ.get("RUNS", "3"))
 ONLY = re.compile(os.environ.get("ONLY", ""))  # only the cases whose name matches
 WITH_MEMORY = os.environ.get("MEMORY", "1") == "1"  # MEMORY.md in the system, as `_with_memory`
@@ -223,7 +226,10 @@ def main() -> int:
     declared = [_recording(tool) for tool in [*tools.TOOLS, *([ASK_WHICH] if WITH_ASK else [])]]
     seen = ai.seen
     right = total = 0
-    print(f"memory={WITH_MEMORY} focus={WITH_FOCUS} ask_which={WITH_ASK} ask_desc={ASK_DESC}")
+    print(
+        f"model={TOOLS_CHOICE.model}:{TOOLS_CHOICE.thinking_level} memory={WITH_MEMORY} focus={WITH_FOCUS} "
+        f"ask_which={WITH_ASK} ask_desc={ASK_DESC}"
+    )
     for name, exchanges, text, expected in CASES:
         if not ONLY.search(name):
             continue
