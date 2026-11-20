@@ -5,6 +5,7 @@
 """
 
 import json
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -13,6 +14,7 @@ from typing import Any
 
 from google.genai import errors, types
 
+from mamamemory import trace
 from mamamemory.config import DEFAULT_MODELS, Config, ModelChoice
 from mamamemory.errors import AudioRejected
 
@@ -99,6 +101,7 @@ class AI:
                     if tool is None or not _valid(args, tool.parameters_json_schema):
                         return None
                     current = tool.name
+                    trace.tool(tool.name, args)
                     result = tool.run(context, args)
                     if result.reply is not None:
                         return result.reply
@@ -117,9 +120,21 @@ class AI:
             return None
 
     def _model_step(self, task_type: str, contents: list[Any], config: Any) -> Any:
-        return self._client_instance().models.generate_content(
-            model=self._config.models[task_type].model, contents=contents, config=config
-        )
+        model = self._config.models[task_type].model
+        return self._traced(task_type, model, contents, config)
+
+    def _traced(self, task_type: str, model: str, contents: Any, config: Any) -> Any:
+        """Один `generate_content`, записаний у трасу запиту (turn-trace): тип, модель, секунди, підсумок."""
+        started = time.monotonic()
+        try:
+            response = self._client_instance().models.generate_content(
+                model=model, contents=contents, config=config
+            )
+        except Exception as exc:
+            trace.call(task_type, model, time.monotonic() - started, type(exc).__name__)
+            raise
+        trace.call(task_type, model, time.monotonic() - started, "ok")
+        return response
 
     def _tools_config(self, task_type: str, system: str, tools: list[Any]) -> Any:
         """Оголошення інструментів, режим `AUTO`, automatic function calling вимкнено, без схеми відповіді."""
@@ -165,15 +180,14 @@ class AI:
 
     def _content_once_more_on_5xx(self, task_type: str, model: str, contents: Any, config: Any) -> Any:
         """json-retry: 5xx Vertex — ще один той самий виклик, поки дедлайн запиту не минув."""
-        models = self._client_instance().models
         try:
-            return models.generate_content(model=model, contents=contents, config=config)
+            return self._traced(task_type, model, contents, config)
         except errors.ServerError:
             deadline = _DEADLINE.get()
             if deadline is not None and datetime.now(UTC) >= deadline:
                 raise
             print(json.dumps({"event": "model", "kind": "retried", "task_type": task_type}), flush=True)
-            return models.generate_content(model=model, contents=contents, config=config)
+            return self._traced(task_type, model, contents, config)
 
     def client(self) -> Any:
         """Клієнт `google-genai`, збудований один раз; `speech` (S2) бере його звідси."""

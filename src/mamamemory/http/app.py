@@ -8,7 +8,9 @@ import dataclasses
 import hmac
 import html
 import json
+import os
 import re
+import time
 import urllib.parse
 import uuid
 from collections.abc import Awaitable, Callable
@@ -22,7 +24,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from mamamemory import access, actions, assistant, cases, planning, recent, walker
+from mamamemory import access, actions, assistant, cases, planning, recent, trace, walker
 from mamamemory.access import Session
 from mamamemory.cases import documents
 from mamamemory.config import Config
@@ -247,25 +249,50 @@ async def _message(request: Request) -> dict[str, Any]:
     )
     conversation = _conversation(body)
     deadline = _deadline(state.config, now)
-    with request_deadline(deadline):
-        return _answer(
-            request,
-            lambda: assistant.handle_message(
-                session,
-                text,
-                reply_to,
-                ai=state.ai,
-                calendar=calendar,
-                store=state.store,
-                config=state.config,
-                now=now,
-                message_id=message_id,
-                deadline=deadline,
-                clock=state.now,
+    started, failed = time.monotonic(), []  # клас винятку `handle_message` — для траси
+    remember = _remembering(session, state.store, conversation, text, now, message_id)
+
+    def handle() -> Reply:
+        try:
+            return assistant.handle_message(
+                session, text, reply_to, ai=state.ai, calendar=calendar, store=state.store,
+                config=state.config, now=now, message_id=message_id, deadline=deadline, clock=state.now,
                 conversation=conversation,
-            ),
-            _remembering(session, state.store, conversation, text, now, message_id),
-        )
+            )  # fmt: skip
+        except Exception as exc:
+            failed.append(type(exc).__name__)
+            raise
+
+    def answered(reply: Reply) -> None:
+        """Обмін — у розмову (recent-turns); рядок траси (turn-trace) — один, з відповіддю клієнта."""
+        if remember is not None:
+            remember(reply)
+        trace.emit(reply.text, _reply_kind(reply), time.monotonic() - started, failed[-1] if failed else None)
+
+    revision = os.environ.get("K_REVISION", "")
+    with (
+        trace.turn(
+            account=session.account_id, conversation=conversation, message_id=message_id, text=text,
+            revision=revision, now=now,
+        ),
+        request_deadline(deadline),
+    ):  # fmt: skip
+        return _answer(request, handle, answered)
+
+
+def _reply_kind(reply: Reply) -> str:
+    """Вид відповіді для траси: вид питання, план, картка, документи, варіанти чи текст."""
+    if reply.question is not None:
+        return reply.question.kind
+    if reply.plan is not None:
+        return "plan"
+    if reply.card is not None:
+        return "card"
+    if reply.documents:
+        return "documents"
+    if reply.choices:
+        return "choices"
+    return "text"
 
 
 async def _case_confirm(request: Request) -> dict[str, Any]:

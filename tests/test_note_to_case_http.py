@@ -4,8 +4,12 @@
 Written by the slice tester from the sealed contract `.engine/slices/note-to-case.md`, without the code.
 The app's clock is the clock the routes pass on; the model fake moves it during a call, and a store that
 calls back on every write moves it between the writes of «так», to stand on either side of the deadline.
+
+The log-line test was superseded by `.engine/slices/turn-trace.md`: the `{"event": "turn", …}` line carries
+the phrase as it is, and the rule «no note text in the log» holds for every other line.
 """
 
+import json
 from collections.abc import Callable
 from datetime import timedelta
 from typing import Any, cast
@@ -211,7 +215,18 @@ def test_model_failure_answers_failed_and_the_repeat_finishes() -> None:
     assert [m.material_id for m in app.materials() if m.text == NOTE] == ["msg-1"]
 
 
+def is_turn_line(line: str) -> bool:
+    """The trace line of turn-trace: a JSON object whose `event` is `"turn"`."""
+    try:
+        record = json.loads(line)
+    except ValueError:
+        return False
+    return isinstance(record, dict) and record.get("event") == "turn"
+
+
 def test_log_lines_carry_neither_the_note_nor_the_case_name(capfd: pytest.CaptureFixture[str]) -> None:
+    # turn-trace: «правило «рядки журналу не несуть тексту нотатки» далі тримає кожен рядок,
+    # крім `event: turn`».
     app = with_case()
     capfd.readouterr()
     app.ai.new_case(SCHMIDT)
@@ -223,5 +238,7 @@ def test_log_lines_carry_neither_the_note_nor_the_case_name(capfd: pytest.Captur
     app.confirm("msg-1")
     out = capfd.readouterr()
     for line in (out.out + out.err).splitlines():
+        if is_turn_line(line):
+            continue
         for secret in ("HbA1c", "Шмідт", NOTE):
             assert secret not in line, f"the log line carries {secret!r}: {line}"

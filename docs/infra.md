@@ -26,3 +26,10 @@ europe-west3 (Франкфурт) — власник: «Регіон та Фра
 
 ## Акаунт користувачки
 Мамин акаунт — звичайний Gmail (не Workspace) — власник: «мамин аккаунт, це звичайний Gmail».
+
+## Траси реплік (F8 turn-trace)
+- Кожна відповідь `POST /api/message` друкує один рядок `{"event": "turn", …}` (фраза, шлях рішення з входами кроків,
+  виклики моделі, відповідь). Сховище журналу `mamamemory-turns` у europe-west3, строк 90 днів, sink з фільтром
+  `resource.type="cloud_run_revision" AND resource.labels.service_name="mamamemory" AND jsonPayload.event="turn"`.
+- Копія тих самих рядків 30 днів лишається в `_Default` (`global`, ADR-0005); вивантаження (F8 S4) читає лише
+  `mamamemory-turns`.

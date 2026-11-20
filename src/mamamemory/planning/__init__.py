@@ -16,6 +16,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
+from mamamemory import trace
 from mamamemory.access import Session
 from mamamemory.config import Config
 from mamamemory.errors import LoginExpired, MissingScopes
@@ -379,18 +380,23 @@ def try_answer_when(
     вона називає (однозначна гола година з відомим днем — без моделі); лише день — питання години; нічого — те
     саме питання; не відповідь — `None` (чернетка без змін)."""
     if new_request(text):
+        trace.step("short", None, "when")
         return None
     deps = Deps(calendar, store, now, config, session.account_id)
     draft = store.get(session.account_id, DRAFT_PATH)
     if draft is not None and _too_old_to_answer(draft, now):
+        trace.step("short", None, "when")
         return None
     if draft is None or draft.get("plan_id") != plan_id or draft.get("state") != plan.ASKING:
+        trace.step("short", None, "when")
         return Reply(NOT_ACTUAL)
     current = _asked(config, draft)
     if current is None or current.kind != "when":
+        trace.step("short", None, "when")
         return _current_reply(deps, draft)
     missing = _missing_when(draft)
     asked, tz = missing[0], _zone(deps)
+    trace.step("short", {"draft": draft, "zone": tz.key, "now": now}, "when")
     updated = _clock_answer(asked, text, now, tz)
     if updated is None:
         answer = ai.generate_json(

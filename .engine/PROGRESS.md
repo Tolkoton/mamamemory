@@ -705,7 +705,7 @@
   `smoke_access_shell.py`, `smoke_tools_all.py` (13/13) — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Аудит PASS; (b) — нічого.
 - Suggested commit: `feat(assistant): tools mode on by default for every account (card 787)`
 
-## Slice виклик моделі з JSON повторюється раз після 5xx до дедлайну — json-retry (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+## Slice виклик моделі з JSON повторюється раз після 5xx до дедлайну — json-retry (DEPLOYED rev mamamemory-00066-jh5, 2026-11-20)
 
 - Owner 2026-11-20: «А якщо буде, скажімо, давай на другу, то воно тоді впаде чи ні?» Проба з межею 15 с — 1 з 21
   викликів `504 DEADLINE_EXCEEDED` → на телефоні «Не вдалося».
@@ -714,5 +714,20 @@
   `architecture-map.md`.
 - Tests: tester-written, sealed — `tests/test_json_retry.py` (12), `tests/test_json_retry_disputed.py` (Q1 taken);
   1690 pytest, 127 node, ruff, mypy — green.
-- Smoke: викладка Соньком — `smoke_access_shell.py`, `smoke_when_answer_all.py`.
+- Smoke (Сонько, `~/sonko/done/2026-11-20-mamamemory-json-retry-deploy.md`): 00066 на 100%; `smoke_access_shell.py`,
+  `smoke_when_answer_all.py` (усі випадки 3/3) — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Аудит PASS; (b) — нічого.
 - Suggested commit: `fix(ai): one retry of a JSON model call after a Vertex 5xx, within the request deadline`
+
+## Slice один рядок траси на кожну відповідь — turn-trace (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+
+- F8 S1 (tracer). Owner 2026-11-19 «збери датасет з наших розмов»; 2026-11-20 «Траси можеш читати».
+- Code: новий `mamamemory.trace` (збирач у `contextvars`, `step`/`call`/`tool`/`intent`/`emit`, 64 КБ → без входів,
+  `TraceFailed`); `AI._traced` (кожен `generate_content` з часом і підсумком), `trace.tool` у `run_tools`;
+  `assistant.loop_system` (чиста) і `_loop_inputs` (пояс один раз), кроки `pending`/`loop`/`which`/`short`/`clarify`/
+  `route` у `handle_message`; крок `short` з чернеткою в `try_answer_when`; `/api/message` відкриває `trace.turn`,
+  рядок — у `remember` після `_answer`; `docs/infra.md` — сховище й sink.
+- Tests: tester-written, sealed — `tests/test_turn_trace.py`, `tests/test_turn_trace_http.py`,
+  `tests/test_turn_trace_disputed.py` (Q1–Q3 taken); supersede note-to-case (лог-тест без рядка `turn`); 1722 pytest,
+  ruff, mypy — green.
+- Smoke: Сонько — сховище журналу й sink, викладка, `smoke_access_shell.py`, рядок `turn` у `mamamemory-turns`.
+- Suggested commit: `feat(trace): one turn line per answered message with each deciding step's input (F8 S1)`

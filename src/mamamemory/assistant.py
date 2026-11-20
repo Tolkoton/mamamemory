@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from mamamemory import access, actions, cases, memory, planning, recent, tools
+from mamamemory import access, actions, cases, memory, planning, recent, tools, trace
 from mamamemory.access import Session
 from mamamemory.cases import documents
 from mamamemory.cases import recall as case_recall
@@ -94,6 +94,7 @@ def handle_message(
     clock = clock or (lambda: now)
     if reply_to is not None and reply_to.kind in PENDING_KINDS:
         pending = answer_pending(session, reply_to, text, store=store, calendar=calendar, now=now, ai=ai)
+        trace.step("pending", None, "answered" if pending is not None else "passed")
         if pending is not None:
             return pending
         reply_to = None
@@ -101,16 +102,22 @@ def handle_message(
         context = ToolContext(
             session, text, now, deadline, store, calendar, ai, config, message_id, clock=clock
         )
-        system = _loop_system(session, store, calendar, now, conversation)
-        found = ai.run_tools("tools", system, text, tools.TOOLS, context) if system is not None else None
+        prepared = _loop_system(session, store, calendar, now, conversation)
+        found = None
+        if prepared is not None:
+            found = ai.run_tools("tools", prepared[0], text, tools.TOOLS, context)
+            trace.step("loop", prepared[1], (trace.last_tool() or "none") if found is not None else "none")
         if found is not None:
             return cast(Reply, found)
-        if system is not None and recent.unclear_reference(text):
+        if prepared is not None and recent.unclear_reference(text):
+            trace.step("which", None, "asked")
             return Reply(recent.WHICH_TEXT)
     replace_asking = True
     refused_kind: str | None = None
     answer_short = SHORT_ANSWERS.get(reply_to.kind) if reply_to is not None else None
     if reply_to is not None and answer_short is not None:
+        if reply_to.kind != "when":  # «коли» — крок пише `try_answer_when` (turn-trace)
+            trace.step("short", None, reply_to.kind)
         found = answer_short(
             session, reply_to.id, text, ai=ai, calendar=calendar, store=store, now=now, config=config
         )
@@ -120,6 +127,7 @@ def handle_message(
         reply_to = None
     if reply_to is not None and reply_to.kind == "clarify":
         chosen = _chosen(session, reply_to.id, text, ai=ai, store=store)
+        trace.step("clarify", None, "chosen" if chosen is not None else "passed")
         if chosen is not None:
             return _run_clarified(
                 chosen, session, ai=ai, calendar=calendar, store=store, config=config, now=now,
@@ -133,6 +141,8 @@ def handle_message(
     prompt = _route_prompt(text, reply_to, titles, asked_question)
     answer = ai.generate_json("route", prompt, route_schema(reply_to))
     intent = answer.get("intent")
+    trace.step("route", {"reply_to": reply_to, "titles": titles, "asked": asked_question}, str(intent))
+    trace.intent(str(intent))
     if intent == "schedule" and refused_kind in ("priorities", "limits"):
         planning.dismiss_asking(session, store=store)
     if intent == "unsure":
@@ -186,15 +196,16 @@ def _use_tools(session: Session, store: Store, config: Config) -> bool:
 
 def _loop_system(
     session: Session, store: Store, calendar: GoogleWork, now: datetime, conversation: str | None
-) -> str | None:
-    """Підказка циклу; календар не дав поясу — `None`: цикл пропущено, фраза йде маршрутизатором
-    (read-failure-words), там показ розкладу назве збій."""
+) -> tuple[str, dict[str, Any]] | None:
+    """Підказка циклу і її вхід (turn-trace); календар не дав поясу — `None`: цикл пропущено, фраза йде
+    маршрутизатором (read-failure-words), там показ розкладу назве збій."""
     try:
-        return _with_memory(session, store, calendar, now, conversation)
+        inputs = _loop_inputs(session, store, calendar, now, conversation)
     except (LoginExpired, MissingScopes, NotSignedIn):
         raise
     except Exception:
         return None
+    return loop_system(inputs["zone"], now, inputs["memory"], inputs["exchanges"]), inputs
 
 
 def _with_memory(
@@ -202,19 +213,41 @@ def _with_memory(
 ) -> str:
     """Системна підказка циклу, MEMORY.md (find-document; не прочиталась — без неї) і останні обміни розмови
     (recent-turns; немає — без них)."""
-    system = _tools_system(calendar, now)
+    inputs = _loop_inputs(session, store, calendar, now, conversation)
+    return loop_system(inputs["zone"], now, inputs["memory"], inputs["exchanges"])
+
+
+def _loop_inputs(
+    session: Session, store: Store, calendar: GoogleWork, now: datetime, conversation: str | None
+) -> dict[str, Any]:
+    """Вхід системи циклу, прочитаний раз: пояс календаря, MEMORY.md (не прочиталась — `None`), обміни."""
+    zone = calendar.timezone()
     try:
-        markdown = memory.refresh(session, store=store, now=now, zone=calendar.timezone())
-        system = f"{system}\n\nПам'ять асистента:\n{markdown}"
+        markdown: str | None = memory.refresh(session, store=store, now=now, zone=zone)
     except Exception:
-        pass
-    lines = recent.prompt_lines(recent.exchanges(session, store, conversation), calendar.timezone())
+        markdown = None
+    exchanges = recent.exchanges(session, store, conversation)
+    return {"memory": markdown, "exchanges": exchanges, "zone": zone, "now": now}
+
+
+def loop_system(
+    zone: str, now: datetime, memory_text: str | None, exchange_items: list[dict[str, Any]]
+) -> str:
+    """Системна підказка циклу з поясу, «зараз», MEMORY.md (`None` — без розділу) і обмінів (turn-trace)."""
+    system = _system_in(zone, now)
+    if memory_text is not None:
+        system = f"{system}\n\nПам'ять асистента:\n{memory_text}"
+    lines = recent.prompt_lines(exchange_items, zone)
     return f"{system}\n\n{lines}" if lines else system
 
 
 def _tools_system(calendar: GoogleWork, now: datetime) -> str:
     """Системна підказка циклу: роль, «зараз» у зоні календаря, правило інструментів."""
-    zone = calendar.timezone()
+    return _system_in(calendar.timezone(), now)
+
+
+def _system_in(zone: str, now: datetime) -> str:
+    """Роль, «зараз» у зоні `zone`, правило інструментів."""
     local = now.astimezone(ZoneInfo(zone))
     return (
         "Ти — асистент літньої лікарки, що допомагає їй з планами й справами. "
