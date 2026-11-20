@@ -24,13 +24,15 @@ from mamamemory.integrations.google_work import GoogleWork, event_id
 from mamamemory.integrations.store import Store
 from mamamemory.planning import plan
 from mamamemory.planning import schedule as schedule  # показ запланованого — `planning.schedule`
-from mamamemory.planning.placement import Interval, Limits, Placement, TaskSpec, place_many
+from mamamemory.planning.placement import Interval, Limits, Placement, TaskSpec, _ceil_step, place_many
 from mamamemory.replies import PlanView, Question, Reply
 
 DRAFT_PATH = "plans/current"
 TASK_ID = "t1"
 HORIZON = timedelta(days=7)
 STALE_AFTER = timedelta(hours=24)
+CLOCK_TIME = re.compile(r"(?:(?:о|об|в|на)\s+)?(?P<hours>\d{1,2})[:.](?P<minutes>\d{2})")
+"""Гола година з необов'язковим «о», «об», «в», «на» (when-answer-all)."""
 REQUEST_VERBS = ("додай", "додати", "додайте", "додавай")  # [тех] нове прохання — не відповідь
 
 ASK_DURATION = "Скільки часу це займе?"
@@ -143,6 +145,30 @@ WHEN_SCHEMA: dict[str, Any] = {
     },
     "required": ["is_answer", "day", "start_local"],
 }
+_WHEN_ROW: dict[str, Any] = {
+    "day": {"type": ["string", "null"]},
+    "start_local": {"type": ["string", "null"]},
+    "end_local": {"type": ["string", "null"]},
+    "from_now": {"type": "boolean"},
+}
+WHEN_ALL_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "is_answer": {"type": "boolean"},
+        **_WHEN_ROW,
+        "others": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"task_id": {"type": "string"}, **_WHEN_ROW},
+                "required": ["task_id", *_WHEN_ROW],
+            },
+        },
+    },
+    "required": ["is_answer", *_WHEN_ROW, "others"],
+}
+"""Відповідь на «коли?» режиму «додай задачу» (when-answer-all): запитана задача — поля верхнього рівня, як у
+`WHEN_SCHEMA`; інші задачі без часу, названі у відповіді, — `others`."""
 
 DURATION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -285,6 +311,17 @@ def new_request(text: str) -> bool:
     return bool(words) and _without_edge_marks(words[0]).casefold() in REQUEST_VERBS
 
 
+def clock_time(text: str) -> tuple[int, int] | None:
+    """Уся фраза — однозначна година («12:30», «о 09:05», «на 18.00.»): `(година, хвилини)`; інакше `None`.
+    Година 1–11 без нуля попереду («3:00») — не однозначна: «найближчу» з двох розбирає модель."""
+    found = CLOCK_TIME.fullmatch(_without_edge_marks(text.strip()).casefold())
+    if found is None:
+        return None
+    hours, minutes = int(found["hours"]), int(found["minutes"])
+    plain = hours == 0 or 12 <= hours or found["hours"].startswith("0")
+    return (hours, minutes) if plain and hours <= 23 and minutes <= 59 else None
+
+
 def _without_edge_marks(word: str) -> str:
     """Слово без розділових знаків (Unicode P*) на краях."""
     start, end = 0, len(word)
@@ -338,8 +375,9 @@ def try_answer_when(
     now: datetime,
     config: Config,
 ) -> Reply | None:
-    """Відповідь на «Коли «X»?» режиму «додай задачу» (add-simply): дата й час — задачі; лише день — питання
-    години; без дня й часу — те саме питання; не відповідь — `None` (чернетка без змін)."""
+    """Відповідь на «Коли «X»?» режиму «додай задачу» (add-simply, when-answer-all): дата й час — задачам, які
+    вона називає (однозначна гола година з відомим днем — без моделі); лише день — питання години; нічого — те
+    саме питання; не відповідь — `None` (чернетка без змін)."""
     if new_request(text):
         return None
     deps = Deps(calendar, store, now, config, session.account_id)
@@ -351,15 +389,70 @@ def try_answer_when(
     current = _asked(config, draft)
     if current is None or current.kind != "when":
         return _current_reply(deps, draft)
-    asked = _missing_when(draft)[0]
-    answer = ai.generate_json("parse_when", _when_prompt(text, asked, now, _zone(deps)), WHEN_SCHEMA)
-    if answer.get("is_answer") is not True:
-        return None
-    updated = _when_task(asked, answer)
+    missing = _missing_when(draft)
+    asked, tz = missing[0], _zone(deps)
+    updated = _clock_answer(asked, text, now, tz)
     if updated is None:
+        answer = ai.generate_json(
+            "parse_when", _when_all_prompt(text, asked, missing, now, tz), WHEN_ALL_SCHEMA
+        )
+        if answer.get("is_answer") is not True:
+            return None
+        updated = _when_updates(asked, missing, answer, now, tz)
+    if not updated:
         return _question_reply(deps, draft)
-    tasks = [updated if t["task_id"] == asked["task_id"] else t for t in tasks_of(draft)]
-    return _advance(deps, _with_tasks(draft, tasks))
+    return _advance(deps, _with_tasks(draft, [updated.get(t["task_id"], t) for t in tasks_of(draft)]))
+
+
+def _clock_answer(
+    asked: dict[str, Any], text: str, now: datetime, tz: ZoneInfo
+) -> dict[str, dict[str, Any]] | None:
+    """Однозначна гола година і відомий день запитаної задачі — її відповідь без моделі; інакше `None`."""
+    clock, day = clock_time(text), asked["constraints"].get("day")
+    if clock is None or not day:
+        return None
+    start = f"{day}T{clock[0]:02d}:{clock[1]:02d}:00"
+    return {asked["task_id"]: _when_row(asked, {"start_local": start}, now, tz) or asked}
+
+
+def _when_updates(
+    asked: dict[str, Any], missing: list[dict[str, Any]], answer: dict[str, Any], now: datetime, tz: ZoneInfo
+) -> dict[str, dict[str, Any]]:
+    """Задачі, яким відповідь щось поставила: запитана — з полів верхнього рівня, інші без часу — з першого
+    свого рядка `others`; невідомі `task_id`, повтори й `others`, що не масив, — пропущено."""
+    rows = [(asked, answer)]
+    rest = {t["task_id"]: t for t in missing if t["task_id"] != asked["task_id"]}
+    others = answer.get("others")
+    for row in others if isinstance(others, list) else []:
+        task_id = row.get("task_id") if isinstance(row, dict) else None
+        if isinstance(task_id, str) and task_id in rest:
+            rows.append((rest.pop(task_id), row))
+    found = ((task["task_id"], _when_row(task, row, now, tz)) for task, row in rows)
+    return {task_id: task for task_id, task in found if task is not None}
+
+
+def _when_row(
+    task: dict[str, Any], row: dict[str, Any], now: datetime, tz: ZoneInfo
+) -> dict[str, Any] | None:
+    """Одна задача з рядком відповіді: день і час (як `_when_task`); «від зараз» чи поточна хвилина —
+    `from_now`; кінець того самого дня, пізніший за початок, — `end_local` і тривалість."""
+    updated = _when_task(task, row)
+    start = _start_local(row.get("start_local"))
+    if updated is None or start is None:
+        return updated
+    if row.get("from_now") is True or start[:16] == f"{now.astimezone(tz):%Y-%m-%dT%H:%M}":
+        updated = updated | {"from_now": True}
+    end = _start_local(row.get("end_local"))
+    minutes = _minutes_between(start, end) if end is not None else None
+    return updated | {"end_local": end, "duration_min": minutes} if minutes is not None else updated
+
+
+def _minutes_between(start: str, end: str) -> int | None:
+    """Цілі хвилини від початку до кінця того самого дня; кінець не пізніший чи іншого дня — `None`."""
+    if end[:10] != start[:10]:
+        return None
+    minutes = int((datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() // 60)
+    return minutes if minutes > 0 else None
 
 
 def _when_task(task: dict[str, Any], answer: dict[str, Any]) -> dict[str, Any] | None:
@@ -391,6 +484,42 @@ def _when_prompt(text: str, task: dict[str, Any], now: datetime, tz: ZoneInfo) -
         "start_local — дата й час (YYYY-MM-DDTHH:MM), лише якщо мама назвала годину "
         "(з відомим днем — цього дня), інакше null; "
         "day — дата (YYYY-MM-DD), якщо мама назвала день, інакше null.\n"
+        f"Мама: {text}"
+    )
+
+
+def _when_all_prompt(
+    text: str, asked: dict[str, Any], missing: list[dict[str, Any]], now: datetime, tz: ZoneInfo
+) -> str:
+    """Підказка розбору відповіді на «коли?» з усіма задачами без часу (when-answer-all): те, що несе
+    `_when_prompt`, перелік задач без часу і правила «від зараз», кінця й годин без «ранку» чи «вечора»."""
+    now = now.astimezone(tz)
+    days = "; ".join(
+        f"{WEEKDAYS[(now + timedelta(days=n)).weekday()]} — {(now + timedelta(days=n)).date().isoformat()}"
+        for n in range(8)
+    )
+    day = asked["constraints"].get("day")
+    known = f" День уже відомий: {day}." if day else ""
+    rows = "\n".join(
+        f"- {t['task_id']}: «{t['title']}»"
+        + (f", день уже відомий: {t['constraints']['day']}" if t["constraints"].get("day") else "")
+        for t in missing
+    )
+    return (
+        f"Асистент спитав маму, коли зробити задачу «{asked['title']}» ({asked['task_id']}).{known}\n"
+        f"Задачі без часу:\n{rows}\n"
+        f"Зараз {now.isoformat()} (зона {tz.key}). Дні: {days}. "
+        "Назва дня тижня без «наступного» — найближчий такий день, сьогоднішній теж. Година без «ранку» чи "
+        "«вечора» — найближча така година від «зараз» у цей день (о 1:00 вдень — 13:00).\n"
+        "is_answer — чи мама відповідає, коли (будь-яка година чи день, навіть уже минулі, «будь-коли»,"
+        " «не знаю» — true; питання, нова задача, інша справа — false). Поля верхнього рівня — про "
+        "задачу, про яку питали; others — рядок на кожну іншу задачу зі списку, для якої мама назвала "
+        "день чи годину (задачу впізнай за змістом, навіть іншими словами): task_id. Відповідь лише "
+        "годиною без назви задачі — про ту, про яку питали. У кожному рядку: day — дата (YYYY-MM-DD), "
+        "якщо названо день, інакше відомий день чи null; start_local — дата й час початку (YYYY-MM-"
+        "DDTHH:MM), лише якщо названо годину чи «зараз», інакше null; end_local — дата й час кінця, "
+        "лише якщо мама назвала, до котрої, інакше null; from_now — true, коли задача починається "
+        "«зараз», «від зараз», «одразу».\n"
         f"Мама: {text}"
     )
 
@@ -796,14 +925,16 @@ def _refresh(deps: Deps, draft: dict[str, Any]) -> Shown | Reply:
     horizon_end = datetime.fromisoformat(draft["horizon_end"])
     events = deps.calendar.list_events(deps.now, horizon_end)
     timed = [t for t in _open_tasks(draft) if t["needs_time"] and not _in_tasks(t)]
+    t0 = datetime.fromisoformat(draft["t0"])
+    bound = _ceil_step(max(t0, deps.now + timedelta(seconds=1)), deps.config.step_min)
     placement = place_many(
-        [_task_spec(t) for t in timed],
+        [_task_spec(t, bound.astimezone(tz).replace(tzinfo=None)) for t in timed],
         [Interval(e.start, e.end) for e in events],
         now=deps.now,
         tz=tz,
         step_min=deps.config.step_min,
         horizon_end=horizon_end,
-        t0=datetime.fromisoformat(draft["t0"]),
+        t0=t0,
         limits=_saved_limits(deps) if deps.config.ask_limits else None,
     )
     alone = len([t for t in tasks_of(draft) if not _removed(t)]) == 1 and len(timed) == 1
@@ -1129,6 +1260,8 @@ def _normalized(task: dict[str, Any]) -> dict[str, Any]:
         }
         | ({"origin_tasks_id": task["origin_tasks_id"]} if task.get("origin_tasks_id") else {})
         | ({"when_set": True} if task.get("when_set") else {})
+        | ({"from_now": True} if task.get("from_now") else {})
+        | ({"end_local": task["end_local"]} if task.get("end_local") else {})
     )
 
 
@@ -1195,14 +1328,25 @@ def _new_tasks(drafts: list[dict[str, Any]], already: int) -> list[dict[str, Any
     ]
 
 
-def _task_spec(task: dict[str, Any]) -> TaskSpec:
+def _task_spec(task: dict[str, Any], bound: datetime | None = None) -> TaskSpec:
+    """Задача для розстановки; «від зараз» (`from_now`) починається не раніше `bound` (межа вільних задач,
+    місцевий час) і кінчається, як названо, — кінець не пізніший за межу лишає назване (минуле) як є."""
     start_local = datetime.fromisoformat(task["start_local"]) if task.get("start_local") else None
+    duration = int(task["duration_min"] or ADD_DEFAULT_MIN)
+    if task.get("from_now") and start_local is not None and bound is not None and bound > start_local:
+        end = (
+            datetime.fromisoformat(task["end_local"])
+            if task.get("end_local")
+            else bound + timedelta(minutes=duration)
+        )
+        if end > bound:
+            start_local, duration = bound, int((end - bound).total_seconds() // 60)
     day = task["constraints"].get("day")
     not_before = task["constraints"].get("not_before_local")
     return TaskSpec(
         task["task_id"],
         task["title"],
-        int(task["duration_min"] or ADD_DEFAULT_MIN),
+        duration,
         start_local,
         date.fromisoformat(day) if day else None,
         _hhmm(not_before) if not_before else None,
@@ -1424,7 +1568,7 @@ def _edit_task(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[
         not_before = _maybe_hhmm(answer.get("not_before_local"))
         if not_before is None:
             return None
-        return task | {
+        return _untied(task) | {
             "start_local": None,
             "when_set": True,
             "constraints": constraints | {"not_before_local": f"{not_before:%H:%M}"},
@@ -1432,19 +1576,24 @@ def _edit_task(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[
     start_local, day = _start_local(answer.get("start_local")), _day(answer.get("day"))
     if start_local is not None:
         constraints.pop("not_before_local", None)
-        return task | {
+        return _untied(task) | {
             "needs_time": True,
             "start_local": start_local,
             "constraints": constraints | {"day": start_local[:10]},
         }
     if day is not None:
-        return task | {
+        return _untied(task) | {
             "needs_time": True,
             "start_local": None,
             "when_set": True,
             "constraints": constraints | {"day": day},
         }
     return None
+
+
+def _untied(task: dict[str, Any]) -> dict[str, Any]:
+    """Задача без «від зараз» і названого кінця: правка часу голосом їх скасовує (when-answer-all)."""
+    return {k: v for k, v in task.items() if k not in ("from_now", "end_local")}
 
 
 def _edit_prompt(draft: dict[str, Any], text: str, now: datetime, tz: ZoneInfo) -> str:

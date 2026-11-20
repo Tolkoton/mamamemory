@@ -675,3 +675,18 @@
 - Audit PASS (20261119T194127Z-207e30) after BLOCK 1 on the gate escalation (closed by Sonko). Deployed:
   `mamamemory-00063-xk2`, 100%; `smoke_tools_all.py`, `smoke_access_shell.py` passed; `WALKER_TOKEN` 0
   (`~/sonko/done/2026-11-19-mamamemory-read-failure-deploy.md`). Two test gaps → `tasks/proposed/`.
+
+## Slice одна відповідь роздає час кільком задачам; гола година — відповідь — when-answer-all (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+
+- Owner 2026-11-20 (два скриншоти): «Ну, а оце вже взагалі катастрофа.»; «Там точно контекст не працює.» Причини —
+  журнал і пам'ять розмови: відповідь про три задачі зараховано лише першій; «12:30» — «не відповідь» у 3 з 5 на
+  Flash-Lite. Контракт `.engine/slices/when-answer-all.md` (два раунди критика, AUTONOMOUS в escalations.md).
+- Code: `planning.clock_time` (однозначна гола година без моделі), `WHEN_ALL_SCHEMA`, `_when_all_prompt` (усі задачі
+  без часу), `try_answer_when` → `_clock_answer` / `_when_updates` / `_when_row` / `_minutes_between`; `from_now` і
+  `end_local` у `_normalized`, `_task_spec` (межа вільних задач), `_untied` у правках часу; `parse_when` →
+  gemini-3.8-flash `low` (і для переносу J-2).
+- Tests: tester-written, sealed — `tests/test_when_answer_all.py` (25), `tests/test_when_answer_all_disputed.py` (Q1, Q2
+  taken); 1666 pytest, ruff, mypy, node — green.
+- Smoke: `scripts/smoke_when_answer_all.py` (справжня модель, випадок власника, «12:30», без дня, не відповідь) і
+  `scripts/smoke_add_simply.py` (нова підказка й схема) — Сонько, до викладки.
+- Suggested commit: `fix(planning): one answer times every task it names; a bare clock time is an answer`

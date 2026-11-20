@@ -30,7 +30,7 @@ def _nearest(today: date, weekday: int) -> date:
 
 
 def _task(title: str, day: date | None) -> dict[str, Any]:
-    return {"title": title, "constraints": {"day": day.isoformat() if day else None}}
+    return {"task_id": "t1", "title": title, "constraints": {"day": day.isoformat() if day else None}}
 
 
 def main() -> int:
@@ -58,8 +58,9 @@ def main() -> int:
     ]
     failed = 0
     for text, day, want in cases:
-        prompt = planning._when_prompt(text, _task("подзвонити сестрі", day), now, TZ)
-        got = ai.generate_json("parse_when", prompt, planning.WHEN_SCHEMA)
+        asked = _task("подзвонити сестрі", day)
+        prompt = planning._when_all_prompt(text, asked, [asked], now, TZ)  # as `try_answer_when`
+        got = ai.generate_json("parse_when", prompt, planning.WHEN_ALL_SCHEMA)
         start = planning._start_local(got.get("start_local"))
         ok = got.get("is_answer") is want["is_answer"]
         if want["is_answer"]:
