@@ -67,6 +67,8 @@ class Config:
     ask_limits: bool = False
     ask_priorities: bool = False
     use_tasks: bool = False
+    tools_by_default: bool = False
+    """Режим інструментів для акаунта без документа `settings/use_tools` (tools-by-default)."""
     files_bucket: str = ""
     max_upload_bytes: int = 20 * 1024 * 1024
     walker_token: str = ""
@@ -107,6 +109,7 @@ def _read(environ: Mapping[str, str]) -> Config:
         ask_limits=True,
         ask_priorities=True,
         use_tasks=True,
+        tools_by_default=True,  # tools-by-default: власник 2026-11-20 «Включай режим інструментів»
         # Цикл інструментів на сервері — Flash: smoke F6 S1 Flash 7/7, Flash-Lite 6/7 (власник: «флеш»);
         # роздуми `low` — без них 3–14 с і збої Vertex (tools-speed, 2026-11-16); Hydrogen (model-hydrogen,
         # 2026-11-18) — та сама точність; швидкість гуляє: 1,5–3,1 с в одному прогоні, 2,1–46,3 с (медіана

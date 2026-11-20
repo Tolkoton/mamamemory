@@ -692,3 +692,14 @@
   викладка 00064 на 100%; `smoke_access_shell.py` — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Аудит PASS (тест-прогалина —
   proposed 791).
 - Suggested commit: `fix(planning): one answer times every task it names; a bare clock time is an answer`
+
+## Slice режим інструментів за замовчуванням для кожного акаунта — tools-by-default (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+
+- Owner 2026-11-20 (картка 787): «Так, значить, 787, так. Включай режим інструментів.» Маминого акаунта ще немає
+  (Сонько) — тому за замовчуванням: `Config.tools_by_default` (False у конфігах тестів, True у `load_config`);
+  `_use_tools`: `on` типу `bool` — це значення, інакше (немає, не bool, помилка читання) — `tools_by_default`.
+- Поправка в `.engine/architecture/feature/f6-tools.md` (рядки 17, 97, 107, 120); I1 запечатаного tools-loop
+  тримається лише під `tools_by_default=False` (контракт).
+- Tests: tester-written, sealed — `tests/test_tools_by_default.py` (11); 1677 pytest, ruff, mypy — green.
+- Smoke: викладка Соньком — `smoke_access_shell.py`, `smoke_tools_all.py`.
+- Suggested commit: `feat(assistant): tools mode on by default for every account (card 787)`

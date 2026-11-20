@@ -97,7 +97,7 @@ def handle_message(
         if pending is not None:
             return pending
         reply_to = None
-    if reply_to is None and _use_tools(session, store):
+    if reply_to is None and _use_tools(session, store, config):
         context = ToolContext(
             session, text, now, deadline, store, calendar, ai, config, message_id, clock=clock
         )
@@ -173,13 +173,15 @@ TOOLS_RULE = (
 )
 
 
-def _use_tools(session: Session, store: Store) -> bool:
-    """Прапорець `settings/use_tools` (F6 S1); помилка читання — як без прапорця."""
+def _use_tools(session: Session, store: Store, config: Config) -> bool:
+    """Прапорець `settings/use_tools` (F6 S1): `on` типу `bool` — це значення; документа немає, `on` не
+    `bool` чи помилка читання — `config.tools_by_default` (tools-by-default: на сервері — увімкнено)."""
     try:
         flag = store.get(session.account_id, TOOLS_FLAG_PATH)
     except Exception:
-        return False
-    return bool(flag and flag.get("on") is True)
+        return config.tools_by_default
+    on = flag.get("on") if flag else None
+    return on if isinstance(on, bool) else config.tools_by_default
 
 
 def _loop_system(

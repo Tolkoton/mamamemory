@@ -115,3 +115,13 @@ Nothing listed here was removed.
 ### confirm (0)
 
 ### flag_only (0)
+
+## 2026-11-20T14:56:49Z — f8-eval architecture
+
+### confirm (0)
+
+### flag_only (0)
+
+### rejected by the validator (2)
+- finding 0: target '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:117-118' is not a file of this repository (path[:line] or path::symbol); evidence cites '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:117', which does not exist; evidence cites '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:41', which does not exist
+- finding 1: target '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:105-106' is not a file of this repository (path[:line] or path::symbol); evidence cites '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:105', which does not exist; evidence cites '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:128', which does not exist; evidence cites '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:138', which does not exist; evidence cites '/tmp/claude-1001/-home-lao-projects-mamamemory/0c0bbdb4-e3dd-523c-9056-26aac7f1f7a1/scratchpad/f8/f8-eval.md:74', which does not exist
