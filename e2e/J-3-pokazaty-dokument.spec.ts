@@ -4,7 +4,7 @@
  *
  * Written by the slice tester in mode `journey`, blind to the code. It touches only what is public: the URL, the
  * visible text, the screen's `data-state`, the address the document comes from (`/api/files/…`, f6-tools S6), and the
- * browser's own network.
+ * browser's own microphone and network.
  *
  * The readings it takes are the questions of its hand-in. The file is sealed only after they are answered.
  *  Q1  The account is the walker's test account (walker@mamamemory.invalid) on a revision with WALKER_TOKEN (the
@@ -22,6 +22,10 @@
  *      asserts the walker's half: a case or a document this account does not have, and a list of its own files only.
  *  Q9  «Файл не відкривається» (3a, AC-13) is the document's own address failing when the phone fetches it: the
  *      spec answers `/api/files/…` with 500, and the conversation says so in S7's words.
+ *  Voice: she says every phrase the way J-1 walks it (J-1 steps 2–4; S1 «розмова, 🎤 ➤ ＋», «говорить → S2»): 🎤,
+ *      the browser's fake microphone, ➤, /api/transcribe answered with the phrase (200 {text}), then ➤ again once
+ *      «Перевірте текст і натисніть ➤ ще раз.» is shown. The journey shows no text field (objection round 1,
+ *      eval-switch; as J-4's in round 1 of sign-out-phrase): «nothing lies over the conversation» is asked of 🎤.
  *
  * The operator's run supplies BASE_URL (the revision under test) and E2E_STORAGE_STATE (the walker's login file).
  */
@@ -67,6 +71,10 @@ const THE_DOCUMENT = 'Покажи мені сам документ';
 const MY_CV = 'Покажи моє резюме';
 const MY_FILES = 'Які в мене файли?';
 
+// J-1's words, for the way she speaks (Voice).
+const LISTENING = 'Слухаю… Натисніть ➤, коли закінчите.';
+const CHECK_TEXT = 'Перевірте текст і натисніть ➤ ще раз.';
+
 const MEDIA = 'img, iframe, embed, object, canvas, video';
 const ICON = /^[\p{Extended_Pictographic}️‍\s＋➤]+$/u;
 
@@ -74,7 +82,14 @@ const ICON = /^[\p{Extended_Pictographic}️‍\s＋➤]+$/u;
 const { defaultBrowserType: _phoneBrowser, ...PHONE_SCREEN } = devices['iPhone 13'];
 const PHONE = { ...PHONE_SCREEN, locale: 'uk-UA', timezoneId: 'Europe/Berlin' };
 
-test.use({ ...PHONE, browserName: 'chromium', baseURL: BASE_URL, storageState: STORAGE_STATE });
+test.use({
+  ...PHONE,
+  browserName: 'chromium',
+  baseURL: BASE_URL,
+  storageState: STORAGE_STATE,
+  permissions: ['microphone'],
+  launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
+});
 test.describe.configure({ timeout: 20 * MINUTE });
 
 type Kind = 'ideal' | 'processing' | 'question' | 'empty' | 'error';
@@ -213,29 +228,45 @@ async function mediaCount(page: Page): Promise<number> {
   return page.locator(MEDIA).filter({ visible: true }).count();
 }
 
-/** Whether a press on the text field reaches it (nothing lies over the conversation). */
-async function fieldReachable(page: Page): Promise<boolean> {
-  const fields = page.getByRole('textbox');
-  if ((await fields.count()) === 0) return false;
-  return fields.first().evaluate((field) => {
-    const area = field.getBoundingClientRect();
+/** Whether a field on the screen holds `phrase` — the recognised text may be shown in one (J-1 S8). */
+async function inField(page: Page, phrase: string): Promise<boolean> {
+  return page.evaluate(
+    (wanted) =>
+      Array.from(document.querySelectorAll('input, textarea')).some((field) =>
+        (field as HTMLInputElement).value.toLowerCase().includes(wanted),
+      ),
+    phrase.toLowerCase(),
+  );
+}
+
+/**
+ * Whether a press on 🎤 reaches it (nothing lies over the conversation). 🎤 is brought into view first, as her press
+ * brings it: below the fold of the phone's screen a point is no point of the screen (objection round 2,
+ * sign-out-phrase). In view, whatever lies over 🎤 — the document on the whole screen included — is what the point finds.
+ */
+async function micReachable(page: Page): Promise<boolean> {
+  const mic = micButton(page);
+  if ((await mic.count()) === 0) return false;
+  await mic.scrollIntoViewIfNeeded();
+  return mic.evaluate((button) => {
+    const area = button.getBoundingClientRect();
     if (area.width === 0 || area.height === 0) return false;
     const top = document.elementFromPoint(area.x + area.width / 2, area.y + area.height / 2);
-    return top !== null && (top === field || field.contains(top));
+    return top !== null && (top === button || button.contains(top));
   });
 }
 
 // ------------------------------------------------------------------ what she presses
 
-const field = (page: Page): Locator => page.getByRole('textbox').filter({ visible: true }).first();
 const sendButton = (page: Page): Locator => page.locator('button', { hasText: '➤' }).filter({ visible: true }).first();
+const micButton = (page: Page): Locator => page.locator('button', { hasText: '🎤' }).filter({ visible: true }).first();
 const named = (page: Page, name: string): Locator => page.getByRole('button', { name, exact: true }).filter({ visible: true });
 const fileRows = (page: Page): Locator => page.getByRole('button').filter({ hasText: '·' }).filter({ visible: true });
 
-/** S1: the conversation as it opens. */
+/** S1: the conversation as it opens — 🎤 ➤ (the journey shows no text field). */
 async function open(page: Page): Promise<void> {
   await page.goto('/');
-  await expect(field(page), 'the field for her phrase').toBeVisible();
+  await expect(micButton(page), '🎤').toBeVisible();
   await expect(sendButton(page), '➤').toBeVisible();
   expect(new URL(page.url()).host, "the app's own screen").toBe(APP_HOST);
   await expectState(page, 'ideal', 'S1');
@@ -259,12 +290,40 @@ async function holdNextPost(page: Page): Promise<() => Promise<void>> {
   };
 }
 
-/** She types a phrase (a spoken phrase is typed) and presses ➤; returns the screen as it was before. */
+/** Waits until the screen shows `what` (word for word, across its lines) and `ready` holds. */
+async function onScreen(page: Page, what: string, message: string, ready: () => Promise<boolean> = async () => true): Promise<void> {
+  await expect.poll(async () => flat(await screenText(page)).includes(what) && (await ready()), { message, timeout: MINUTE }).toBe(true);
+}
+
+/**
+ * J-1 steps 2–3 (Voice): 🎤 — «Слухаю…», she speaks `phrase`, ➤ — the recognised text and «Перевірте текст…».
+ * /api/transcribe answers with `phrase`.
+ */
+async function listen(page: Page, phrase: string): Promise<void> {
+  const before = await screenText(page);
+  await page.route(
+    '**/api/transcribe',
+    (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ text: phrase }) }),
+    { times: 1 },
+  );
+  await micButton(page).click();
+  await onScreen(page, LISTENING, '🎤 listens (J-1 S7)');
+  await page.waitForTimeout(2 * SECOND); // she speaks
+  await sendButton(page).click();
+  await onScreen(
+    page,
+    CHECK_TEXT,
+    `the recognised «${phrase}» to check (J-1 S8)`,
+    async () => times(await screenText(page), phrase) > times(before, phrase) || (await inField(page, phrase)),
+  );
+}
+
+/** She says a phrase (Voice: 🎤, she speaks, ➤, ➤ again) — her phrase on the right; returns the screen as it was before. */
 async function send(page: Page, phrase: string): Promise<string> {
   const before = await screenText(page);
   const mine = await herCount(page, phrase);
-  await field(page).fill(phrase);
-  await sendButton(page).click();
+  await listen(page, phrase);
+  await sendButton(page).click(); // ➤ again
   await expect
     .poll(() => herCount(page, phrase), { message: `her «${phrase}» on the right of the conversation`, timeout: MINUTE })
     .toBeGreaterThan(mine);
@@ -356,7 +415,7 @@ async function expectFullScreen(page: Page): Promise<void> {
       })),
     );
   expect(largest, 'the document fills the screen').toBeGreaterThanOrEqual(0.9);
-  expect(await fieldReachable(page), 'the conversation is under the document').toBe(false);
+  expect(await micReachable(page), 'the conversation is under the document').toBe(false);
   await expectState(page, 'ideal', 'S4');
 }
 
@@ -364,7 +423,7 @@ async function expectFullScreen(page: Page): Promise<void> {
 async function expectConversation(page: Page, why: string): Promise<void> {
   await expect(page.getByRole('button', { name: CLOSE, exact: true }).filter({ visible: true }), why).toHaveCount(0);
   expect(new URL(page.url()).host, "the app's own screen").toBe(APP_HOST);
-  await expect.poll(() => fieldReachable(page), { message: `${why}: the conversation, nothing over it` }).toBe(true);
+  await expect.poll(() => micReachable(page), { message: `${why}: the conversation, nothing over it` }).toBe(true);
   await expectState(page, 'ideal', 'S1');
 }
 

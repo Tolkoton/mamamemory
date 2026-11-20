@@ -25,9 +25,13 @@
  *  Q7  The halves of AC-5 that need a fault the walker's emulator cannot make — the calendar not answering, Google's
  *      sign-in gone stale — are the owner's walk; the spec walks «немає інтернету» on the phone itself.
  *
+ *  Voice: she says every phrase as the journey walks it (steps 2–4; step 6 «Так само голосом»): 🎤, the browser's
+ *      fake microphone, ➤, /api/transcribe answered with the phrase (200 {text}), then ➤ again once «Перевірте текст
+ *      і натисніть ➤ ще раз.» is shown. The journey shows no text field — S1 is «розмова, 🎤 ➤ ＋, «Що я вмію»»
+ *      (objection round 1, eval-switch; as J-4's in round 1 of sign-out-phrase).
+ *
  * The operator's run supplies BASE_URL (the revision under test) and E2E_STORAGE_STATE (the walker's login file).
- * A spoken phrase is answered for /api/transcribe; «нічого не сказала» is the server's own answer to an empty
- * recording.
+ * «нічого не сказала» is the server's own answer to an empty recording.
  */
 import { test, expect, devices, type Locator, type Page, type Route } from '@playwright/test';
 
@@ -244,16 +248,26 @@ function dueOn(due: string, date: { day: number; month: string }): boolean {
 
 // ------------------------------------------------------------------ what she presses
 
-const field = (page: Page): Locator => page.getByRole('textbox').filter({ visible: true }).first();
 const sendButton = (page: Page): Locator => page.locator('button', { hasText: '➤' }).filter({ visible: true }).first();
 const micButton = (page: Page): Locator => page.locator('button', { hasText: '🎤' }).filter({ visible: true }).first();
 const addButton = (page: Page): Locator => page.locator('button', { hasText: '＋' }).filter({ visible: true }).first();
 const speaker = (page: Page, icon: string): Locator => page.locator('button', { hasText: icon }).filter({ visible: true }).last();
 const named = (page: Page, name: string): Locator => page.getByRole('button', { name, exact: true }).filter({ visible: true });
 
-/** Step 1, S1: the conversation as it opens. */
+/** Whether a field on the screen holds `phrase` — the recognised text may be shown in one (S8). */
+async function inField(page: Page, phrase: string): Promise<boolean> {
+  return page.evaluate(
+    (wanted) =>
+      Array.from(document.querySelectorAll('input, textarea')).some((field) =>
+        (field as HTMLInputElement).value.toLowerCase().includes(wanted),
+      ),
+    phrase.toLowerCase(),
+  );
+}
+
+/** Step 1, S1: the conversation as it opens — 🎤 ➤ (the journey shows no text field). */
 async function expectOpened(page: Page): Promise<void> {
-  await expect(field(page), 'the field for her phrase').toBeVisible();
+  await expect(micButton(page), '🎤').toBeVisible();
   await expect(sendButton(page), '➤').toBeVisible();
   expect(new URL(page.url()).host, "the app's own screen").toBe(APP_HOST);
   await expectState(page, 'ideal', 'S1');
@@ -309,12 +323,40 @@ async function holdNextPost(page: Page): Promise<() => Promise<void>> {
   };
 }
 
-/** She types a phrase (a spoken phrase is typed) and presses ➤; returns the screen as it was before. */
+/** Waits until the screen shows `what` (word for word, across its lines) and `ready` holds. */
+async function onScreen(page: Page, what: string, message: string, ready: () => Promise<boolean> = async () => true): Promise<void> {
+  await expect.poll(async () => flat(await screenText(page)).includes(what) && (await ready()), { message, timeout: MINUTE }).toBe(true);
+}
+
+/**
+ * Steps 2–3 (Voice): 🎤 — «Слухаю…», she speaks `phrase`, ➤ — the recognised text and «Перевірте текст…» (S8).
+ * /api/transcribe answers with `phrase`.
+ */
+async function listen(page: Page, phrase: string): Promise<void> {
+  const before = await screenText(page);
+  await page.route(
+    '**/api/transcribe',
+    (route) => route.fulfill({ status: 200, contentType: 'application/json; charset=utf-8', body: JSON.stringify({ text: phrase }) }),
+    { times: 1 },
+  );
+  await micButton(page).click();
+  await onScreen(page, LISTENING, '🎤 listens (S7)');
+  await page.waitForTimeout(2 * SECOND); // she speaks
+  await sendButton(page).click();
+  await onScreen(
+    page,
+    CHECK_TEXT,
+    `the recognised «${phrase}» to check (S8)`,
+    async () => times(await screenText(page), phrase) > times(before, phrase) || (await inField(page, phrase)),
+  );
+}
+
+/** She says a phrase (Voice: 🎤, she speaks, ➤, ➤ again) — her phrase on the right; returns the screen as it was before. */
 async function send(page: Page, phrase: string): Promise<string> {
   const before = await screenText(page);
   const mine = await herCount(page, phrase);
-  await field(page).fill(phrase);
-  await sendButton(page).click();
+  await listen(page, phrase);
+  await sendButton(page).click(); // step 4: ➤ again
   await expect
     .poll(() => herCount(page, phrase), { message: `her «${phrase}» on the right of the conversation`, timeout: MINUTE })
     .toBeGreaterThan(mine);
@@ -381,7 +423,7 @@ async function speak(page: Page, phrase: string): Promise<void> {
   recognise();
   await expect(page.getByText(CHECK_TEXT)).toBeVisible();
   await expect
-    .poll(async () => (await field(page).inputValue()).includes(phrase) || (await screenText(page)).includes(phrase), {
+    .poll(async () => (await inField(page, phrase)) || (await screenText(page)).includes(phrase), {
       message: `the recognised text «${phrase}» before she sends it`,
       timeout: MINUTE,
     })
@@ -549,12 +591,14 @@ test('J-1#AC-4, step 7: 🔊 under the card — she hears the card, the button b
   await open(page);
   await ask(page, TODAY_QUESTION, TODAY, `the card «${TODAY}»`);
   await expectTodayCard(page);
+  const from = (await sound()).length; // what sounded while she spoke her question is not the card (Voice)
+  const sinceCard = async (): Promise<string[]> => (await sound()).slice(from);
   await speaker(page, '🔊').click(); // J-1#AC-4
   await expect(speaker(page, '⏹'), 'the button becomes ⏹').toBeVisible();
-  await expect.poll(async () => (await sound()).some((event) => event.startsWith('start')), { message: 'she hears the card (Q6)' }).toBe(true);
-  const spoken = (await sound()).filter((event) => event.startsWith('start ')).join(' ');
+  await expect.poll(async () => (await sinceCard()).some((event) => event.startsWith('start')), { message: 'she hears the card (Q6)' }).toBe(true);
+  const spoken = (await sinceCard()).filter((event) => event.startsWith('start ')).join(' ');
   if (spoken) expect(spoken, 'what is spoken is the card').toContain(SEEDED_EVENT);
-  const started = (await sound()).findIndex((event) => event.startsWith('start'));
+  const started = from + (await sinceCard()).findIndex((event) => event.startsWith('start'));
   await speaker(page, '⏹').click(); // J-1#AC-4: the same press stops it
   const silent = (): Promise<boolean> =>
     page.evaluate((started) => {
@@ -617,9 +661,9 @@ test('J-1#AC-5 and 4c, steps 4–5: no internet — «Немає інтерне�
   context,
 }) => {
   await open(page);
-  await context.setOffline(true);
-  await field(page).fill(WEEK_QUESTION);
-  await sendButton(page).click();
+  await listen(page, WEEK_QUESTION); // steps 2–3, while the phone is online
+  await context.setOffline(true); // 4c is a step-4 deviation: S2 «немає мережі → S11»; S8 has no such exit
+  await sendButton(page).click(); // step 4: ➤ again, with no internet
   await expect(page.getByText(OFFLINE)).toBeVisible(); // J-1#AC-5: what happened and what to do
   await expectState(page, 'offline', 'S11');
   await context.setOffline(false);
