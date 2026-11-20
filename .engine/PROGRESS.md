@@ -676,7 +676,7 @@
   `mamamemory-00063-xk2`, 100%; `smoke_tools_all.py`, `smoke_access_shell.py` passed; `WALKER_TOKEN` 0
   (`~/sonko/done/2026-11-19-mamamemory-read-failure-deploy.md`). Two test gaps → `tasks/proposed/`.
 
-## Slice одна відповідь роздає час кільком задачам; гола година — відповідь — when-answer-all (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+## Slice одна відповідь роздає час кільком задачам; гола година — відповідь — when-answer-all (DEPLOYED rev mamamemory-00064-blj, 2026-11-20)
 
 - Owner 2026-11-20 (два скриншоти): «Ну, а оце вже взагалі катастрофа.»; «Там точно контекст не працює.» Причини —
   журнал і пам'ять розмови: відповідь про три задачі зараховано лише першій; «12:30» — «не відповідь» у 3 з 5 на
@@ -687,6 +687,8 @@
   gemini-3.8-flash `low` (і для переносу J-2).
 - Tests: tester-written, sealed — `tests/test_when_answer_all.py` (25), `tests/test_when_answer_all_disputed.py` (Q1, Q2
   taken); 1666 pytest, ruff, mypy, node — green.
-- Smoke: `scripts/smoke_when_answer_all.py` (справжня модель, випадок власника, «12:30», без дня, не відповідь) і
-  `scripts/smoke_add_simply.py` (нова підказка й схема) — Сонько, до викладки.
+- Smoke (Сонько, `~/sonko/done/2026-11-20-mamamemory-when-answer-all-deploy.md`): `smoke_when_answer_all.py` — 12/12,
+  випадок власника 3/3 (12:45–13:15, 13:00–15:00, 15:00–18:00, «так» записує всі три); `smoke_add_simply.py` — 9/9;
+  викладка 00064 на 100%; `smoke_access_shell.py` — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Аудит PASS (тест-прогалина —
+  proposed 791).
 - Suggested commit: `fix(planning): one answer times every task it names; a bare clock time is an answer`
