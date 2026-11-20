@@ -125,6 +125,9 @@
   лише id і кількість (окремий запит лише id), код ≠ 0; позначає кандидатів (крім `walker`) і для кожного пише
   чернетку випадку з входом кроку, що вирішив (AC-2, AC-3) · contract out: рядки `TurnTrace` + `flags`;
   чернетки `Case` без `expect` · depends on: S1, S2 · block: trace.
+  Поправка 2026-11-20 (контракт trace-candidates): траси — `evals/local/turns/turns-<мітка>.jsonl`, чернетки —
+  `evals/local/drafts-<мітка>.jsonl`, новий файл на запуск: `dataset.local_paths` читає `evals/local/*.jsonl` як
+  випадки, тож рядок траси там зламав би `load`; sink бере й `mamamemory-walker` (траси `walker` вивантажуються).
 
 ## Inter-slice contracts
 - Вхід кроку (`input`, спільна форма S1–S4 за видом кроку): `route` — `reply_to` ({`kind`, `id`} або null, як його

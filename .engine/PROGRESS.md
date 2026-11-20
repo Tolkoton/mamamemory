@@ -753,3 +753,11 @@
   як база; `main` без аргументів) — усі виправлено; за `stage.py route` третє заперечення — park:
   `tasks/blocked/794-open-item-eval-run-contract.md` (печатати — слово власника).
 - Далі: на «так» — печать, точка (a), тестувальник, код.
+
+## Slice вивантаження трас, кандидати й чернетки випадків — trace-candidates (CONTRACT PARKED — owner review, 2026-11-20)
+
+- F8 S4. Контракт `.engine/slices/trace-candidates.md`: три cold-reader REVISE (перезапис файлу чернеток; smoke
+  залежав від вмісту вікна; порядок `gcloud` ≠ `at`) — усі виправлено; за `stage.py route` третє — park:
+  картка в `tasks/blocked/` (печатати — слово власника). Передумова перевірена наживо: sink бере й walker-сервіс,
+  8 рядків у сховищі (`~/sonko/done/2026-11-20-mamamemory-turns-sink-walker.md`).
+- Далі: на «так» — печать, точка (a), тестувальник, код; smoke — до 2026-11-27 17:54 UTC.
