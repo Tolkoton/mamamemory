@@ -693,7 +693,7 @@
   proposed 791).
 - Suggested commit: `fix(planning): one answer times every task it names; a bare clock time is an answer`
 
-## Slice режим інструментів за замовчуванням для кожного акаунта — tools-by-default (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+## Slice режим інструментів за замовчуванням для кожного акаунта — tools-by-default (DEPLOYED rev mamamemory-00065-jmd, 2026-11-20)
 
 - Owner 2026-11-20 (картка 787): «Так, значить, 787, так. Включай режим інструментів.» Маминого акаунта ще немає
   (Сонько) — тому за замовчуванням: `Config.tools_by_default` (False у конфігах тестів, True у `load_config`);
@@ -701,5 +701,18 @@
 - Поправка в `.engine/architecture/feature/f6-tools.md` (рядки 17, 97, 107, 120); I1 запечатаного tools-loop
   тримається лише під `tools_by_default=False` (контракт).
 - Tests: tester-written, sealed — `tests/test_tools_by_default.py` (11); 1677 pytest, ruff, mypy — green.
-- Smoke: викладка Соньком — `smoke_access_shell.py`, `smoke_tools_all.py`.
+- Smoke (Сонько, `~/sonko/done/2026-11-20-mamamemory-tools-by-default-deploy.md`): 00065 на 100%;
+  `smoke_access_shell.py`, `smoke_tools_all.py` (13/13) — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Аудит PASS; (b) — нічого.
 - Suggested commit: `feat(assistant): tools mode on by default for every account (card 787)`
+
+## Slice виклик моделі з JSON повторюється раз після 5xx до дедлайну — json-retry (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+
+- Owner 2026-11-20: «А якщо буде, скажімо, давай на другу, то воно тоді впаде чи ні?» Проба з межею 15 с — 1 з 21
+  викликів `504 DEADLINE_EXCEEDED` → на телефоні «Не вдалося».
+- Code: `AI._content_once_more_on_5xx` (один повтор `ServerError`, рядок `{"event":"model","kind":"retried"}`, лише поки
+  `request_deadline` не минув); `ai.request_deadline` (contextvar), відкритий у `/api/message`; поправка в
+  `architecture-map.md`.
+- Tests: tester-written, sealed — `tests/test_json_retry.py` (12), `tests/test_json_retry_disputed.py` (Q1 taken);
+  1690 pytest, 127 node, ruff, mypy — green.
+- Smoke: викладка Соньком — `smoke_access_shell.py`, `smoke_when_answer_all.py`.
+- Suggested commit: `fix(ai): one retry of a JSON model call after a Vertex 5xx, within the request deadline`

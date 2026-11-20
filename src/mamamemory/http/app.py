@@ -33,7 +33,7 @@ from mamamemory.errors import (
     NotSignedIn,
 )
 from mamamemory.integrations import tts
-from mamamemory.integrations.ai import AI, speech
+from mamamemory.integrations.ai import AI, request_deadline, speech
 from mamamemory.integrations.files import Files
 from mamamemory.integrations.google_auth import GoogleAuth
 from mamamemory.integrations.google_work import GoogleWork
@@ -246,24 +246,26 @@ async def _message(request: Request) -> dict[str, Any]:
         given if isinstance(given, str) and CLIENT_ID.fullmatch(given) is not None else uuid.uuid4().hex
     )
     conversation = _conversation(body)
-    return _answer(
-        request,
-        lambda: assistant.handle_message(
-            session,
-            text,
-            reply_to,
-            ai=state.ai,
-            calendar=calendar,
-            store=state.store,
-            config=state.config,
-            now=now,
-            message_id=message_id,
-            deadline=_deadline(state.config, now),
-            clock=state.now,
-            conversation=conversation,
-        ),
-        _remembering(session, state.store, conversation, text, now, message_id),
-    )
+    deadline = _deadline(state.config, now)
+    with request_deadline(deadline):
+        return _answer(
+            request,
+            lambda: assistant.handle_message(
+                session,
+                text,
+                reply_to,
+                ai=state.ai,
+                calendar=calendar,
+                store=state.store,
+                config=state.config,
+                now=now,
+                message_id=message_id,
+                deadline=deadline,
+                clock=state.now,
+                conversation=conversation,
+            ),
+            _remembering(session, state.store, conversation, text, now, message_id),
+        )
 
 
 async def _case_confirm(request: Request) -> dict[str, Any]:

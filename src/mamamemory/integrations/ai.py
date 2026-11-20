@@ -5,7 +5,9 @@
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +15,18 @@ from google.genai import errors, types
 
 from mamamemory.config import DEFAULT_MODELS, Config, ModelChoice
 from mamamemory.errors import AudioRejected
+
+_DEADLINE: ContextVar[datetime | None] = ContextVar("request_deadline", default=None)
+
+
+@contextmanager
+def request_deadline(deadline: datetime) -> Iterator[None]:
+    """Дедлайн ланцюжка запиту для викликів `AI` (json-retry); відкриває HTTP-шар; без нього — немає."""
+    token = _DEADLINE.set(deadline)
+    try:
+        yield
+    finally:
+        _DEADLINE.reset(token)
 
 
 class AI:
@@ -145,11 +159,21 @@ class AI:
             response_json_schema=schema,
             thinking_config=thinking,
         )
-        response = self._client_instance().models.generate_content(
-            model=choice.model, contents=contents, config=config
-        )
+        response = self._content_once_more_on_5xx(task_type, choice.model, contents, config)
         answer = json.loads(response.text or "{}")
         return answer if isinstance(answer, dict) else {}
+
+    def _content_once_more_on_5xx(self, task_type: str, model: str, contents: Any, config: Any) -> Any:
+        """json-retry: 5xx Vertex — ще один той самий виклик, поки дедлайн запиту не минув."""
+        models = self._client_instance().models
+        try:
+            return models.generate_content(model=model, contents=contents, config=config)
+        except errors.ServerError:
+            deadline = _DEADLINE.get()
+            if deadline is not None and datetime.now(UTC) >= deadline:
+                raise
+            print(json.dumps({"event": "model", "kind": "retried", "task_type": task_type}), flush=True)
+            return models.generate_content(model=model, contents=contents, config=config)
 
     def client(self) -> Any:
         """Клієнт `google-genai`, збудований один раз; `speech` (S2) бере його звідси."""
