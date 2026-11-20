@@ -718,7 +718,7 @@
   `smoke_when_answer_all.py` (усі випадки 3/3) — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Аудит PASS; (b) — нічого.
 - Suggested commit: `fix(ai): one retry of a JSON model call after a Vertex 5xx, within the request deadline`
 
-## Slice один рядок траси на кожну відповідь — turn-trace (CODE COMPLETE — SMOKE PENDING, 2026-11-20)
+## Slice один рядок траси на кожну відповідь — turn-trace (DEPLOYED rev mamamemory-00067-89d, 2026-11-20)
 
 - F8 S1 (tracer). Owner 2026-11-19 «збери датасет з наших розмов»; 2026-11-20 «Траси можеш читати».
 - Code: новий `mamamemory.trace` (збирач у `contextvars`, `step`/`call`/`tool`/`intent`/`emit`, 64 КБ → без входів,
@@ -729,5 +729,20 @@
 - Tests: tester-written, sealed — `tests/test_turn_trace.py`, `tests/test_turn_trace_http.py`,
   `tests/test_turn_trace_disputed.py` (Q1–Q3 taken); supersede note-to-case (лог-тест без рядка `turn`); 1722 pytest,
   ruff, mypy — green.
-- Smoke: Сонько — сховище журналу й sink, викладка, `smoke_access_shell.py`, рядок `turn` у `mamamemory-turns`.
+- Smoke (Сонько, `~/sonko/done/2026-11-20-mamamemory-turn-trace-deploy.md`): сховище `mamamemory-turns` (europe-west3,
+  90 днів) і sink створено; 00067 на 100%; рядок `turn` тегу walker-а `trace-caf3444` прочитано (path, calls, revision);
+  `smoke_access_shell.py` — `SMOKE PASSED`; `WALKER_TOKEN` — 0. Рядок робочого сервісу в `mamamemory-turns` — після
+  найближчого повідомлення власника. Аудит PASS; (b) — нічого.
 - Suggested commit: `feat(trace): one turn line per answered message with each deciding step's input (F8 S1)`
+
+## Slice один тип випадку, файли датасету і посів — eval-cases (DONE, 2026-11-20)
+
+- F8 S2. Owner 2026-11-19: «Візьми, збери датасет з наших розмов. Ну і потрохи формуй його».
+- Code: новий `mamamemory.dataset` (`Case`, `parse`, `load`, `corpus_cases`, `seed_paths`, `local_paths`; лише
+  стандартна бібліотека й `evaluation`; сервер не імпортує); `scripts/build_eval_seed.py` будує посів без моделі.
+- Data: `evals/recent-turns.jsonl` (23 випадки «це/його» спроби), `evals/when.jsonl` (12: відповіді власника
+  2026-11-20 і 7 годин словами); `evals/local/` — у `.gitignore`.
+- Tests: tester-written, sealed — `tests/test_eval_cases_{parse,load,seed,disputed}.py` (43; Q1–Q8 taken);
+  1765 pytest, 127 node, ruff, mypy — green.
+- Smoke: не потрібна (без викладки; модуль сервер не імпортує).
+- Suggested commit: `feat(dataset): one eval case type, the seed files and their loader (F8 S2)`
