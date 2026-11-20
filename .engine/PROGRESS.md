@@ -746,3 +746,10 @@
   1765 pytest, 127 node, ruff, mypy — green.
 - Smoke: не потрібна (без викладки; модуль сервер не імпортує).
 - Suggested commit: `feat(dataset): one eval case type, the seed files and their loader (F8 S2)`
+
+## Slice прогін датасету на моделях сервера, провали й регресії — eval-run (CONTRACT PARKED — owner review, 2026-11-20)
+
+- F8 S3. Контракт `.engine/slices/eval-run.md`: три cold-reader REVISE (збій моделі як `no_tool`; прогін з регресією
+  як база; `main` без аргументів) — усі виправлено; за `stage.py route` третє заперечення — park:
+  `tasks/blocked/794-open-item-eval-run-contract.md` (печатати — слово власника).
+- Далі: на «так» — печать, точка (a), тестувальник, код.
