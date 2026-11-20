@@ -114,8 +114,9 @@ def _config() -> Config:
     )  # fmt: skip
 
 
-def draft(titles: tuple[str, ...], day: str | None, now: datetime) -> dict[str, Any]:
-    """The document `planning.start` writes for these tasks («додай задачу»), asking about the first."""
+def draft(plan_id: str, titles: tuple[str, ...], day: str | None, now: datetime) -> dict[str, Any]:
+    """The document `planning.start` writes for these tasks («додай задачу»), asking about the first; its
+    random `plan_id` replaced by `plan_id`, so that a rebuild writes the same files."""
     session = Session(account_id="eval-seed", google_credentials=_no_google)
     store = InMemoryStore()
     calendar = GoogleWork(
@@ -132,7 +133,7 @@ def draft(titles: tuple[str, ...], day: str | None, now: datetime) -> dict[str, 
     assert reply.question is not None and reply.question.kind == "when", reply
     document = store.get(session.account_id, planning.DRAFT_PATH)
     assert document is not None
-    return copy.deepcopy(document)
+    return copy.deepcopy(document) | {"plan_id": plan_id}
 
 
 def _row(task_day: str | None, start: str | None, end: str | None, from_now: bool = False) -> dict[str, Any]:
@@ -151,14 +152,14 @@ def _when(
 
 
 def when() -> list[dict[str, Any]]:
-    owners = draft(THREE, TODAY, ANSWERED_AT)
+    owners = draft("seed-owner-three-tasks", THREE, TODAY, ANSWERED_AT)
     answer = (
         "Давай став від зараз і десь так до 15 по 1:00 опрацювати зустріч з Lutz, проаналізувати. Дальше "
         "від 1:00, скажем так, до 3:00 підготувати презентації мене на вакансії, які мені подав Lutz. І "
         "третя, там, скажем так, з 3:00 до 6:00 зробити ці скіли для апворка, щоби аналізували щоб робити"
         " пропозиції, щоб подаватися на Upwork."
     )
-    notary = draft(("подзвонити нотаріусу",), None, ANSWERED_AT)
+    notary = draft("seed-owner-notary", ("подзвонити нотаріусу",), None, ANSWERED_AT)
     first_at = {"times": {"t1": _row(TODAY, f"{TODAY}T12:30", None)}}
     tomorrow = {"times": {"t1": _row("2026-11-21", "2026-11-21T09:00", None)}}
     no = {"not_answer": True}
@@ -173,7 +174,7 @@ def when() -> list[dict[str, Any]]:
         _when("owner-not-an-answer-question", "які в мене задачі?", owners, ANSWERED_AT, no),
         _when("owner-not-an-answer-new-task", "додай задачу купити хліб", owners, ANSWERED_AT, no),
     ]  # fmt: skip
-    probe = draft(("Підготувати листи з думками на вакансії",), TODAY, PROBED_AT)
+    probe = draft("seed-probe-hours", ("Підготувати листи з думками на вакансії",), TODAY, PROBED_AT)
     probe["tasks"] = [t | {"task_id": "t2"} for t in probe["tasks"]]
     for n, (phrase, start) in enumerate(PROBE_HOURS.items(), start=1):
         rows.append(
