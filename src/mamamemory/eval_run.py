@@ -346,7 +346,7 @@ def report(
     unjudged = [r for r in results if r.ok is None]
     if unjudged:
         lines += ["", "Не оцінено:"] + [line for r in unjudged for line in _unjudged_lines(r)]
-    lines += ["", f"База: {base_name}" if base_name else "Бази немає (бази немає)."]
+    lines += ["", f"База: {base_name}" if base_name else "Порівняти нема з чим — бази немає."]
     lines += [f"Регресії: {', '.join(regressed)}" if regressed else "Регресій немає."]
     total = sum(o.seconds for r in results for o in r.outcomes)
     lines += [f"Пропущено чернеток: {drafts}", f"Увесь час прогону: {total:.1f} с"]

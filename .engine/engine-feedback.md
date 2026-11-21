@@ -101,3 +101,9 @@ From: lesson #194073c3 (overseer, read-failure-words, 2026-11-19).
 - Wish for `references/e2e.md` (journey mode): intercept the app's own redirecting route (`route.fetch({maxRedirects: 0})`
   and read `Location`) rather than the outside host; and name how a phrase enters (field or voice) from the journey's S1
   before a spec relies on it.
+
+## 2026-11-21 — board.py open-item: a «Дія runner-а: …» line passed inside --what lands mid-paragraph of «
+
+board.py open-item: a «Дія runner-а: …» line passed inside --what lands mid-paragraph of «Що сталося», so action-done later says «offers no action» and close-item refuses an answered item; the owner's «так» then has no scripted path to done/. Either give open-item an --action argument that writes the action line on its own line, or have action-done find the line anywhere in the card.
+
+From: lesson #a2a53200 (parked, eval-run-contract, 2026-11-20).
