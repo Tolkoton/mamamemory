@@ -747,7 +747,7 @@
 - Smoke: не потрібна (без викладки; модуль сервер не імпортує).
 - Suggested commit: `feat(dataset): one eval case type, the seed files and their loader (F8 S2)`
 
-## Slice прогін датасету на моделях сервера, провали й регресії — eval-run (CODE COMPLETE — SMOKE PENDING, 2026-11-21)
+## Slice прогін датасету на моделях сервера, провали й регресії — eval-run (DONE, 2026-11-21)
 
 - F8 S3. Контракт запечатано на слово власника 2026-11-21 («Так, давай, все так запускай.»; Сонько, картка 794).
 - Code: новий `mamamemory.eval_run` (`WatchingAI`, `replay`, `right`, `CaseResult`, `run`, `record`, `file_name`,
@@ -755,7 +755,10 @@
   (клієнт Vertex з межею виклику, `git`); `docs/infra.md` — правило прогону перед викладкою й коди 0/1/2/3.
 - Tests: tester-written, sealed — `tests/test_eval_run_{replay,judge,base,report,main,disputed}.py` (71; Q1–Q2 taken);
   1836 pytest, ruff, mypy — green.
-- Smoke: прогін Сонька на посіві (у фоні, `nohup`) — запит після аудиту.
+- Smoke: PASSED (`~/sonko/done/2026-11-21-mamamemory-eval-run-smoke.md`): два прогони, обидва exit 0; route 20/20,
+  loop 42/45, when 12/12, збоїв моделі 0; другий назвав перший базою (`20261121T102211Z-1e21356.json`); owner-twelve-thirty
+  3/3; ~7–8 хв на прогін. Три провали циклу 0/3 («що в мене завтра?», «видали задачу купити ліки», «зміни задачу …») —
+  на 2026-11-19 перші два проходили: проба Сонькові (2026-11-21-mamamemory-probe-three-loop-misses).
 - Suggested commit: `feat(eval): one command runs the dataset on the server's models and names regressions (F8 S3)`
 
 ## Slice вивантаження трас, кандидати й чернетки випадків — trace-candidates (CONTRACT PARKED — owner review, 2026-11-20)
