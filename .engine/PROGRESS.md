@@ -747,12 +747,16 @@
 - Smoke: не потрібна (без викладки; модуль сервер не імпортує).
 - Suggested commit: `feat(dataset): one eval case type, the seed files and their loader (F8 S2)`
 
-## Slice прогін датасету на моделях сервера, провали й регресії — eval-run (CONTRACT PARKED — owner review, 2026-11-20)
+## Slice прогін датасету на моделях сервера, провали й регресії — eval-run (CODE COMPLETE — SMOKE PENDING, 2026-11-21)
 
-- F8 S3. Контракт `.engine/slices/eval-run.md`: три cold-reader REVISE (збій моделі як `no_tool`; прогін з регресією
-  як база; `main` без аргументів) — усі виправлено; за `stage.py route` третє заперечення — park:
-  `tasks/blocked/794-open-item-eval-run-contract.md` (печатати — слово власника).
-- Далі: на «так» — печать, точка (a), тестувальник, код.
+- F8 S3. Контракт запечатано на слово власника 2026-11-21 («Так, давай, все так запускай.»; Сонько, картка 794).
+- Code: новий `mamamemory.eval_run` (`WatchingAI`, `replay`, `right`, `CaseResult`, `run`, `record`, `file_name`,
+  `baseline`, `regressions`, `read_base`, `report`, `main`; сервер не імпортує); `scripts/eval_run.py` — зв'язування
+  (клієнт Vertex з межею виклику, `git`); `docs/infra.md` — правило прогону перед викладкою й коди 0/1/2/3.
+- Tests: tester-written, sealed — `tests/test_eval_run_{replay,judge,base,report,main,disputed}.py` (71; Q1–Q2 taken);
+  1836 pytest, ruff, mypy — green.
+- Smoke: прогін Сонька на посіві (у фоні, `nohup`) — запит після аудиту.
+- Suggested commit: `feat(eval): one command runs the dataset on the server's models and names regressions (F8 S3)`
 
 ## Slice вивантаження трас, кандидати й чернетки випадків — trace-candidates (CONTRACT PARKED — owner review, 2026-11-20)
 
