@@ -761,10 +761,13 @@
   на 2026-11-19 перші два проходили: проба Сонькові (2026-11-21-mamamemory-probe-three-loop-misses).
 - Suggested commit: `feat(eval): one command runs the dataset on the server's models and names regressions (F8 S3)`
 
-## Slice вивантаження трас, кандидати й чернетки випадків — trace-candidates (CONTRACT PARKED — owner review, 2026-11-20)
+## Slice вивантаження трас, кандидати й чернетки випадків — trace-candidates (CODE COMPLETE — SMOKE PENDING 2026-11-22)
 
 - F8 S4. Контракт `.engine/slices/trace-candidates.md`: три cold-reader REVISE (перезапис файлу чернеток; smoke
   залежав від вмісту вікна; порядок `gcloud` ≠ `at`) — усі виправлено; за `stage.py route` третє — park:
   картка в `tasks/blocked/` (печатати — слово власника). Передумова перевірена наживо: sink бере й walker-сервіс,
   8 рядків у сховищі (`~/sonko/done/2026-11-20-mamamemory-turns-sink-walker.md`).
 - Далі: на «так» — печать, точка (a), тестувальник, код; smoke — до 2026-11-27 17:54 UTC.
+- 2026-11-21 печать на слово власника; точка (a) — тестувальник: 54 тести (6 файлів запечатано, Q1–Q4 — прочитання
+  тестувальника прийнято). 2026-11-22 код: `src/mamamemory/trace_export.py`, `scripts/export_turns.py`, рядок у
+  `docs/infra.md`; 54/54, повний набір 1893 passed, ruff, mypy чисті. Smoke — Сонько, до 2026-11-27 17:54 UTC.
