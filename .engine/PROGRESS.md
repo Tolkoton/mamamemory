@@ -777,12 +777,19 @@
   акаунтів у вікні 0, наживо теж 0; walker наживо — 8. Аудит PASS; брак тесту скрипта (797) закрито тестом.
 - Surprises: у вікні 7 днів немає рядків власника — F8 tracer (три справжні репліки власника) ще попереду.
 
-## Slice цикл інструментів на Flash 3.8 — loop-flash (CODE COMPLETE — SMOKE PENDING 2026-11-22)
+## Slice цикл інструментів на Flash 3.8 — loop-flash (CODE COMPLETE — EVAL REGRESSION, NOT DEPLOYED 2026-11-23)
 
 - Власник 2026-11-22 «1. Так.» (картка 776). Контракт `.engine/slices/loop-flash.md`: cold-reader 1 — проба
   P-RECENT-CONTEXT (Flash 3.8 — 69 з 69), 2 — REVISE (картка 776), 3 — PASS; печать. Точка (a) — тестувальник:
   `tests/test_loop_flash.py` (5); supersede model-hydrogen і tools-speed (по 2 тести, id ті самі).
 - Код: `config.py` `models["tools"]` → `ModelChoice("gemini-3.8-flash", "low")`; скрипти smoke і спроба — Flash, спроба
   без `ask_which` за замовчуванням; `tests/test_tools_model.py`. 1918 passed, ruff, mypy чисті.
-- Далі: прогін eval на закоміченому дереві (Сонько) → викладка → траса з кроком `loop` на новій ревізії → картка 776 у
+- Аудит PASS (2026-11-23, `20261123T154308Z-4da4c7`); коміт `0f06a66`. Брак тесту 798 закрито: скрипти циклу беруть
+  модель `load_config` (`tests/test_scripts_loop_model.py`, 5; червоні на Hydrogen у `config.py`); рядок
+  P-RECENT-CONTEXT — без назви моделі (`9618edc`).
+- Далі: запит `~/sonko/requests/2026-11-23-mamamemory-loop-flash-deploy.md` — прогін eval проти бази
+  `20261121T102941Z-1e21356` → викладка → траса з кроком `loop` (тег walker-а `flash-0f06a66`) → картка 776 у
   `tasks/done/`.
+- Прогін eval 2026-11-23 (`20261123T154835Z-0f06a66`): код 1, регресія `list-then-all` («видали їх усі» — Flash 1/3);
+  викладки немає, робочий сервіс — Hydrogen (00067). Картка 799; AUTONOMOUS 2026-11-23 — виправляти Flash новим slice.
+  **Увага: HEAD несе Flash — будь-яка викладка до виправлення лише з прогоном eval.**
