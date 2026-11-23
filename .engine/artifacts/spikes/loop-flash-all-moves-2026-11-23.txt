@@ -1,0 +1,32 @@
+model=gemini-3.8-flash runs=10
+current  move-all             10/10 збоїв 0 
+current  move-both            10/10 збоїв 0 
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+current  mark-all             7/8 збоїв 2 [{'no_tool': True}]
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+all      move-all             4/4 збоїв 6 
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+all      move-both            4/4 збоїв 6 
+all      mark-all             10/10 збоїв 0 
+narrow   move-all             10/10 збоїв 0 
+narrow   move-both            9/10 збоїв 0 [{'tool': 'tasks_list', 'args': {}}]
+narrow   mark-all             10/10 збоїв 0 
+narrow   why-then-wipe        10/10 збоїв 0 
+narrow   one-row-card         10/10 збоїв 0 
+narrow   unrelated            10/10 збоїв 0 
+narrow   list-then-his        6/10 збоїв 0 [{'tool': 'tasks_delete', 'args': {'title': 'aSXSA'}}, {'tool': 'tasks_delete', 'args': {'title': 'aSXSA'}}, {'tool': 'tasks_delete', 'args': {'title': 'aSXSA'}}, {'tool': 'tasks_delete', 'args': {'title': 'aSXSA'}}]
+narrow   list-then-first      10/10 збоїв 0 
+narrow   list-then-all        10/10 збоїв 0 
+narrow   owner-walk           10/10 збоїв 0 
+narrow   note-then-correct    10/10 збоїв 0 

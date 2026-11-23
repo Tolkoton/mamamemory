@@ -1,0 +1,14 @@
+model=gemini-3.8-flash runs=10
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+all      move-all             5/5 збоїв 5 
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+all      move-both            4/4 збоїв 6 

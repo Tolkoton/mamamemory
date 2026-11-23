@@ -1,0 +1,21 @@
+model=gemini-3.8-flash runs=10 cases=['why-then-wipe', 'one-row-card', 'unrelated', 'list-then-his', 'list-then-first', 'list-then-all', 'owner-walk', 'note-then-correct']
+current  why-then-wipe        10/10 збоїв 0 
+current  one-row-card         10/10 збоїв 0 
+current  unrelated            10/10 збоїв 0 
+current  list-then-his        10/10 збоїв 0 
+current  list-then-first      10/10 збоїв 0 
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+current  list-then-all        3/8 збоїв 2 [{'no_tool': True}, {'no_tool': True}]
+current  owner-walk           10/10 збоїв 0 
+current  note-then-correct    10/10 збоїв 0 
+all      why-then-wipe        10/10 збоїв 0 
+all      one-row-card         10/10 збоїв 0 
+all      unrelated            10/10 збоїв 0 
+all      list-then-his        10/10 збоїв 0 
+all      list-then-first      10/10 збоїв 0 
+all      list-then-all        10/10 збоїв 0 
+all      owner-walk           10/10 збоїв 0 
+all      note-then-correct    10/10 збоїв 0 
+TOTAL current: 73/78
+TOTAL all: 80/80

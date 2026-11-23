@@ -1,0 +1,24 @@
+model=gemini-3.8-flash runs=10
+sev    move-all             10/10 збоїв 0  
+{"event": "error", "kind": "ToolFailed", "tool": "model", "error": "ServerError"}
+sev    move-both            9/9 збоїв 1 ['ServerError'] 
+sev    mark-all             10/10 збоїв 0  
+sev    why-then-wipe        10/10 збоїв 0  
+sev    one-row-card         10/10 збоїв 0  
+sev    unrelated            10/10 збоїв 0  
+sev    list-then-his        10/10 збоїв 0  
+sev    list-then-first      10/10 збоїв 0  
+sev    list-then-all        10/10 збоїв 0  
+sev    owner-walk           10/10 збоїв 0  
+sev    note-then-correct    10/10 збоїв 0  
+all2   move-all             10/10 збоїв 0  
+all2   move-both            10/10 збоїв 0  
+all2   mark-all             10/10 збоїв 0  
+all2   why-then-wipe        10/10 збоїв 0  
+all2   one-row-card         10/10 збоїв 0  
+all2   unrelated            10/10 збоїв 0  
+all2   list-then-his        10/10 збоїв 0  
+all2   list-then-first      10/10 збоїв 0  
+all2   list-then-all        10/10 збоїв 0  
+all2   owner-walk           10/10 збоїв 0  
+all2   note-then-correct    10/10 збоїв 0  
