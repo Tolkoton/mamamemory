@@ -10,6 +10,6 @@ from tests.test_config import _environ
 
 
 def test_server_config_runs_the_tool_loop_on_flash_and_the_default_stays_flash_lite() -> None:
-    assert load_config(_environ()).models["tools"].model == "gemini-4-hydrogen"
+    assert load_config(_environ()).models["tools"].model == "gemini-3.8-flash"  # loop-flash, 2026-11-22
     assert DEFAULT_MODELS["tools"].model == "gemini-3.5-flash-lite"
     assert load_config(_environ()).models["route"] == DEFAULT_MODELS["route"]

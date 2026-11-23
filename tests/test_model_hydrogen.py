@@ -1,6 +1,9 @@
 """Contract tests of the slice model-hydrogen: the tool loop and `find_document` on `gemini-4-hydrogen`
 (Seam 1), the rest of the models as they were, and the «моє» rule in the `find_document` prompt (Seam 2).
 
+Seam 1, the server's tool loop, superseded by `.engine/slices/loop-flash.md`: the loop runs on
+`gemini-3.8-flash`, still `low`; `find_document` stays on `gemini-4-hydrogen`, `low`.
+
 Written by the slice tester from the sealed contract `.engine/slices/model-hydrogen.md`, without the code.
 The prompt is read from the `find_document` fake of `tests.find_document_world`; the request asks for
 «резюме», so «моє» / «мій» in the prompt can come only from the rule, not from the request.
@@ -33,7 +36,8 @@ def find_prompt() -> str:
 
 
 def test_seam1_server_config_runs_the_tool_loop_on_hydrogen_low() -> None:
-    assert load_config(_environ()).models["tools"] == HYDROGEN_LOW
+    # superseded by loop-flash: the loop runs on gemini-3.8-flash, still `low` (the id is kept)
+    assert load_config(_environ()).models["tools"] == ModelChoice("gemini-3.8-flash", "low")
 
 
 def test_seam1_the_loop_request_goes_to_hydrogen_with_thinking_level_low() -> None:
@@ -42,7 +46,7 @@ def test_seam1_the_loop_request_goes_to_hydrogen_with_thinking_level_low() -> No
     ai.run_tools("tools", "system", "що на тижні?", READ_TOOLS, context())
     assert len(client.models.sent) == 1
     sent = client.models.sent[0]
-    assert sent.model == "gemini-4-hydrogen"
+    assert sent.model == "gemini-3.8-flash"  # superseded by loop-flash (the id is kept)
     assert sent.config.thinking_config is not None
     assert sent.config.thinking_config.thinking_level == types.ThinkingLevel.LOW
 

@@ -110,11 +110,12 @@ def _read(environ: Mapping[str, str]) -> Config:
         ask_priorities=True,
         use_tasks=True,
         tools_by_default=True,  # tools-by-default: власник 2026-11-20 «Включай режим інструментів»
-        # Цикл інструментів на сервері — Flash: smoke F6 S1 Flash 7/7, Flash-Lite 6/7 (власник: «флеш»);
-        # роздуми `low` — без них 3–14 с і збої Vertex (tools-speed, 2026-11-16); Hydrogen (model-hydrogen,
-        # 2026-11-18) — та сама точність; швидкість гуляє: 1,5–3,1 с в одному прогоні, 2,1–46,3 с (медіана
-        # 11 с) в іншому. Відкат — це значення і DEFAULT_MODELS["find_document"] назад на gemini-3.8-flash.
-        models={**DEFAULT_MODELS, "tools": ModelChoice("gemini-4-hydrogen", "low")},
+        # Цикл інструментів — Flash 3.8 `low` (loop-flash, власник 2026-11-22 «1. Так.», картка 776):
+        # eval F8 — Flash 63/66, 0 обривів, p90 3,3 с; Hydrogen 55/66, 8 обривів (`ServerError`,
+        # зламані відповіді), p90 24,5 с; «це» / «його» з останніх обмінів — 69 з 69 (спроба 8).
+        # Роздуми `low` — без них 3–14 с і збої Vertex (tools-speed). Відкат — назад на
+        # gemini-4-hydrogen (новим контрактом).
+        models={**DEFAULT_MODELS, "tools": ModelChoice("gemini-3.8-flash", "low")},
     )
 
 

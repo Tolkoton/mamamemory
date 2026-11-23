@@ -31,14 +31,14 @@ from mamamemory.integrations.store import InMemoryStore
 from mamamemory.replies import Reply
 from mamamemory.tools import Tool, ToolContext, ToolResult
 
-# as `load_config` runs the loop (model-hydrogen); MODEL and LEVEL (empty — none) try another loop model
+# as `load_config` runs the loop (loop-flash); MODEL and LEVEL (empty — none) try another loop model
 TOOLS_CHOICE = ModelChoice(
-    os.environ.get("MODEL", "gemini-4-hydrogen"), os.environ.get("LEVEL", "low") or None
+    os.environ.get("MODEL", "gemini-3.8-flash"), os.environ.get("LEVEL", "low") or None
 )
 RUNS = int(os.environ.get("RUNS", "3"))
 ONLY = re.compile(os.environ.get("ONLY", ""))  # only the cases whose name matches
 WITH_MEMORY = os.environ.get("MEMORY", "1") == "1"  # MEMORY.md in the system, as `_with_memory`
-WITH_ASK = os.environ.get("ASK", "1") == "1"  # ask_which declared
+WITH_ASK = os.environ.get("ASK", "0") == "1"  # ask_which declared (the server declares none: recent-turns)
 ASK_DESC = os.environ.get("ASK_DESC", "short")  # full | nocase (no case_move sentence) | short
 WITH_FOCUS = os.environ.get("FOCUS", "1") == "1"  # the «Фокус» lines in MEMORY.md
 ZONE = "Europe/Berlin"

@@ -77,7 +77,7 @@ def _config() -> Config:
         tts_endpoint="eu-texttospeech.googleapis.com", region="europe-west3", oauth_client_id="-",
         oauth_client_secret="-", session_key="-", session_max_age_s=1, login_max_age_s=1, base_url="-",
         request_timeout_s=60, call_timeout_s=15,
-        models=_swapped({**DEFAULT_MODELS, "tools": ModelChoice("gemini-4-hydrogen", "low")}),
+        models=_swapped({**DEFAULT_MODELS, "tools": ModelChoice("gemini-3.8-flash", "low")}),
     )  # fmt: skip
 
 

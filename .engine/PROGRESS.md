@@ -776,3 +776,13 @@
   trace-109e (route), trace-4acc (when), trace-5c63 (loop); другий запуск — «уже є» ×3, нового файлу немає; інших
   акаунтів у вікні 0, наживо теж 0; walker наживо — 8. Аудит PASS; брак тесту скрипта (797) закрито тестом.
 - Surprises: у вікні 7 днів немає рядків власника — F8 tracer (три справжні репліки власника) ще попереду.
+
+## Slice цикл інструментів на Flash 3.8 — loop-flash (CODE COMPLETE — SMOKE PENDING 2026-11-22)
+
+- Власник 2026-11-22 «1. Так.» (картка 776). Контракт `.engine/slices/loop-flash.md`: cold-reader 1 — проба
+  P-RECENT-CONTEXT (Flash 3.8 — 69 з 69), 2 — REVISE (картка 776), 3 — PASS; печать. Точка (a) — тестувальник:
+  `tests/test_loop_flash.py` (5); supersede model-hydrogen і tools-speed (по 2 тести, id ті самі).
+- Код: `config.py` `models["tools"]` → `ModelChoice("gemini-3.8-flash", "low")`; скрипти smoke і спроба — Flash, спроба
+  без `ask_which` за замовчуванням; `tests/test_tools_model.py`. 1918 passed, ruff, mypy чисті.
+- Далі: прогін eval на закоміченому дереві (Сонько) → викладка → траса з кроком `loop` на новій ревізії → картка 776 у
+  `tasks/done/`.

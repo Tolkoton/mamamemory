@@ -1,7 +1,8 @@
 """Contract tests of the slice tools-speed: one retry of the tool-loop model call on `ServerError`
 (Seam 1), the tool-loop model thinks `low` (Seam 2), and I1.
 
-Seam 2 superseded by `.engine/slices/model-hydrogen.md`: the tool-loop model is `gemini-4-hydrogen`, `low`.
+Seam 2 superseded by `.engine/slices/model-hydrogen.md` (the tool loop on `gemini-4-hydrogen`, `low`), then by
+`.engine/slices/loop-flash.md`: the tool-loop model is `gemini-3.8-flash` again, still `low`.
 
 Written by the slice tester from the sealed contract `.engine/slices/tools-speed.md`, without the code.
 The model is the fake `google-genai` client of `tests.tools_loop_world`; a step of the script is either a
@@ -166,8 +167,8 @@ def test_seam1_server_error_on_step_one_and_again_on_step_two_is_none() -> None:
 
 
 def test_seam2_server_config_runs_the_tool_loop_on_flash_low() -> None:
-    # superseded by model-hydrogen: the loop runs on gemini-4-hydrogen, still `low` (the id is kept)
-    assert load_config(_environ()).models["tools"] == ModelChoice("gemini-4-hydrogen", "low")
+    # superseded by model-hydrogen, then by loop-flash: the loop runs on gemini-3.8-flash, still `low`
+    assert load_config(_environ()).models["tools"] == ModelChoice("gemini-3.8-flash", "low")
 
 
 def test_seam2_the_loop_request_carries_thinking_level_low() -> None:
@@ -176,7 +177,7 @@ def test_seam2_the_loop_request_carries_thinking_level_low() -> None:
     ai.run_tools("tools", "system", "що на тижні?", READ_TOOLS, context())
     assert len(client.models.sent) == 1
     sent = client.models.sent[0]
-    assert sent.model == "gemini-4-hydrogen"  # superseded by model-hydrogen
+    assert sent.model == "gemini-3.8-flash"  # superseded by model-hydrogen, then by loop-flash
     assert sent.config.thinking_config is not None
     assert sent.config.thinking_config.thinking_level == types.ThinkingLevel.LOW
 

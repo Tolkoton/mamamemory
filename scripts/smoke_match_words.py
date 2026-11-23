@@ -25,7 +25,7 @@ from mamamemory.integrations.store import InMemoryStore
 from mamamemory.replies import Reply
 from mamamemory.tools import Tool, ToolContext, ToolResult
 
-MODEL = "gemini-4-hydrogen"  # as `load_config` runs the loop (model-hydrogen)
+MODEL = "gemini-3.8-flash"  # as `load_config` runs the loop (loop-flash)
 TOOLS_CHOICE = ModelChoice(MODEL, "low")  # as `load_config` runs the loop (tools-speed)
 NOTARY = "Написати нотаріусу, що ми готові зустрітися"
 TESTS = {"Тестовий таск", "Тестова таска"}
