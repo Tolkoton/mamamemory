@@ -113,7 +113,11 @@ TITLES = {
 }
 SEVERAL = (
     "She may name several in one phrase: the first goes to title, the rest to other_titles "
-    "(«видали «написати нотаріусу» і тестові таски»)."
+    "(«видали «написати нотаріусу» і тестові таски»). "
+    # loop-flash-all: Flash 3.8 left «видали їх усі» after a list without a tool (eval 2026-11-23, 1/3); this
+    # sentence, not the exchanges header, measured 109/109 (.engine/artifacts/spikes/loop-flash-all-several-*)
+    "After a list in the recent exchanges, «їх усі», «усі», «обидві» mean every task named in it: "
+    "the first goes to title, the rest to other_titles."
 )
 
 

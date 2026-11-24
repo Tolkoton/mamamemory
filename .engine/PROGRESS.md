@@ -793,3 +793,13 @@
 - Прогін eval 2026-11-23 (`20261123T154835Z-0f06a66`): код 1, регресія `list-then-all` («видали їх усі» — Flash 1/3);
   викладки немає, робочий сервіс — Hydrogen (00067). Картка 799; AUTONOMOUS 2026-11-23 — виправляти Flash новим slice.
   **Увага: HEAD несе Flash — будь-яка викладка до виправлення лише з прогоном eval.**
+
+## Slice «видали їх усі» на Flash 3.8 — loop-flash-all (CODE COMPLETE — SMOKE PENDING 2026-11-23)
+
+- Підстава: регресія eval loop-flash (`list-then-all` 1/3, картка 799); AUTONOMOUS 2026-11-23 — виправляти Flash.
+  Контракт `.engine/slices/loop-flash-all.md` (печать REVISE PASS); P-LOOP-ALL — проби 1–4
+  (`.engine/artifacts/spikes/loop-flash-all-*-2026-11-23.*`): речення в `tools.SEVERAL` — 109/109.
+- Код: `tools.SEVERAL` + «After a list in the recent exchanges, «їх усі», «усі», «обидві» mean every task named in it…»;
+  посів `evals/loop-all.jsonl` (`move-all`, `move-both`, `mark-all`). Тести тестувальника: `tests/test_loop_flash_all.py`,
+  `tests/test_loop_flash_all_disputed.py` (11, запечатані). 1934 passed, ruff, mypy чисті.
+- Далі: прогін eval (Сонько) — код 0 і три нові правильні → викладка й траса (Exit criterion) → картки 776, 799.
