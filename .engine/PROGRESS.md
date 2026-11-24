@@ -777,7 +777,7 @@
   акаунтів у вікні 0, наживо теж 0; walker наживо — 8. Аудит PASS; брак тесту скрипта (797) закрито тестом.
 - Surprises: у вікні 7 днів немає рядків власника — F8 tracer (три справжні репліки власника) ще попереду.
 
-## Slice цикл інструментів на Flash 3.8 — loop-flash (CODE COMPLETE — EVAL REGRESSION, NOT DEPLOYED 2026-11-23)
+## Slice цикл інструментів на Flash 3.8 — loop-flash (DONE 2026-11-24)
 
 - Власник 2026-11-22 «1. Так.» (картка 776). Контракт `.engine/slices/loop-flash.md`: cold-reader 1 — проба
   P-RECENT-CONTEXT (Flash 3.8 — 69 з 69), 2 — REVISE (картка 776), 3 — PASS; печать. Точка (a) — тестувальник:
@@ -792,9 +792,10 @@
   `tasks/done/`.
 - Прогін eval 2026-11-23 (`20261123T154835Z-0f06a66`): код 1, регресія `list-then-all` («видали їх усі» — Flash 1/3);
   викладки немає, робочий сервіс — Hydrogen (00067). Картка 799; AUTONOMOUS 2026-11-23 — виправляти Flash новим slice.
-  **Увага: HEAD несе Flash — будь-яка викладка до виправлення лише з прогоном eval.**
+- Виправлено slice loop-flash-all; викладено 2026-11-24 разом з ним (ревізія `mamamemory-00068-7s8`, нижче). Картка 776
+  — `tasks/done/776-open-item-model-hydrogen-keep/`.
 
-## Slice «видали їх усі» на Flash 3.8 — loop-flash-all (CODE COMPLETE — SMOKE PENDING 2026-11-23)
+## Slice «видали їх усі» на Flash 3.8 — loop-flash-all (DONE 2026-11-24)
 
 - Підстава: регресія eval loop-flash (`list-then-all` 1/3, картка 799); AUTONOMOUS 2026-11-23 — виправляти Flash.
   Контракт `.engine/slices/loop-flash-all.md` (печать REVISE PASS); P-LOOP-ALL — проби 1–4
@@ -802,4 +803,13 @@
 - Код: `tools.SEVERAL` + «After a list in the recent exchanges, «їх усі», «усі», «обидві» mean every task named in it…»;
   посів `evals/loop-all.jsonl` (`move-all`, `move-both`, `mark-all`). Тести тестувальника: `tests/test_loop_flash_all.py`,
   `tests/test_loop_flash_all_disputed.py` (11, запечатані). 1934 passed, ruff, mypy чисті.
-- Далі: прогін eval (Сонько) — код 0 і три нові правильні → викладка й траса (Exit criterion) → картки 776, 799.
+- Аудит PASS, коміт `878acf6`. Прогін eval (`~/sonko/done/2026-11-24-mamamemory-loop-flash-all-eval.md`,
+  `evals/local/results/20261124T193445Z-878acf6.json`): `exit 0`, регресій немає; `list-then-all`, `move-all`,
+  `move-both`, `mark-all` — 3/3; `corpus-loop-7` 0/3, як на Hydrogen (`20261121T102941Z-1e21356.json` 1/3) — не регресія.
+- Smoke: passed — викладка `~/sonko/done/2026-11-24-mamamemory-loop-flash-all-deploy.md`: ревізія `mamamemory-00068-7s8`
+  на 100%; тег walker-а `all-878acf6`, розмова `smoke-loop-flash-all`: «які в мене задачі?» → «видали їх усі» →
+  «Видалити «Купити ліки» (1 з 2)?» → «ні» → «… (2 з 2)?» → «ні» → «Добре, нічого не змінюю.»; траси `loop` —
+  `gemini-3.8-flash` ok; `smoke_access_shell.py` SMOKE PASSED; `WALKER_TOKEN` 0. Картки 776, 799 — `tasks/done/`.
+- Surprises: заголовок обмінів не той важіль — зміна заголовка давала ServerError на переносах чи ламала «його»;
+  речення в описі інструментів — так.
+- Open for next slice: `find_document` на Flash — коли в датасеті будуть його випадки; `corpus-loop-7` хибний на обох моделях.
