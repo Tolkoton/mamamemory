@@ -6,3 +6,6 @@
 - 2026-11-19 · розмова Claude Code, 2026-11-19 · j-4 .engine/journeys/J-4-uviity-i-vyity.md · sha256 4bd7bcd88f5df35df4d2ee7e9acaae4f468d1d2cbbebea109d3cd95ba01df694 · «Все так»
 - 2026-11-19 · розмова Claude Code, 2026-11-19 · index .engine/journeys/INDEX.md · sha256 1ac8f9aad155af88302c62fe9f1cb822b440c18d619a6cd3d7c96f24fa482b36 · «Все так»
 - 2026-11-19 · розмова Claude Code, 2026-11-19 · interference .engine/journeys/interference.md · sha256 0b3e258d957123202f4cd194d24beb2ab54e077b46f3127de091789e8e2e84c3 · «Все так»
+- 2026-11-25 · розмова Claude Code, 2026-11-25 · j-1 .engine/journeys/J-1-shcho-v-mene.md · sha256 b10fa65a2237fb9800b8def598971c2632032fe053134330efacec183dd61e4e · «yes»
+- 2026-11-25 · розмова Claude Code, 2026-11-23 і 2026-11-25 · j-2 .engine/journeys/J-2-zminyty-chy-vydalyty.md · sha256 b997c33167948f1fbc17b5150ff4d8c057bb9dfc288f84ba62a904243dc4a73a · «Так, по-першому … Все.; yes»
+- 2026-11-25 · розмова Claude Code, 2026-11-25 · interference .engine/journeys/interference.md · sha256 df1f2c692201da1cfaf2c5c440ba5bd11f25b0be2519327a7243d16beb5d62ee · «yes»
