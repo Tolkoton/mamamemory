@@ -818,3 +818,18 @@ one; do not reopen the old one in conversation.
 - Це затвердження тексту, показаного 2026-11-23 і записаного вище (OWNER 2026-11-23, (а) і (ґ)), у файлах коміту
   `509460c`: `J-1-shcho-v-mene.md` sha256 b10fa65a…, `J-2-zminyty-chy-vydalyty.md` b997c331…, `interference.md`
   df1f2c69…. Печать — Сонько, `~/sonko/requests/2026-11-25-mamamemory-seal-journeys-j1-j2-buttons.md`.
+
+## 2026-11-25 — AUTONOMOUS — f9-buttons: послідовність після другого раунду критика (REVISE без третього)
+- Критик фічі, раунд 2 з 2: «S1 is not the tracer's observer … That puts an open-ended bug hunt in built code on the
+  critical path ahead of the tracer. Fix: bound S1 to the seam …; move the two unknown classes into `/bugfix` items that
+  S2–S7 do not depend on, with the 3/3 of built ACs staying in the Integration exit; then either drop S1→S2 or make it
+  real with one Playwright tracer step».
+- Рішення (двосторонні двері, порада критика): S1 e2e-seam-2 обмежено швом — `data-state` за видом стану, «Думаю…»,
+  тестові дані Q2; вихід — повторний прогін, де ці три класи зникли, а решту червоних названо з класом. Ребро S1→S2
+  прибрано: tracer S2 будується першим, його спостерігач — смоук на тегу walker-а (`/api/task/press`,
+  `/api/action/answer`, траса `turn`) і node-тести сторінки. Класи невідомої причини («her «…» on the right of the
+  conversation», видимий текст J-1#AC-5 / AC-7) — `/bugfix` поза шляхом S2–S7, до journey-close; 3/3 збудованих AC
+  лишається в Integration exit.
+- Ціна відкату: повернути ребро S1→S2 — переставити порядок у `.engine/architecture/feature/f9-buttons.md`, до
+  будови S2 — хвилини; після — нічого не переробляти (S1 і S2 не ділять коду, крім `data-state` processing на натиск —
+  одна подія).
