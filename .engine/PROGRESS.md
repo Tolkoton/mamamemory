@@ -816,7 +816,7 @@
 
 ## Slice екран несе стан, «Думаю…» і тестові дані J-2 — e2e-seam-2 (CODE COMPLETE — E2E RUN PENDING 2026-11-26)
 
-- Фіча f9-buttons, S1 (паралельно з S2 row-press, контракт якого чекає власника — картка 1701).
+- Фіча f9-buttons, S1 (паралельно з S2 row-press, контракт якого запечатано 2026-11-26 — REVISE ×4, PASS; власник «А» двічі, картки 1701, 1707).
 - Контракт `.engine/slices/e2e-seam-2.md` (печать REVISE PASS; чотири раунди критика — AUTONOMOUS 2026-11-26).
   Точка (a) — тестувальник: 5 запечатаних файлів (`screen_state_contract.test.js`, `screen_state_disputed.test.js`,
   `tests/test_e2e_seam_2_server.py`, `_walker.py`, `_web.py`), Q1 — прочитання тестувальника.
