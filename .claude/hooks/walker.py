@@ -262,23 +262,21 @@ def verdict_of(obj: JsonObj, budget: int) -> tuple[str, int | None]:
 
 
 def _first_prompt(transcript: object) -> str | None:
-    """The agent's first user message, from its own transcript; None when it cannot be read."""
-    try:
-        lines = Path(str(transcript)).read_text(encoding="utf-8").splitlines() if transcript else []
-    except OSError:
-        return None
-    for line in lines:
-        try:
-            message = json.loads(line)["message"]
-        except (ValueError, KeyError, TypeError):
-            continue
+    """The agent's first user message, from its own transcript, read forwards only up to it (board 320);
+    None when it cannot be read."""
+    import transcript_index
+
+    def prompt(record: JsonObj) -> str | None:
+        message = record.get("message")
         if not isinstance(message, dict) or message.get("role") != "user":
-            continue
+            return None
         content = message.get("content")
         if isinstance(content, list):
             content = " ".join(str(b.get("text", "")) for b in content if isinstance(b, dict) and b.get("type") == "text")
         return str(content).strip()
-    return None
+
+    found = transcript_index.first_matching(transcript, prompt)
+    return str(found) if found is not None else None
 
 
 def record(root: Path, envelope: JsonObj, inside: bool = False) -> JsonObj | None:

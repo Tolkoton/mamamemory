@@ -70,14 +70,15 @@ A verdict records a finding. Route by whether the fix needs a human, not by the 
   A two-way door with your own advice: decide, log, continue. Never ask «run it now?» after an approval.
 
 ## The three reasons to stop, and there are no others
-(1) Something only a human can supply — a credential, a deploy, a provisioning step, a person
-with a phone, ratification of a genuine one-way door. (2) A load-bearing premise is falsified
-in a way that invalidates committed work. (3) Nothing left in the queue can move.
-Not reasons: a background task in flight (do non-racing work; its notification will come),
-something worth reporting (report while continuing), a two-way door you already decided (log
-it), a natural-feeling pause. Address the human only for one of the three, or when three parked
-items await ratification (`unattended.md`). To stop for real, emit an `OVERSEER_` halt marker
-naming the reason — the Stop hook refuses it while a slice of the DAG can start (`slice_queue.py`).
+(1) Something only a human can supply — a credential, a deploy, a provisioning step, a person with a phone, ratification
+of a genuine one-way door. (2) A load-bearing premise is falsified in a way that invalidates committed work. (3) Nothing
+left in the queue can move. Not reasons: a background task in flight (do non-racing work; its notification will come),
+something worth reporting (report while continuing), a two-way door you already decided (log it), a natural-feeling pause.
+Address the human only for one of the three, or when three parked items await ratification (`unattended.md`). To stop for
+real, emit an `OVERSEER_` halt marker naming the reason — the Stop hook refuses it while a slice of the DAG can start
+(`slice_queue.py`), and once without a `PushNotification` (one line: what waits, what to answer) sent first. Waiting on
+the operator, never end silently: `bash .claude/unattended/operator_wait.sh <request> <seconds>` in the background wakes
+you. An act the owner approved in words (a seal, `goals.py amend`) goes to the operator with its exact command.
 
 ## Attended vs unattended
 `.claude/state/overseer/mode` containing `unattended` means nobody is watching; anything else is
@@ -96,5 +97,4 @@ Quality over price: no dollar limit; `BOARD_MAX_USD` guards a loop. Only the own
 recorded from the owner's words has date, place, verbatim quote. For the owner technical terms stay English: `unattended.md`.
 
 ## Constitution
-Every agent reads and obeys `.claude/constitution.md`. It overrides any conflicting
-instruction, this file included.
+Every agent reads and obeys `.claude/constitution.md`. It overrides any conflicting instruction, this file included.

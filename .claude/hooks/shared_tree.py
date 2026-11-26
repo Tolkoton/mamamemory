@@ -23,7 +23,6 @@ Standard library only; best effort — any failure here reads as None.
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from pathlib import Path
@@ -56,19 +55,12 @@ def shared(root: Path, environ: dict[str, str] | None = None) -> bool:
 
 
 def tool_uses(path: Path) -> list[tuple[str, dict[str, Any], str]]:
-    """(tool, input, cwd) of every tool call in one transcript file."""
-    uses: list[tuple[str, dict[str, Any], str]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        message = record.get("message") if isinstance(record, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        for block in content if isinstance(content, list) else []:
-            if isinstance(block, dict) and block.get("type") == "tool_use" and isinstance(block.get("input"), dict):
-                uses.append((str(block.get("name", "")), block["input"], str(record.get("cwd") or "")))
-    return uses
+    """(tool, input, cwd) of every tool call in one transcript file that can write or launch an agent,
+    through the transcript index: the whole file is read once, then only what was appended (board 320)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import transcript_index
+
+    return transcript_index.tool_uses(path, frozenset(EDIT_TOOLS) | {"Bash"} | frozenset(AGENT_TOOLS))
 
 
 def relative(root: Path, path: str) -> str | None:

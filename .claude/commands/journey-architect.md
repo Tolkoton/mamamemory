@@ -83,4 +83,6 @@ rereads them.
 - One journey at a time with the owner; the sample dialog and screens, never only tables.
 - No invented threshold, wording or must-be decision: it goes into «Відкрите» or to the owner.
 - Never write `.claude/state/`; `journeys.py` is the only path to the seal.
-- On a pause for the owner emit `OVERSEER_SLICE_AWAITING_OWNER:` with the question.
+- On a pause for the owner: first do what does not depend on the answer — the draft of the next journey,
+  the next section — then emit `OVERSEER_SLICE_AWAITING_OWNER:` with the question and one line saying what
+  waits. A halt in a message that names its own next work («далі беру …») is refused (board 211).

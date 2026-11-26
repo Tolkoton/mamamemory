@@ -70,6 +70,7 @@ from typing import Any
 import journal  # the ledger and the parked log: every session adds to its own file (board 739)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import transcript_index  # the one reader of transcripts (board 320)
 
 JsonObj = dict[str, Any]
 
@@ -211,8 +212,8 @@ def regenerated(rel: str) -> bool:
 
 
 def _is_turn_boundary(record: JsonObj) -> bool:
-    message = record.get("message")
-    return isinstance(message, dict) and isinstance(message.get("content"), str)
+    """A genuine user message: the test lives in the transcript index now (board 320)."""
+    return transcript_index.is_turn_boundary(record)
 
 
 def _result_text(content: object) -> str:
@@ -225,30 +226,19 @@ def _result_text(content: object) -> str:
 
 def _turn_records(transcript_path: str) -> list[JsonObj]:
     """The user and assistant records of the current turn: everything after the last genuine user
-    message (a Stop hook's feedback is one too — it reaches the transcript as a string)."""
-    return _split_turns(transcript_path)[1]
+    message (a Stop hook's feedback is one too — it reaches the transcript as a string). Read through
+    the transcript index, never the whole file (board 320)."""
+    return transcript_index.current_turn(transcript_path)
 
 
 def turn_number(transcript_path: str) -> int:
-    """How many turns began before the current one: tells two turns of one conversation apart."""
-    return _split_turns(transcript_path)[0]
+    """How many turns began since the transcript's index was built: tells two turns apart with `turn_id`."""
+    return transcript_index.turn_number(transcript_path)
 
 
-def _split_turns(transcript_path: str) -> tuple[int, list[JsonObj]]:
-    try:
-        lines = Path(transcript_path).read_text(encoding="utf-8").splitlines() if transcript_path else []
-    except OSError:
-        return 0, []
-    records: list[JsonObj] = []
-    for line in lines:
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict) and record.get("type") in ("user", "assistant"):
-            records.append(record)
-    starts = [i for i, r in enumerate(records) if r.get("type") == "user" and _is_turn_boundary(r)]
-    return len(starts), records[(starts[-1] if starts else -1) + 1:]
+def turn_id(transcript_path: str) -> str:
+    """This turn, told from every other turn of the same transcript."""
+    return transcript_index.turn_id(transcript_path)
 
 
 def turn_texts_since_last_audit(transcript_path: str) -> list[str]:
@@ -734,21 +724,18 @@ def schema_reason(errors: list[str]) -> str:
 def _handed_back(transcript_path: object) -> str:
     """The reply of an agent whose envelope carries none. An agent that used a tool hands its answer
     back through the tool call `SubagentHandback` (seen live, Claude Code 2.1.289, board 705 / 706): the
-    reply is then the `message` of the last such call in the agent's own transcript."""
-    try:
-        lines = Path(str(transcript_path)).read_text(encoding="utf-8").splitlines() if transcript_path else []
-    except OSError:
-        return ""
-    found = ""
-    for line in lines:
-        try:
-            content = json.loads(line)["message"]["content"]
-        except (ValueError, KeyError, TypeError):
-            continue
+    reply is then the `message` of the last such call in the agent's own transcript — read backwards
+    from the end (board 320)."""
+    def handback(record: JsonObj) -> str | None:
+        message = record.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        found = None
         for block in content if isinstance(content, list) else []:
             if isinstance(block, dict) and block.get("name") == "SubagentHandback" and isinstance(block.get("input"), dict):
                 found = str(block["input"].get("message") or "")
-    return found
+        return found
+
+    return str(transcript_index.last_matching(transcript_path, handback, b"SubagentHandback") or "")
 
 
 HANDBACK_WAITS = (0.0, 0.25, 0.5, 1.0)   # seconds between reads of a transcript that lags behind the hook

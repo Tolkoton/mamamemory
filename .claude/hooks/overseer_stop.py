@@ -55,7 +55,14 @@ RECURSION GUARDS — per-branch, by design:
   - Halt markers (BLOCK / ESCALATE / ADR_REQUIRED / SLICE_AWAITING_OWNER /
     SLICE_COMPLETE) silent-pass — owner takes over. Except (board 314): SLICE_AWAITING_OWNER /
     SLICE_COMPLETE while a slice of the feature DAG can start (slice_queue.py) is refused once per
-    queue — `.claude/state/overseer/.halt_refused` holds the SHA of the slices it named.
+    queue — `.claude/state/overseer/.halt_refused` holds the SHA of the slices it named. And (board
+    211): SLICE_AWAITING_OWNER in a message that itself names the next work («Далі беру наступний
+    шлях», "Next I'll draft J-2") is refused once per message, in the planning phase too — the design
+    phase (goals, journeys, master) has no DAG to read, and the session named the work it skipped.
+    `.claude/state/overseer/.halt_next_refused` holds the SHA of that message.
+    And (board 605): a halt with no `PushNotification` call in its turn is refused once per halt and
+    conversation (`.halt_unnotified`) — the owner reads the sessions on the phone and must be told of a
+    real stop; not under the board runner (CLAUDE_UNATTENDED_SESSION=1), whose stop is a board card.
 
   `stop_hook_active` is deliberately not a guard: every hook-initiated turn arrives with it set,
   so it would make the request and the "continue" unreachable in the autonomous loop.
@@ -86,10 +93,13 @@ import hashlib
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, TypeVar
 
 # `=== UNIT 7 COMPLETE ===` on its own line; surrounding horizontal space is
 # tolerated so the sentinel survives minor formatting.
@@ -276,6 +286,57 @@ HALT_REFUSED_REASON = (
     "lists what can start."
 )
 
+# Board 211: a design-phase session asked the owner, wrote «Далі беру наступний шлях — …» and ended the turn
+# with AWAITING_OWNER in the same message: 1.7 h idle. The signal is the session's own announcement of work —
+# a verb of taking up work after «далі» / "next" — read outside code spans and quotes (a turn that describes
+# the protocol quotes it); a sentence that ties the work to the answer («після відповіді», "once the owner
+# answers") announces dependent work and does not count.
+AWAITING_HALT_RE = re.compile(_MARKER_PREFIX + r"SLICE_AWAITING_OWNER\b", re.MULTILINE)
+NEXT_WORK_RE = re.compile(
+    r"(?:\b(?:далі|зараз|тепер|наступн\w*)\s*,?\s*(?:я\s+)?(?:беру(?:сь|ся)?|візьму(?:сь|ся)?|роблю|зроблю|готую|"
+    r"підготую|пишу|напишу|переходжу|перейду|займу(?:сь|ся)|продовжую|продовжу|складаю|складу)\b"
+    r"|\bберу(?:сь|ся)?\s+(?:за\s+)?наступн\w*"
+    r"|\b(?:next|now)\s*,?\s+I(?:'ll|\s+will|'m|\s+am)?(?:\s+going\s+to)?\s+(?:tak|draft|start|writ|mov|work|pick|"
+    r"begin|turn|prepar|continu)\w*"
+    r"|\b(?:moving|turning)\s+on\s+to\b)",
+    re.IGNORECASE,
+)
+AFTER_ANSWER_RE = re.compile(
+    r"після\s+(?:його\s+|її\s+|вашої\s+|твоєї\s+)?відповіді|коли\s+(?:власник|ви)\s+відповіс|як\s+тільки\s+(?:власник|ви)"
+    r"|\bafter\s+(?:the|your|his|her|their)\s+(?:owner'?s?\s+)?(?:answer|reply|approval|seal)|\bonce\s+(?:the\s+owner|you)\b"
+    r"|\bwhen\s+(?:the\s+owner|you)\s+(?:answer|reply|approve|seal)"
+    # the seal or the decision as the condition; a pause as the sentence's own action. Not «до відповіді» /
+    # "until you" / a bare «пауза»: work done WHILE the owner answers says those too (overseer BLOCK, board 211)
+    r"|після\s+(?:\w+\s+)?(?:печатк|рішенн|схваленн|затвердженн|ратифікац)\w*|коли\s+(?:\w+\s+)?запечата\w*"
+    r"|\bafter\s+(?:\S+\s+)?(?:is\s+)?seal\w*|\bonce\s+(?:\S+\s+)?(?:is\s+)?sealed"
+    r"|\b(?:роблю|зроблю|беру|ставлю)\s+паузу\b|\bI(?:'ll|\s+will|'m|\s+am)?\s+paus(?:e|ing)\b",
+    re.IGNORECASE,
+)
+_QUOTED_RE = re.compile(r"`[^`\n]*`|«[^»\n]*»|\"[^\"\n]*\"|“[^”\n]*”")
+HALT_NEXT_REFUSED_REASON = (
+    "HALT REFUSED — you named the next work yourself: «{phrase}». A question to the owner is not a reason to stop "
+    "while work that does not depend on the answer is left (.claude/engine-rules.md, «The three reasons to stop»): "
+    "do it now — the draft of the next journey, the next section or stage — and halt only when nothing independent "
+    "is left, with one line saying what waits for the owner. If what you named waits for the answer too, say so "
+    "(«після відповіді …», \"after the owner answers …\") and halt again; the same message is refused only once."
+)
+
+# Board 605: a real stop reaches the owner by itself. upwork-sales-engine stood ≈77 h and mamamemory ≈50 h on
+# `OVERSEER_SLICE_AWAITING_OWNER: …` the owner saw only when he opened the session himself; the owner reads the sessions
+# (Remote Control on the phone), so the session sends the notification before it stops. A halt with no
+# `PushNotification` call in the turn is refused once per halt in a conversation (`.halt_unnotified`); the board
+# runner's session (CLAUDE_UNATTENDED_SESSION=1) is exempt — its stop reaches the owner as a card in tasks/blocked/.
+PUSH_TOOL = "PushNotification"
+HALT_UNNOTIFIED_REASON = (
+    "HALT WITHOUT A NOTIFICATION — this is a real stop, and the owner learns of it only from you: call the "
+    "tool `PushNotification` now (load it first with ToolSearch `select:PushNotification` if it is deferred) with "
+    "ONE line — what waits and what to answer, e.g. «{example}». Then end the turn with the same halt line "
+    "(.claude/engine-rules.md, «The three reasons to stop»). If the tool is not available in this session, say "
+    "so in one line and halt again: the same halt is refused only once."
+)
+HALT_LINE_RE = re.compile(_MARKER_PREFIX + r"\w+:?[ \t]*(?P<why>.*)$", re.MULTILINE)
+
+
 # --- the texts the builder gets ---------------------------------------------------------------
 FRESH_REQUEST_REASON = (
     "OVERSEER_REQUEST {id} (auto-triggered by the Stop hook on a unit-completion claim). The audit is "
@@ -390,6 +451,21 @@ CLAIM_REFUSED_REASONS = {
         "for an audit before that."
     ),
 }
+TRANSCRIPT_BUDGET_S = 5.0   # of the hook's 10 s: reading the transcript never takes the claim with it (board 320)
+TRANSCRIPT_BUDGET_ENV = "OVERSEER_TRANSCRIPT_BUDGET_S"
+CLAIM_UNVERIFIED_REASON = (
+    "UNIT {unit} CLAIM NOT VERIFIED — the session's transcript could not be read within {budget:g} s, so the hook "
+    "could not see the tool calls the claim stands on and requested no audit. The claim is not lost: request the "
+    "audit by hand — write this turn's final message to a file and run `python3 .claude/hooks/overseer_verdict.py "
+    "request --turn-file <that file> --unit {unit}`, then launch the agent `overseer` with exactly the "
+    "`OVERSEER_REQUEST <id>` line it prints. Do not wait for an audit that is not coming."
+)
+TURN_UNREAD_REASON = (
+    "TRANSCRIPT NOT READ — the Stop hook could not read this session's transcript within {budget:g} s, so it could "
+    "not check whether an earlier message of this turn claimed a unit (`=== UNIT N COMPLETE ===`). If one did, the "
+    "claim is not judged: end the turn with the sentinel on its own last line, or request the audit by hand "
+    "(`python3 .claude/hooks/overseer_verdict.py request --turn-file <file> --unit N`). Told once per conversation."
+)
 SENTINEL_UNSEEN_REASON = (
     "UNIT {unit} CLAIM NOT SEEN — your turn wrote `=== UNIT {unit} COMPLETE ===` in an earlier message and then "
     "went on, but the Stop hook reads only the turn's LAST message, so nothing was requested and no audit is "
@@ -502,6 +578,40 @@ DRY_RUN_REASON = (
     "DRY-RUN: would have blocked — the overseer Stop hook is wired and live. "
     "No real unit-completion was evaluated; this is a smoke-test injection."
 )
+
+
+class _OverBudget(BaseException):
+    """The transcript read ran past its budget. A BaseException, so no `except Exception` on the way swallows it."""
+
+
+_T = TypeVar("_T")
+
+
+def _budget_s() -> float:
+    try:
+        return float(os.environ.get(TRANSCRIPT_BUDGET_ENV) or TRANSCRIPT_BUDGET_S)
+    except ValueError:
+        return TRANSCRIPT_BUDGET_S
+
+
+@contextmanager
+def _transcript_budget() -> Iterator[None]:
+    """Raise _OverBudget inside the block when it runs longer than the budget (SIGALRM; a hook is a process)."""
+    def fire(_signum: int, _frame: object) -> None:
+        raise _OverBudget
+
+    previous = signal.signal(signal.SIGALRM, fire)
+    signal.setitimer(signal.ITIMER_REAL, _budget_s())
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+def _within_budget(read: Callable[[], _T]) -> _T:
+    with _transcript_budget():
+        return read()
 
 
 def _emit_block(reason: str, system_message: str = "") -> NoReturn:
@@ -758,7 +868,11 @@ def _claim(project_dir: Path, envelope: dict[str, object], message: str) -> tupl
     cfg = _load_project_env(project_dir)
     source_dirs, code_extensions = _build_source_dirs(cfg), _build_code_extensions(cfg)
     check_cmd_re = _build_check_cmd_re(cfg)
-    events = overseer_verdict.since_last_audit(overseer_verdict.turn_events(_str_field(envelope, "transcript_path")))
+    transcript = _str_field(envelope, "transcript_path")
+    try:
+        events = overseer_verdict.since_last_audit(_within_budget(lambda: overseer_verdict.turn_events(transcript)))
+    except _OverBudget:
+        _emit_block(CLAIM_UNVERIFIED_REASON.format(unit=found.group(1), budget=_budget_s()))
     edited = (any(e["tool"] in EDIT_TOOLS and _is_code_path(str(e["input"].get("file_path", "")), source_dirs, code_extensions)
                   for e in events)
               or _code_changed_in_tree(project_dir, source_dirs, code_extensions) or _task_code_unaudited(project_dir))
@@ -821,11 +935,22 @@ def _sentinel_unseen(project_dir: Path, envelope: dict[str, object], message: st
     import overseer_verdict
 
     transcript = _str_field(envelope, "transcript_path")
-    found = [m for text in overseer_verdict.turn_texts_since_last_audit(transcript) if (m := UNIT_NUMBER_RE.search(text))]
+    seen = project_dir / ".claude" / "state" / "overseer" / ".sentinel_unseen"
+    try:
+        texts, turn = _within_budget(lambda: (overseer_verdict.turn_texts_since_last_audit(transcript),
+                                              overseer_verdict.turn_id(transcript)))
+    except _OverBudget:
+        _tell_once(seen, _message_digest(f"unread\n{transcript}"), TURN_UNREAD_REASON.format(budget=_budget_s()))
+        return
+    found = [m for text in texts if (m := UNIT_NUMBER_RE.search(text))]
     if not found:
         return
-    seen = project_dir / ".claude" / "state" / "overseer" / ".sentinel_unseen"
-    digest = _message_digest(f"{found[-1].string}\n{transcript}\n{overseer_verdict.turn_number(transcript)}")
+    _tell_once(seen, _message_digest(f"{found[-1].string}\n{transcript}\n{turn}"),
+               SENTINEL_UNSEEN_REASON.format(unit=found[-1].group(1)))
+
+
+def _tell_once(seen: Path, digest: str, reason: str) -> None:
+    """Block with `reason` unless `seen` already holds `digest`."""
     try:
         if seen.is_file() and seen.read_text(encoding="utf-8").strip() == digest:
             return
@@ -833,7 +958,7 @@ def _sentinel_unseen(project_dir: Path, envelope: dict[str, object], message: st
         seen.write_text(digest + "\n", encoding="utf-8")
     except OSError:
         return
-    _emit_block(SENTINEL_UNSEEN_REASON.format(unit=found[-1].group(1)))
+    _emit_block(reason)
 
 
 def _three_blocks(project_dir: Path, unit: str, request_id: str, finding: str, blocks: list[dict[str, object]]) -> NoReturn:
@@ -865,7 +990,7 @@ def _answer_pending(project_dir: Path, envelope: dict[str, object], message: str
         if HALT_MARKER_RE.search(message):   # the builder stops for real: the request dies with the turn
             ov.drop_pending(project_dir)
             _drop_request(project_dir)
-            _passthrough()
+            _halt_passthrough(project_dir, envelope, message)
         if row is None and waiting.get("launched") and envelope.get("background_tasks"):
             _passthrough()   # the agent runs in the background; its end re-invokes the session
         asks = int(str(waiting.get("asks", 1)))
@@ -943,7 +1068,8 @@ def _main_fresh(envelope: dict[str, object], project_dir: Path) -> NoReturn:
     if HALT_MARKER_RE.search(message):
         _drop_request(project_dir)
         _refuse_halt_while_queue_moves(project_dir, message)
-        _passthrough()
+        _refuse_halt_after_named_work(project_dir, message)
+        _halt_passthrough(project_dir, envelope, message)
     if PASS_MARKER_RE.search(message) and not _same_continue_message(project_dir, message):
         _emit_block(FRESH_PASS_IGNORED_REASON)
     if REQUEST_TYPED_RE.search(message) and not _same_continue_message(project_dir, message):
@@ -975,6 +1101,68 @@ def _refuse_halt_while_queue_moves(project_dir: Path, message: str) -> None:
     _emit_block(HALT_REFUSED_REASON.format(slices=", ".join(slices), first=slices[0]))
 
 
+def named_next_work(message: str) -> str | None:
+    """Board 211: the words in which a message announces the next work it takes up, or None. Marker lines,
+    code spans and quotes are not read; a sentence that ties the work to the owner's answer does not count."""
+    for line in message.splitlines():
+        if re.match(_MARKER_PREFIX, line):
+            continue
+        for sentence in re.split(r"(?<=[.!?;])\s+", _QUOTED_RE.sub(" ", line)):
+            found = NEXT_WORK_RE.search(sentence)
+            if found and not AFTER_ANSWER_RE.search(sentence):
+                return sentence.strip()[:160]
+    return None
+
+
+def _refuse_halt_after_named_work(project_dir: Path, message: str) -> None:
+    """Board 211: an AWAITING_OWNER halt in a message that names the next work itself goes back to that work,
+    once per message — in the planning phase too, where the design commands live and no DAG is read."""
+    if not AWAITING_HALT_RE.search(message):
+        return
+    phrase = named_next_work(message)
+    if phrase is None:
+        return
+    seen = project_dir / ".claude" / "state" / "overseer" / ".halt_next_refused"
+    digest = _message_digest(message)
+    try:
+        if seen.is_file() and seen.read_text(encoding="utf-8").strip() == digest:
+            return
+        seen.parent.mkdir(parents=True, exist_ok=True)
+        seen.write_text(digest + "\n", encoding="utf-8")
+    except OSError:
+        return
+    _emit_block(HALT_NEXT_REFUSED_REASON.format(phrase=phrase))
+
+
+def _halt_notified(project_dir: Path, envelope: dict[str, object], message: str) -> None:
+    """Board 605: a halt reaches the owner — a `PushNotification` call in the turn, or one refusal saying so.
+    Not under the board runner; a transcript that cannot be read in the budget does not hold the stop."""
+    if not HALT_MARKER_RE.search(message) or os.environ.get("CLAUDE_UNATTENDED_SESSION") == "1":
+        return
+    import overseer_verdict
+
+    transcript = _str_field(envelope, "transcript_path")
+    if not transcript:   # no turn to read (a hand-fed envelope): the hook cannot tell, the stop is not held
+        return
+    try:
+        events = _within_budget(lambda: overseer_verdict.turn_events(transcript))
+    except _OverBudget:
+        return
+    if any(e["tool"] == PUSH_TOOL for e in events):
+        return
+    halts = [m for m in HALT_LINE_RE.finditer(message) if HALT_MARKER_RE.match(m.group(0))]
+    lines = [m.group(0).strip() for m in halts]
+    why = next((m.group("why").strip() for m in halts if m.group("why").strip()), "")
+    seen = project_dir / ".claude" / "state" / "overseer" / ".halt_unnotified"
+    example = f"{project_dir.name}: {why[:90]}" if why else f"{project_dir.name}: чекає вашої відповіді — <що відповісти>"
+    _tell_once(seen, _message_digest("\n".join([*lines, transcript])), HALT_UNNOTIFIED_REASON.format(example=example))
+
+
+def _halt_passthrough(project_dir: Path, envelope: dict[str, object], message: str) -> NoReturn:
+    _halt_notified(project_dir, envelope, message)
+    _passthrough()
+
+
 def _main_unwired(envelope: dict[str, object], project_dir: Path) -> NoReturn:
     """The project's settings lack the overseer's handlers: nothing could record a verdict, so no
     request is made. A claim is answered once with the way out; everything else is as usual."""
@@ -984,6 +1172,7 @@ def _main_unwired(envelope: dict[str, object], project_dir: Path) -> NoReturn:
         _emit_block(NOT_WIRED_REASON, NOT_WIRED_HUMAN)
     if not _phase_is_plan(project_dir):
         _sentinel_unseen(project_dir, envelope, message)
+    _halt_notified(project_dir, envelope, message)
     _passthrough()
 
 

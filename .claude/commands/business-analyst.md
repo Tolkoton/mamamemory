@@ -119,4 +119,6 @@ your method yourself.
 - No architecture, no technology, no feature list, no invented number.
 - The document is never in the persistent context: do not import it into `CLAUDE.md`.
 - Never write `.claude/state/`; `goals.py` is the only path to the seal.
-- On a pause for the owner emit `OVERSEER_SLICE_AWAITING_OWNER:` with the question.
+- On a pause for the owner: first do what does not depend on the answer — the next section of the draft,
+  the journal — then emit `OVERSEER_SLICE_AWAITING_OWNER:` with the question and one line saying what
+  waits. A halt in a message that names its own next work («далі беру …») is refused (board 211).

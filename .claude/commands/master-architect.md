@@ -455,5 +455,7 @@ Ledger each milestone:
 - **Master-architect writes no code, no feature decompositions, no slice plans.** It
   writes the maps, ADRs, and the feature DAG, and DRIVES the build via `/feature-architect`.
 - **Honor markers.** Emit `OVERSEER_SLICE_AWAITING_OWNER:` on any pause (the stop «Читання цілей»,
-  stage review, ratification, PoC/skeleton failure, oscillation or divergence that needs the owner).
+  stage review, ratification, PoC/skeleton failure, oscillation or divergence that needs the owner) — after
+  first doing what does not depend on the answer (the next section, the next stage's draft), with one line
+  saying what waits. A halt in a message that names its own next work («далі беру …») is refused (board 211).
 - **Record premises**; keep the maps current; one ADR per ratified one-way door.

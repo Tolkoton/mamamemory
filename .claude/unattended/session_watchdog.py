@@ -28,6 +28,17 @@ notice's text («resets 1:30am (UTC)»), the first such time after the notice.
 
 - the pane runs `claude remote-control` — the conversation is driven from claude.ai, keys typed
   into the pane do not reach it (found on 2026-11-14: mamamemory-remote is such a bridge).
+Board 605 — two more states, as the backup of the session's own `PushNotification` (the Stop hook asks for it):
+- the owner-only limit («You've hit your monthly spend limit · raise it at …»: only the owner raises it) and a
+  real stop (the last word is a halt line `OVERSEER_…` or a question, idle --notify-after-min, default 20,
+  and no `PushNotification` in that turn) → ONE request to the owner's operator in --operator-dir
+  (`<date>-<project>-session-waits-<reason>.md`): pass the owner the session, the reason and the first line of
+  the question. Once per state (the transcript entry's uuid in the state file), never older than --max-age-hours;
+  without --operator-dir it is only printed.
+- the session's last word waits for the operator (it names `…/requests/<name>.md`) and the answer
+  `…/done/<name>.md` has lain there over the margin → `tmux send-keys -t TMUX «Оператор відповів: <path>»`, once per
+  answer (not into a remote-control bridge; there the session's own `operator_wait.sh` wakes it).
+
 The newest transcript is taken as the live one: the entrypoint does not tell a live session from a
 `claude -p` run (the remote-control child writes "sdk-cli" too), so in a project where the board
 runner also works the newest may be the runner's (docs/session-watchdog.md, «Limits»). Exit 0 when every watch was read, 1 when a `tmux send-keys`
@@ -199,6 +210,111 @@ def save_state(path: Path, data: dict[str, Any]) -> None:
     scratch.replace(path)
 
 
+# --- board 605: the owner-only limit, a real stop, the operator's answer ------------------------
+
+OWNER_LIMIT = re.compile(r"spend limit|raise it at|credit balance|out of (?:extra usage|credits)", re.IGNORECASE)
+HALT_LINE = re.compile(r"^[ \t]*OVERSEER_(?:BLOCK|ESCALATE|ADR_REQUIRED|SLICE_AWAITING_OWNER|SLICE_COMPLETE)\b:?[ \t]*(?P<why>.*)$",
+                       re.MULTILINE)
+REQUEST_PATH = re.compile(r"(?P<path>(?:~|/)[^\s`'\"«»()]*?/requests/(?P<name>[\w.-]+?)(?:\.request)?\.md)")
+WAKE_MESSAGE = "Оператор відповів: {path}"
+NOTIFY_AFTER_MIN = 20.0
+OWNER_WORDS = ("Власник, 2026-11-26, сесія двигуна engine-27, дослівно: «якщо вони мають якийсь критичний імпас, "
+               "то треба, щоб вони мене таки дістали з ним.» (tasks/done/605-sessions-reach-owner-on-real-stop/task.md)")
+
+
+def is_owner_limit(entry: Entry) -> bool:
+    return is_limit(entry) and bool(OWNER_LIMIT.search(text_of(entry)))
+
+
+def last_turn(talk: list[Entry]) -> list[Entry]:
+    """The entries after the last genuine user message (a string content)."""
+    start = max((i for i, e in enumerate(talk) if e.get("type") == "user" and isinstance((e.get("message") or {}).get("content"), str)),
+                default=-1)
+    return talk[start + 1:]
+
+
+def tool_names(entries: list[Entry]) -> set[str]:
+    names = set()
+    for entry in entries:
+        content = (entry.get("message") or {}).get("content")
+        for part in content if isinstance(content, list) else []:
+            if isinstance(part, dict) and part.get("type") == "tool_use":
+                names.add(str(part.get("name", "")))
+    return names
+
+
+def waits_for_owner(entry: Entry) -> str | None:
+    """The first line of what a stopped session asks of the owner, or None: a halt line, else a last line ending «?»."""
+    if entry.get("type") != "assistant" or entry.get("isApiErrorMessage"):
+        return None
+    text = text_of(entry)
+    halt = HALT_LINE.search(text)
+    if halt:
+        return halt.group("why").strip() or halt.group(0).strip()
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines and lines[-1].endswith("?") else None
+
+
+def age_of(entry: Entry, now: float) -> float | None:
+    said = parse_stamp(str(entry.get("timestamp", "")))
+    return None if said is None else now - said.timestamp()
+
+
+def notice(project: Path, talk: list[Entry], now: float, after: float, max_age: float) -> tuple[str, str, str] | None:
+    """(key, reason, first line) when the owner must be told, else None."""
+    if not talk:
+        return None
+    last = talk[-1]
+    age = age_of(last, now)
+    if age is None or age > max_age:
+        return None
+    key = str(last.get("uuid") or last.get("timestamp"))
+    if is_owner_limit(last):
+        return key, "owner-limit", text_of(last).strip().splitlines()[0][:200]
+    asked = waits_for_owner(last)
+    if asked is None or age < after or "PushNotification" in tool_names(last_turn(talk)):
+        return None
+    return key, "question", asked[:200]
+
+
+def request_text(name: str, project: Path, reason: str, line: str, now: float) -> str:
+    what = ("сесія стоїть на ліміті, який знімає лише власник: «" + line + "». Підняти ліміт — https://claude.ai/settings/usage; "
+            "після цього сесія продовжить сама або на «Продовжуй».") if reason == "owner-limit" else (
+            "сесія зупинилась і чекає відповіді власника: «" + line + "». Відповісти — у самій сесії (Remote Control чи tmux).")
+    return (f"# Переслати власникові: сесія {name} чекає власника\n\n"
+            f"Що зробити: одним повідомленням переслати власникові — «{name} ({project}): {what}»\n\n"
+            f"За чим: transcript сесії tmux `{name}`, проєкт `{project}`; запит написав "
+            f"`{Path(__file__).resolve()}` о {stamp(now)}.\n\n"
+            "Успіх: повідомлення дійшло власникові; у відповіді (done/ під тією самою назвою) — коли й яким каналом.\n\n"
+            f"Слова власника: {OWNER_WORDS}\n")
+
+
+def write_request(folder: Path, name: str, project: Path, reason: str, line: str, now: float) -> Path:
+    day = time.strftime("%Y-%m-%d", time.gmtime(now))
+    slug = re.sub(r"[^A-Za-z0-9-]+", "-", project.name).strip("-") or "project"
+    path = folder / f"{day}-{slug}-session-waits-{reason}-{re.sub(r'[^A-Za-z0-9-]+', '-', name)}.md"
+    scratch = path.with_suffix(".tmp")
+    scratch.write_text(request_text(name, project, reason, line, now), encoding="utf-8")
+    scratch.replace(path)
+    return path
+
+
+def answered_request(talk: list[Entry], now: float) -> Path | None:
+    """The operator's answer the idle session waits for: a request named in its last word, answered over the margin ago."""
+    if not talk or talk[-1].get("type") != "assistant" or talk[-1].get("isApiErrorMessage"):
+        return None
+    for found in REQUEST_PATH.finditer(text_of(talk[-1])):
+        requests = Path(found["path"]).expanduser().parent
+        for tail in (".md", ".request.md"):
+            answer = requests.parent / "done" / f"{found['name']}{tail}"
+            try:
+                if answer.is_file() and now - answer.stat().st_mtime >= MARGIN_SECONDS:
+                    return answer
+            except OSError:
+                continue
+    return None
+
+
 def tmux(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["tmux", *args], capture_output=True, text=True, check=False)
 
@@ -244,10 +360,56 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--max-age-hours", type=float, default=24.0)
     parser.add_argument("--now", type=float, default=None, help="epoch seconds (tests)")
     parser.add_argument("--dry-run", action="store_true", help="say what would be sent, send nothing")
+    parser.add_argument("--operator-dir", type=Path, default=None, metavar="DIR",
+                        help="the owner's operator's requests folder: a notice to the owner is written there (board 605)")
+    parser.add_argument("--notify-after-min", type=float, default=NOTIFY_AFTER_MIN,
+                        help="a stopped session's question is passed on after this many idle minutes")
     args = parser.parse_args(argv)
     if not args.watch or any("=" not in w or w.startswith("=") or w.endswith("=") for w in args.watch):
         parser.error("give at least one --watch TMUX=PROJECT")
     return args
+
+
+def owner_side(args: argparse.Namespace, name: str, project: Path, now: float, state: dict[str, Any]) -> bool:
+    """Board 605: tell the owner of a stop only the owner ends; wake a session whose operator answered. True on a failure."""
+    found = live_transcript(project)
+    if found is None:
+        return False
+    talk = conversation(found[1])
+    memory = state.get(name, {})
+    told = notice(project, talk, now, args.notify_after_min * 60, args.max_age_hours * 3600)
+    failed = False
+    if told is not None and memory.get("notified") != told[0]:
+        key, reason, line = told
+        if args.dry_run or args.operator_dir is None:
+            print(f"{name}: would tell the owner ({reason}): {line}" + ("" if args.dry_run else " — no --operator-dir, nothing written"))
+        else:
+            try:
+                written = write_request(args.operator_dir.expanduser(), name, project, reason, line, now)
+            except OSError as exc:
+                print(f"{name}: the request to the operator was not written: {exc}", file=sys.stderr)
+                failed = True
+            else:
+                memory = state[name] = memory | {"notified": key, "notified_utc": stamp(now)}
+                save_state(args.state, state)
+                print(f"{name}: told the owner ({reason}) through {written}")
+    answer = answered_request(talk, now)
+    if answer is not None and memory.get("woken") != str(answer):
+        message = WAKE_MESSAGE.format(path=answer)
+        if args.dry_run:
+            print(f"{name}: would send «{message}»")
+        elif tmux("has-session", "-t", name).returncode != 0:
+            print(f"{name}: the operator answered ({answer}), but there is no such tmux session")
+        elif runs_remote_control(name):
+            print(f"{name}: the operator answered ({answer}); the pane runs `claude remote-control`, keys do not reach it")
+        elif tmux("send-keys", "-t", name, message, "Enter").returncode != 0:
+            print(f"{name}: tmux send-keys failed for the operator's answer", file=sys.stderr)
+            failed = True
+        else:
+            state[name] = memory | {"woken": str(answer), "woken_utc": stamp(now)}
+            save_state(args.state, state)
+            print(f"{name}: sent «{message}»")
+    return failed
 
 
 def main(argv: list[str]) -> int:
@@ -257,6 +419,7 @@ def main(argv: list[str]) -> int:
     failed = False
     for watch in args.watch:
         name, _, project = watch.partition("=")
+        failed = owner_side(args, name, Path(project).expanduser(), now, state) or failed
         verdict, reset = decide(name, Path(project).expanduser(), now, state, args.max_age_hours * 3600)
         if verdict != "send" or reset is None:
             print(f"{name}: {verdict}")
@@ -269,7 +432,7 @@ def main(argv: list[str]) -> int:
             print(f"{name}: tmux send-keys failed: {sent.stderr.strip()}", file=sys.stderr)
             failed = True
             continue
-        state[name] = {"reset": reset, "sent_utc": stamp(now)}
+        state[name] = state.get(name, {}) | {"reset": reset, "sent_utc": stamp(now)}
         save_state(args.state, state)
         print(f"{name}: sent «{MESSAGE}» (the limit reset at {stamp(reset)})")
     return 1 if failed else 0
