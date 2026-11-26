@@ -14,6 +14,7 @@ import { pendingText, retire } from "/stale.js";
 import { buildDocument, openDocument } from "/documents.js";
 import { createRecorder } from "/recorder.js";
 import { initial, on, statusOf } from "/voice_state.js";
+import { initialFacts, kindOf, next } from "/screen_state.js";
 
 const conversation = document.getElementById("conversation");
 // Id розмови на екрані (recent-turns): раз на завантаження, лише в пам'яті сторінки — закрила застосунок, нова
@@ -24,9 +25,26 @@ let voice = initial(null);
 
 const NOT_SENT = { text: "Не вдалося, спробуйте ще раз.", question: null, plan: null, failed: true };
 
+// Вид стану екрана (e2e-seam-2): факти сторінки, подія за подією; `data-state` оболонки читають сценарії e2e.
+const shell = document.getElementById("mamamemory-shell");
+let facts = initialFacts();
+
+function emit(event) {
+  facts = next(facts, event);
+  shell.dataset.state = kindOf(facts);
+}
+
 async function answerOf(response) {
-  if (!response.ok) return NOT_SENT;
-  return response.json();
+  if (!response.ok) {
+    emit({ type: "http_failed" });
+    return NOT_SENT;
+  }
+  try {
+    return await response.json();
+  } catch {
+    emit({ type: "http_failed" });
+    return NOT_SENT;
+  }
 }
 
 async function post(url, body) {
@@ -38,17 +56,25 @@ async function post(url, body) {
     });
     return await answerOf(response);
   } catch {
+    emit({ type: "offline" });
     return NOT_SENT;
   }
 }
 
-/** Повідомлення з новим `message_id` (повтор після обриву мережі — з тим самим). */
+/** Повідомлення з новим `message_id` (повтор після обриву мережі — з тим самим); поки чекає — «Думаю…». */
 async function message(text, replyTo) {
+  emit({ type: "request_start" });
+  status.textContent = "Думаю…";
+  let answer;
   try {
-    return await answerOf(await sendMessage(fetch, () => crypto.randomUUID(), text, replyTo, conversationId));
+    answer = await answerOf(await sendMessage(fetch, () => crypto.randomUUID(), text, replyTo, conversationId));
   } catch {
-    return NOT_SENT;
+    emit({ type: "offline" });
+    answer = NOT_SENT;
   }
+  emit({ type: "request_end" });
+  render();
+  return answer;
 }
 
 /** Мамине повідомлення в розмові (dialog): абзац праворуч, без 🔊; очікуване питання й голос не змінює. */
@@ -58,7 +84,10 @@ let previousButtons = [];
 /** Старі кнопки — сірі з «Питання вже не діє.» одразу після них. */
 function retirePrevious() {
   const note = retire(previousButtons, make);
-  if (note) previousButtons[previousButtons.length - 1].after(note);
+  if (note) {
+    previousButtons[previousButtons.length - 1].after(note);
+    emit({ type: "retire" });
+  }
   previousButtons = [];
 }
 
@@ -113,6 +142,8 @@ function cardRows(card, reply) {
 
 function show(reply) {
   retirePrevious();
+  // Збій надсилання (`NOT_SENT`) свою подію вже дав — `offline` чи `http_failed`; відповіді сервера тут немає.
+  if (!reply.failed) emit({ type: "reply", reply });
   let rows = [];
   if (reply.card) {
     const card = buildCard(reply.card, make);
@@ -153,6 +184,7 @@ function show(reply) {
 
 /** Відповідь на натиск: збій — лише текст (кнопки знову ввімкнені, очікуване питання те саме); інакше — `show`. */
 async function pressed(press, target, questionText) {
+  emit({ type: "execute_start" });
   // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
   if (target.label === "так") status.textContent = pendingText(questionText || "");
   const answer = await press(target.url, target.body);
@@ -221,10 +253,22 @@ async function transcribe(blob) {
       body: blob,
     });
     const body = await response.json().catch(() => ({ error: FAILED }));
+    if (response.status === 400) {
+      notHeard(body);
+      return;
+    }
+    if (!response.ok) emit({ type: "transcribe_failed" });
     dispatch({ type: "transcribed", status: response.status, body });
   } catch {
+    emit({ type: "transcribe_failed" });
     dispatch({ type: "transcribed", status: 0, body: { error: FAILED } });
   }
+}
+
+/** «Не почула» (J-1 S9): сервер відповів 400 на порожній запис, чи запису немає зовсім (`onNoAudio`). */
+function notHeard(body) {
+  emit({ type: "not_heard" });
+  dispatch({ type: "transcribed", status: 400, body });
 }
 
 const recorder = createRecorder({
@@ -233,8 +277,11 @@ const recorder = createRecorder({
   Blob,
   mimeType: pickType(),
   onAudio: transcribe,
-  onNoAudio: () => dispatch({ type: "transcribed", status: 0, body: { error: FAILED } }),
-  onFailed: () => dispatch({ type: "recording_failed", error: FAILED }),
+  onNoAudio: () => notHeard({ error: FAILED }),
+  onFailed: () => {
+    emit({ type: "mic_refused" });
+    dispatch({ type: "recording_failed", error: FAILED });
+  },
 });
 
 const draft = document.getElementById("draft");
@@ -253,6 +300,7 @@ function render() {
 function dispatch(event) {
   const out = on(voice, event);
   voice = out.state;
+  emit({ type: "voice", phase: voice.phase });
   render();
   for (const action of out.actions) {
     if (action.do === "start_recording") recorder.start();
@@ -294,11 +342,15 @@ async function upload(input) {
   if (!file) return;
   status.textContent = "Надсилаю…";
   renderMine(mineText("file", file.name));
+  emit({ type: "request_start" });
+  let answer;
   try {
-    show(await uploadFile(fetch, () => crypto.randomUUID().replaceAll("-", ""), file));
+    answer = await uploadFile(fetch, () => crypto.randomUUID().replaceAll("-", ""), file);
   } catch {
-    show(NOT_SENT);
+    answer = NOT_SENT;
   }
+  emit({ type: "request_end" });
+  show(answer);
   render();
 }
 

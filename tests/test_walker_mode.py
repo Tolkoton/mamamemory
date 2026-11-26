@@ -40,6 +40,8 @@ from tests.walker_mode_world import (
 )
 
 SEEDED_TASKS = {"Купити ліки", "Подзвонити нотаріусу"}
+WALKER_TASKS = ["Купити ліки", "Подзвонити нотаріусу", "Finanzamt Umsatzsteuer, Miete"]
+"""The walker calendar through `main` is `journey_data(seeded(started))`, each task once (e2e-seam-2)."""
 
 
 @pytest.fixture
@@ -352,11 +354,12 @@ def test_seam3_post_event_with_an_existing_id_is_409() -> None:
 def test_seam4_with_token_the_walker_calendar_does_not_ask_for_google_credentials(
     load_main: Callable[..., ModuleType],
 ) -> None:
+    """Superseded by e2e-seam-2: the open tasks also hold «Finanzamt Umsatzsteuer, Miete» (`journey_data`)."""
     main = load_main(WALKER_TOKEN=TOKEN)
     build = main.app.state.calendar
     google = build(Session(account_id="walker", google_credentials=no_credentials), NOW)
     assert isinstance(google, GoogleWork)
-    assert {t.title for t in google.list_open_tasks()} == SEEDED_TASKS
+    assert sorted(t.title for t in google.list_open_tasks()) == sorted(WALKER_TASKS)
     with pytest.raises(CredentialsCalled):
         other = build(Session(account_id=SUB, google_credentials=no_credentials), NOW)
         other.timezone()
@@ -365,13 +368,14 @@ def test_seam4_with_token_the_walker_calendar_does_not_ask_for_google_credential
 def test_seam4_with_token_one_emulator_per_process_for_the_walker(
     load_main: Callable[..., ModuleType],
 ) -> None:
+    """Superseded by e2e-seam-2: the open tasks also hold «Finanzamt Umsatzsteuer, Miete» (`journey_data`)."""
     main = load_main(WALKER_TOKEN=TOKEN)
     build = main.app.state.calendar
     walker_session = Session(account_id="walker", google_credentials=no_credentials)
     first = build(walker_session, NOW)
     first.insert_task("Перевірити пошту")
     second = build(walker_session, NOW + timedelta(seconds=5))
-    assert {t.title for t in second.list_open_tasks()} == SEEDED_TASKS | {"Перевірити пошту"}
+    assert sorted(t.title for t in second.list_open_tasks()) == sorted([*WALKER_TASKS, "Перевірити пошту"])
 
 
 def test_seam4_without_token_the_walker_goes_the_usual_way_and_asks_for_credentials(

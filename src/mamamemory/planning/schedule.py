@@ -58,7 +58,7 @@ def show(session: Session, text: str, *, calendar: GoogleWork, now: datetime, co
     except Exception as exc:
         failed = {"event": "error", "kind": "CalendarFailed", "error": type(exc).__name__}
         print(json.dumps(failed), flush=True)
-        return Reply(CALENDAR_FAILED)
+        return Reply(CALENDAR_FAILED, state="error")
     tasks = _due_in(_open_tasks(calendar), start.date(), end.date()) if config.use_tasks else []
     events = (
         [f"{HEADERS[kind]}:", *_lines(kind, items, start.date(), tz)]
@@ -66,7 +66,8 @@ def show(session: Session, text: str, *, calendar: GoogleWork, now: datetime, co
         else [f"{HEADERS[kind]} в календарі нічого немає."]
     )
     listed = [TASKS_HEADER, *(f"• {task.title}" for task in tasks)] if tasks else []
-    return Reply("\n".join([*events, *listed]), card=_schedule_card(kind, items, tasks, start.date(), tz))
+    card = _schedule_card(kind, items, tasks, start.date(), tz)
+    return Reply("\n".join([*events, *listed]), card=card, state=None if items or tasks else "empty")
 
 
 def _schedule_card(
@@ -111,9 +112,9 @@ def tasks(*, calendar: GoogleWork, config: Config) -> Reply:
     try:
         found = calendar.list_open_tasks()
     except Exception:
-        return Reply(TASKS_FAILED)
+        return Reply(TASKS_FAILED, state="error")
     if not found:
-        return Reply(NO_OPEN_TASKS)
+        return Reply(NO_OPEN_TASKS, state="empty")
     card = Card(LIST_HEADER.rstrip(":"), [CardSection(None, [_task_item(task) for task in found])])
     return Reply("\n".join([LIST_HEADER, *(_task_line(task) for task in found)]), card=card)
 

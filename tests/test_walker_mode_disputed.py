@@ -39,7 +39,11 @@ def test_q2_main_reseeds_the_walker_emulator_when_a_new_day_starts_in_the_zone(
     load_main: Callable[..., ModuleType],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Q2: the day is read from the request's `started` and from `main._now` alike (both moved together)."""
+    """Q2: the day is read from the request's `started` and from `main._now` alike (both moved together).
+
+    Superseded by e2e-seam-2: a new day reseeds `journey_data(seeded(started))` — the open tasks are the
+    seeded two and «Finanzamt Umsatzsteuer, Miete», without the task added the day before.
+    """
     main = load_main(WALKER_TOKEN=TOKEN)
     build = main.app.state.calendar
     walker_session = Session(account_id="walker", google_credentials=no_credentials)
@@ -58,6 +62,8 @@ def test_q2_main_reseeds_the_walker_emulator_when_a_new_day_starts_in_the_zone(
     day2 = datetime(2026, 11, 18, 23, 30, tzinfo=UTC)
     monkeypatch.setattr(main, "_now", lambda: day2)
     second = build(walker_session, day2)
-    assert {t.title for t in second.list_open_tasks()} == {"Купити ліки", "Подзвонити нотаріусу"}
+    assert sorted(t.title for t in second.list_open_tasks()) == sorted(
+        ["Купити ліки", "Подзвонити нотаріусу", "Finanzamt Umsatzsteuer, Miete"]
+    )
     shown = second.list_agenda(*berlin_day(2026, 11, 19))
     assert [(i.title, i.start) for i in shown] == [("Лікар", datetime(2026, 11, 19, 22, 0, tzinfo=UTC))]

@@ -10,7 +10,7 @@
 import copy
 import threading
 import uuid
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -20,6 +20,7 @@ from mamamemory.integrations.google_work import EVENTS_URL, TASKS_URL, TIMEZONE_
 
 WALKER_ACCOUNT = "walker"
 WALKER_EMAIL = "walker@mamamemory.invalid"
+MONTHLY_TASK = "Finanzamt Umsatzsteuer, Miete"
 
 
 class Answer:
@@ -43,6 +44,8 @@ class MemoryGoogle:
         self.zone, self.day = zone, now.astimezone(ZoneInfo(zone)).date()
         self._events: dict[str, dict[str, Any]] = {}
         self._tasks: dict[str, dict[str, Any]] = {}
+        self._monthly: set[str] = set()
+        """Щомісячні задачі (e2e-seam-2): позначка поза ресурсом — Google повтору теж не показує."""
         self._lock = threading.Lock()
 
     def request(
@@ -79,8 +82,26 @@ class MemoryGoogle:
                 else NONE
             )
         if url.startswith(TASKS_URL + "/"):
-            return self._one(self._tasks, url[len(TASKS_URL) + 1 :], method, body)
+            task_id = url[len(TASKS_URL) + 1 :]
+            self._repeat(task_id, method, body)
+            return self._one(self._tasks, task_id, method, body)
         return NONE
+
+    def repeat_monthly(self, task_id: str) -> None:
+        """Задача повторюється щомісяця: видалена чи виконана, вона ставить наступну на місяць пізніше."""
+        with self._lock:
+            self._monthly.add(task_id)
+
+    def _repeat(self, task_id: str, method: str, body: dict[str, Any]) -> None:
+        """Відкрита щомісячна задача, яку видаляють чи позначають виконаною, — наступна з новим `id`."""
+        task = self._tasks.get(task_id)
+        ends = method == "DELETE" or (method == "PATCH" and body.get("status") == "completed")
+        if task_id not in self._monthly or task is None or task.get("status") == "completed" or not ends:
+            return
+        self._monthly.discard(task_id)
+        due = _month_later(date.fromisoformat(str(task["due"])[:10]))
+        following = self._task_new({"title": task["title"], "due": _due_text(due)}).json()
+        self._monthly.add(str(following["id"]))
 
     def _events_list(self, params: dict[str, Any]) -> Answer:
         if params.get("pageToken"):
@@ -154,6 +175,37 @@ def seeded(now: datetime, zone: str = "Europe/Berlin") -> MemoryGoogle:
     for title in ("Купити ліки", "Подзвонити нотаріусу"):
         memory.request("POST", TASKS_URL, json={"title": title})
     return memory
+
+
+def journey_data(memory: MemoryGoogle) -> MemoryGoogle:
+    """Тестові дані J-2 Q2 (e2e-seam-2): другий «Перукар» післязавтра 10:00–11:00 і щомісячна «Finanzamt
+    Umsatzsteuer, Miete», для якої видалення чи виконання ставить наступну на місяць пізніше."""
+    start = datetime.combine(memory.day + timedelta(days=2), time(10), tzinfo=ZoneInfo(memory.zone))
+    memory.request(
+        "POST",
+        EVENTS_URL,
+        json={
+            "summary": "Перукар",
+            "start": {"dateTime": start.isoformat()},
+            "end": {"dateTime": (start + timedelta(hours=1)).isoformat()},
+        },
+    )
+    first = _month_later(memory.day.replace(day=1))
+    task = memory.request("POST", TASKS_URL, json={"title": MONTHLY_TASK, "due": _due_text(first)}).json()
+    memory.repeat_monthly(str(task["id"]))
+    return memory
+
+
+def _month_later(day: date) -> date:
+    """Той самий день місяця місяцем пізніше (коротший місяць — його останній день)."""
+    year, month = (day.year + 1, 1) if day.month == 12 else (day.year, day.month + 1)
+    following = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    return date(year, month, min(day.day, (following - timedelta(days=1)).day))
+
+
+def _due_text(day: date) -> str:
+    """Термін задачі так, як його пише Google Tasks: північ UTC дня."""
+    return f"{day.isoformat()}T00:00:00.000Z"
 
 
 def _moment(value: Any) -> datetime | None:

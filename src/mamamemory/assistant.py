@@ -111,7 +111,7 @@ def handle_message(
             return cast(Reply, found)
         if prepared is not None and recent.unclear_reference(text):
             trace.step("which", None, "asked")
-            return Reply(recent.WHICH_TEXT)
+            return Reply(recent.WHICH_TEXT, state="no-match")
     replace_asking = True
     refused_kind: str | None = None
     answer_short = SHORT_ANSWERS.get(reply_to.kind) if reply_to is not None else None

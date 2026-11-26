@@ -57,7 +57,7 @@ def _calendar(config: Config) -> Any:
 def _walker_google(emulator: list[walker.MemoryGoogle], started: datetime) -> walker.MemoryGoogle:
     """Один емулятор Google на процес для `walker` (walker-mode); новий день у зоні — засів наново."""
     if not emulator or emulator[0].day != started.astimezone(ZoneInfo(emulator[0].zone)).date():
-        emulator[:] = [walker.seeded(started)]
+        emulator[:] = [walker.journey_data(walker.seeded(started))]
     return emulator[0]
 
 

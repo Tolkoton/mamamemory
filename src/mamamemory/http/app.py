@@ -140,6 +140,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/app.js", _script("app.js"), methods=["GET"])
     app.add_api_route("/reply_to.js", _script("reply_to.js"), methods=["GET"])
     app.add_api_route("/voice_state.js", _script("voice_state.js"), methods=["GET"])
+    app.add_api_route("/screen_state.js", _script("screen_state.js"), methods=["GET"])
     app.add_api_route("/recorder.js", _script("recorder.js"), methods=["GET"])
     app.add_api_route("/open_questions.js", _script("open_questions.js"), methods=["GET"])
     app.add_api_route("/message.js", _script("message.js"), methods=["GET"])
@@ -618,6 +619,8 @@ def _reply_json(reply: Reply) -> dict[str, Any]:
                     item.pop("material_id", None)
     if data.get("documents") is None:
         data.pop("documents", None)
+    if data.get("state") is None:
+        data.pop("state", None)
     return data
 
 
@@ -630,7 +633,7 @@ def _answer(
         reply = handle()
     except Exception as exc:
         _log_error(request, exc, 200)
-        reply = Reply(FAILED_TEXT)
+        reply = Reply(FAILED_TEXT, state="error")
     if remember is not None:
         remember(reply)
     return _reply_json(reply)

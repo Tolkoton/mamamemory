@@ -30,6 +30,9 @@ class Question:
 ReplyTo = Question
 """`reply_to` повідомлення — те саме питання, на яке мама відповідає."""
 
+ReplyState = Literal["no-match", "empty", "error"]
+"""Вид стану відповіді (e2e-seam-2), коли сервер знає його краще за сторінку: не знайдено, порожньо, збій."""
+
 
 @dataclass(frozen=True)
 class PlanView:
@@ -89,3 +92,5 @@ class Reply:
     card: Card | None = None
     documents: list[Document] | None = None
     """Документи справи (show-document): один — показ; кілька — під питанням `document_choose`."""
+    state: ReplyState | None = field(default=None, compare=False)
+    """Вид стану для `data-state` екрана (e2e-seam-2); підпис показу, не зміст — тому поза рівністю."""

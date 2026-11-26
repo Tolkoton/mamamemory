@@ -136,7 +136,7 @@ def _not_found(title: str) -> ToolResult:
         f"Не знайшла задачі чи події «{title}». Скажіть назву інакше чи спитайте «які в мене задачі?», щоб "
         "побачити список."
     )
-    return ToolResult(Reply(text), text)
+    return ToolResult(Reply(text, state="no-match"), text)
 
 
 def _propose_tasks(kind: str) -> Callable[[ToolContext, dict[str, Any]], ToolResult]:

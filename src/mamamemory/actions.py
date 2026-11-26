@@ -9,6 +9,7 @@ import json
 import re
 import time
 import uuid
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -117,7 +118,7 @@ def _answer_claimed(
             error = type(exc).__name__
             failed = {"event": "error", "kind": "ActionFailed", "action": proposal["kind"], "error": error}
             print(json.dumps(failed))
-            return _question(proposal, prefix=FAILED)
+            return replace(_question(proposal, prefix=FAILED), state="error")
         if done:
             report = DONE[proposal["kind"]].format(item["title"]) + _next_one(calendar, proposal, item)
             proposal = proposal | {"changed": proposal.get("changed", 0) + 1}
@@ -463,7 +464,7 @@ def _execute(
             "error": type(exc).__name__,
         }
         print(json.dumps(failed))
-        return _edit_question(proposal, zone, prefix=FAILED)
+        return replace(_edit_question(proposal, zone, prefix=FAILED), state="error")
     store.delete(session.account_id, ACTION_PATH)
     return Reply(f"Перенесла «{item['title']}» на {target}." if done else f"Вже немає «{item['title']}».")
 

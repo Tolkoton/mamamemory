@@ -813,3 +813,20 @@
 - Surprises: заголовок обмінів не той важіль — зміна заголовка давала ServerError на переносах чи ламала «його»;
   речення в описі інструментів — так.
 - Open for next slice: `find_document` на Flash — коли в датасеті будуть його випадки; `corpus-loop-7` хибний на обох моделях.
+
+## Slice екран несе стан, «Думаю…» і тестові дані J-2 — e2e-seam-2 (CODE COMPLETE — E2E RUN PENDING 2026-11-26)
+
+- Фіча f9-buttons, S1 (паралельно з S2 row-press, контракт якого чекає власника — картка 1701).
+- Контракт `.engine/slices/e2e-seam-2.md` (печать REVISE PASS; чотири раунди критика — AUTONOMOUS 2026-11-26).
+  Точка (a) — тестувальник: 5 запечатаних файлів (`screen_state_contract.test.js`, `screen_state_disputed.test.js`,
+  `tests/test_e2e_seam_2_server.py`, `_walker.py`, `_web.py`), Q1 — прочитання тестувальника.
+- Код: UNIT 1 — `Reply.state` (`ReplyState`, `compare=False`; `no-match` — `tools._not_found`, `WHICH_TEXT`; `empty` —
+  `NO_OPEN_TASKS`, порожній розклад; `error` — `TASKS_FAILED`, `CALENDAR_FAILED`, `FAILED_TEXT`, обидва `prefix=FAILED`),
+  `_reply_json` без `state: null`; UNIT 2 — `web/screen_state.js` (`initialFacts`, `next`, `kindOf`, `KINDS`), `emit` в
+  `app.js` на кожній точці таблиці, «Думаю…» у `message`, маршрут `/screen_state.js`; UNIT 3 — `walker.journey_data`
+  (другий «Перукар», щомісячна Finanzamt), повтор у `MemoryGoogle` (новий `id`, позначка поза ресурсом),
+  `main._walker_google` засіває обидві; supersede трьох тестів walker-mode
+  (`.engine/testing/e2e-seam-2-supersede-walker-mode.md`).
+- Далі: supersede → аудит → коміт → прогін Сонька J-1, J-2, J-4 на тегу walker-а (пн–пт, не через північ, перед ним
+  `/api/open` без питань) → червоні класи в цей запис; для S2: `emit` натиску рядка (`request_start` / `request_end`)
+  з'єднує той, хто будується другим.
