@@ -1,0 +1,65 @@
+[
+ {
+  "target": "src/mamamemory/errors.py:12",
+  "category": "dead_code",
+  "claim": "The class OAuthStateMismatch is never raised, caught or imported anywhere. The callback in http/app.py:720 only passes the string \"OAuthStateMismatch\" as a log kind, so deleting the class changes nothing.",
+  "evidence": [
+   {"source": "signal", "ref": "S-289b292c", "detail": "vulture: unused class 'OAuthStateMismatch'"},
+   {"source": "grep", "ref": "src/mamamemory/http/app.py:720", "detail": "the only use in src or tests is the string literal kind passed to _sign_in_failed. No raise, except or import of the class"},
+   {"source": "read", "ref": ".engine/slices/sign-in-pages.md:70", "detail": "the sealed contract removed the OAuthStateMismatch → 400 handler because nothing raises it any more, so the reason for the class is gone"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "characterization_exists",
+  "proposed_action": "confirm",
+  "traceability": "none found (the access-shell list of errors at .engine/slices/access-shell.md:73 was replaced by sign-in-pages)",
+  "reversal_risk": "low"
+ },
+ {
+  "target": "src/mamamemory/planning/__init__.py:32",
+  "category": "dead_code",
+  "claim": "The module constant TASK_ID = \"t1\" is defined and never read in src, tests or scripts. Removing it changes no behaviour.",
+  "evidence": [
+   {"source": "signal", "ref": "S-cca419b5", "detail": "vulture: unused variable 'TASK_ID'"},
+   {"source": "grep", "ref": "src/mamamemory/planning/__init__.py:32", "detail": "across the repository, TASK_ID appears in code only at its definition. Everything else is engine reports that flagged it before"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "none",
+  "proposed_action": "confirm",
+  "traceability": "none found",
+  "reversal_risk": "low"
+ },
+ {
+  "target": "src/mamamemory/cases/documents.py:26",
+  "category": "dead_code",
+  "claim": "The Python constant LOGIN_AGAIN is never read. The 'log in again' text is shown by src/mamamemory/web/documents.js:6 from its own copy, so the Python copy is a second source of the same text. The sealed show-document contract names it in this module, so the owner has to decide.",
+  "evidence": [
+   {"source": "signal", "ref": "S-97c1e857", "detail": "vulture: unused variable 'LOGIN_AGAIN'"},
+   {"source": "grep", "ref": "src/mamamemory/web/documents.js:83", "detail": "the only reader of the text is the JS client's own constant. No Python file reads documents.LOGIN_AGAIN"},
+   {"source": "read", "ref": ".engine/slices/show-document.md:40", "detail": "the sealed contract lists LOGIN_AGAIN among the constants of mamamemory.cases.documents"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "none",
+  "proposed_action": "flag_only",
+  "traceability": ".engine/slices/show-document.md:40 (J-3 S9)",
+  "reversal_risk": "low"
+ },
+ {
+  "target": "src/mamamemory/integrations/google_auth.py:37",
+  "category": "dead_code",
+  "claim": "Claims.email_verified is filled at line 77 and no code reads it any more, because the owner had the email_verified check removed on 2026-11-06. The field could go together with the test fixtures that build it, but it is data coming in from Google's sign-in and many tests construct Claims with it.",
+  "evidence": [
+   {"source": "signal", "ref": "S-244418ab", "detail": "vulture: unused variable 'email_verified'"},
+   {"source": "grep", "ref": "src/mamamemory/integrations/google_auth.py:77", "detail": "the only src use is the constructor argument. Tests pass it (e.g. tests/test_auth_callback.py:500 asserts Claims equality including it)"},
+   {"source": "read", "ref": ".engine/overseer/escalations.md:117", "detail": "the owner approved removing the email_verified check. The record does not say whether the field should stay"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "characterization_exists",
+  "proposed_action": "flag_only",
+  "traceability": ".engine/slices/open-sign-in.md:38 (Q1: identity is sub, not email)",
+  "reversal_risk": "medium"
+ }
+]

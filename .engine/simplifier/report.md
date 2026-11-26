@@ -137,3 +137,22 @@ Nothing listed here was removed.
 ### confirm (0)
 
 ### flag_only (0)
+
+## 2026-11-26T16:59:49Z — code, nightly 2026-11-26
+
+### confirm (1)
+- `F-3141290d` **src/mamamemory/errors.py:12** — dead_code: The class OAuthStateMismatch is never raised, caught or imported anywhere. The callback in http/app.py:720 only passes the string "OAuthStateMismatch" as a log kind, so deleting the class changes nothing.
+  - evidence: signal S-289b292c vulture: unused class 'OAuthStateMismatch'; grep src/mamamemory/http/app.py:720 the only use in src or tests is the string literal kind passed to _sign_in_failed. No raise, except or import of the class; read .engine/slices/sign-in-pages.md:70 the sealed contract removed the OAuthStateMismatch → 400 handler because nothing raises it any more, so the reason for the class is gone
+  - test safety characterization_exists, reversal risk low, protected false, traces to: none found (the access-shell list of errors at .engine/slices/access-shell.md:73 was replaced by sign-in-pages)
+
+### flag_only (3)
+- `F-a9892b0a` **src/mamamemory/planning/__init__.py:32** — dead_code: The module constant TASK_ID = "t1" is defined and never read in src, tests or scripts. Removing it changes no behaviour.
+  - evidence: signal S-cca419b5 vulture: unused variable 'TASK_ID'; grep src/mamamemory/planning/__init__.py:32 across the repository, TASK_ID appears in code only at its definition. Everything else is engine reports that flagged it before
+  - test safety none, reversal risk low, protected false, traces to: none found
+  - validator: confirm -> flag_only: logic with no test protecting it is flagged, not acted on
+- `F-66f6d33f` **src/mamamemory/cases/documents.py:26** — dead_code: The Python constant LOGIN_AGAIN is never read. The 'log in again' text is shown by src/mamamemory/web/documents.js:6 from its own copy, so the Python copy is a second source of the same text. The sealed show-document contract names it in this module, so the owner has to decide.
+  - evidence: signal S-97c1e857 vulture: unused variable 'LOGIN_AGAIN'; grep src/mamamemory/web/documents.js:83 the only reader of the text is the JS client's own constant. No Python file reads documents.LOGIN_AGAIN; read .engine/slices/show-document.md:40 the sealed contract lists LOGIN_AGAIN among the constants of mamamemory.cases.documents
+  - test safety none, reversal risk low, protected false, traces to: .engine/slices/show-document.md:40 (J-3 S9)
+- `F-85c1d340` **src/mamamemory/integrations/google_auth.py:37** — dead_code: Claims.email_verified is filled at line 77 and no code reads it any more, because the owner had the email_verified check removed on 2026-11-06. The field could go together with the test fixtures that build it, but it is data coming in from Google's sign-in and many tests construct Claims with it.
+  - evidence: signal S-244418ab vulture: unused variable 'email_verified'; grep src/mamamemory/integrations/google_auth.py:77 the only src use is the constructor argument. Tests pass it (e.g. tests/test_auth_callback.py:500 asserts Claims equality including it); read .engine/overseer/escalations.md:117 the owner approved removing the email_verified check. The record does not say whether the field should stay
+  - test safety characterization_exists, reversal risk medium, protected false, traces to: .engine/slices/open-sign-in.md:38 (Q1: identity is sub, not email)

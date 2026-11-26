@@ -66,3 +66,8 @@
 - Record: tasks/done/406-maintain-2026-11-26/report.md
 - Reason: Every reference I could check matches its file, line or commit. Both «Що зробити» items are answered: the care report exists with all its sections, and nothing needed updating, so no `blocked/` task was due. There is no open question for the owner. Engine terms stay in English (commit, runner, simplifier, gates).
 - Request: 20261126T165641Z-565b13 (attempt 2)
+
+## 2026-11-26T17:01:21Z — 407-cleanup-2026-11-26 — READER_PASS
+- Record: tasks/done/407-cleanup-2026-11-26/report.md
+- Reason: All four questions hold. The file, line and commit references I could check say what the report says they do. Each of the four «Що зробити» items has its answer: nightly ran, one simplifier pass, no auto_remove to apply, confirm/flag_only left for the owner. There is no open question for the owner, and engine terms stay English. The quoted outputs of nightly, extra-allowed, validate and route, and the token count, are not recorded in any file I can read, so they are not checked.
+- Request: 20261126T170017Z-b0d5c1 (attempt 1)
