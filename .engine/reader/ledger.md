@@ -56,3 +56,13 @@
 - Record: tasks/done/405-cleanup-2026-11-18/report.md
 - Reason: All four questions hold. The references I could check say what the report says they do. Each of the four «Що зробити» items is answered: nightly output, the one simplifier pass, no auto_remove so nothing removed, and the two flag_only findings left for review. The report raises no open question for the owner. Engine terms stay English or use the wording of the task file itself («нічний режим», «друга думка»).
 - Request: 20261118T100528Z-48f983 (attempt 1)
+
+## 2026-11-26T16:56:35Z — 406-maintain-2026-11-26 — READER_BLOCK
+- Record: tasks/done/406-maintain-2026-11-26/report.md
+- Reason: Question 1 fails. Under «Відкладене» the report says there were 5 directories of uncommitted `.engine/e2e/*/results.json` files and cites commit `d6cbc5a`. That commit's subject names 3 files, and the working tree holds exactly 3. Every other reference I checked matches its source. Questions 2–4 hold: the report has the maintenance report's main points, nothing needs updating (so no blocked/ task is needed), there is no open question, and the engine terms are in English.
+- Request: 20261126T165609Z-b65f1f (attempt 1)
+
+## 2026-11-26T16:57:18Z — 406-maintain-2026-11-26 — READER_PASS
+- Record: tasks/done/406-maintain-2026-11-26/report.md
+- Reason: Every reference I could check matches its file, line or commit. Both «Що зробити» items are answered: the care report exists with all its sections, and nothing needed updating, so no `blocked/` task was due. There is no open question for the owner. Engine terms stay in English (commit, runner, simplifier, gates).
+- Request: 20261126T165641Z-565b13 (attempt 2)
