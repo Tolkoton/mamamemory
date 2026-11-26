@@ -835,3 +835,8 @@
   (записи журналу від вердикту UNIT 2, потім мій коміт і коміт `cf761dd`); після трьох спроб — картка 1706. Виправлення
   запису: коміт 95cadf7 пише «Overseer PASS on all three units», але тоді PASS UNIT 3 ще не було — коміт зроблено
   до вердикту. Свіжий аудит UNIT 3 — на дереві з комітом.
+  Свіжий аудит UNIT 3 (`20261126T103511Z-20fad3`) — PASS; картку 1706 закрито.
+- Точка (b) (`20261126T104249Z-8b00dc`): catch-up і mutation — не треба; integration і journey — defer до
+  feature-closed (мітки block: cards / questions артефакту фічі). Розбіжності фактів testing.py — anomaly в журналі.
+- Прогін Сонька: запит `~/sonko/requests/2026-11-26-mamamemory-e2e-seam-2-run.md` (J-1, J-2, J-4 на `e2e-<sha7>`);
+  до відповіді `src/` і `e2e/` не змінюються.
