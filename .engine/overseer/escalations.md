@@ -879,3 +879,16 @@ one; do not reopen the old one in conversation.
   і `render()` до `show`; Q8 доповнено; Seam 6 — тест тексту `app.js` на ці події. Двері двосторонні, контракт не
   запечатано; власникова «а» — свіжа перевірка тексту, який вона й читатиме.
 - Ціна відкату: правка тексту; після будови — чотири рядки `app.js`.
+
+## 2026-11-26 — AUTONOMOUS — row-press: виправлення четвертого cold-reader-а
+- B1 (BLOCKING): Seam 6 не називав тесту зв'язку `show` → `register(cards, …, reply.card.source, pressRow)` →
+  `POST /api/task/press`; `app.js`, що не реєструє картку чи переставляє аргументи `register`, пройшов би всі тести й
+  смоук (він будує `shown` сам). Виправлено: обробник натиску рядка названо `pressRow` (Seam), тест тексту `app.js`
+  перевіряє `register` після 🔊 картки з `source` четвертим і `pressRow` п'ятим, `pressRow` — `renderMine(pressLabel)`,
+  `pressBody`, `oneAtATime`, `request_start` / `request_end`.
+- Нотатки, теж внесено: N1 (`/api/open` іде через `show`, `applyRedraw` без `redraw` нічого не робить), N2 і N8
+  (цитати рядків на HEAD; `_repeat` walker-а — новий `id`), N3 (рядок фічі про `due` з типовим `""`), N4 (AC-43 / AC-44
+  для картки задач дає цей slice, S3 перевіряє), N5 (смоук шле `conversation`), N6 (`origin_due` у `_normalized` лише
+  непорожній — відбиток плану той самий). N7, N9 — без змін (прийнято раніше / поза AC).
+- `stage.py route REVISE REVISE REVISE REVISE` → park: картка 1707 (питання власникові), 1701 закрито з звітом.
+- Ціна відкату: правка тексту; коду немає.

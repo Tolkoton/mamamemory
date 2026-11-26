@@ -24,14 +24,17 @@ edit-what). Натиск стосується задачі саме цього �
 - P-REREAD — не несе ваги для видалення, виконання й зміни: перечитаний список накладається на власні записи сервера
   цього запиту (Q4); `insert_task` не накладається — щойно додана задача може не з'явитися в перемальованій картці,
   поки Google не покаже її в переліку (AC тут немає; перемальовування після «додай задачу» — S3); перевірка на
-  справжньому Google — рядки `repeat_check` (`actions.py:184-191`) у трасах після викладки.
-- Емулятор walker-а (`walker.MemoryGoogle`): `GET` / `PATCH` / `DELETE` однієї задачі (`_one`, `walker.py:118-131`),
-  список з `showCompleted` (`walker.py:103-110`) — код, 2026-11-25.
+  справжньому Google — рядки `repeat_check` (`actions.py:185-192`) у трасах після викладки.
+- Емулятор walker-а (`walker.MemoryGoogle`): `GET` / `PATCH` / `DELETE` однієї задачі (`_one`, `walker.py:139-151`),
+  список з `showCompleted` (`walker.py:124-132`) — код, 2026-11-26 (після S1 `95cadf7`); S1 додав `_repeat`: видалена
+  чи виконана щомісячна «Finanzamt…» дає наступну з **новим** `id` — на walker-і це випадок нового `id` (I2).
 
 ## Out of scope (deliberately)
 - кнопка «Змінити» і питання «Що змінити …?» — S4 edit-what;
 - перемальовування карток дня й тижня, після «так» під планом (`/api/plan/confirm`), сірі кнопки карток поки зайнято,
   натиск прибирає текст, що чекає ➤, і зупиняє 🔊, «не зсуває розмову» — S3 redraw-all (J-2#AC-38, AC-43, AC-44);
+  поведінку AC-43 (перемальовування після голосового «так» — через `show` / `applyRedraw` і `shown` у `/api/message`)
+  і AC-44 (🔊 з новим текстом) для картки задач цей slice вже дає — S3 її перевіряє й поширює, не планує заново;
 - `data-state` екрана і «Думаю…» для фраз — S1 e2e-seam-2, уже збудовано (`95cadf7`); тут — лише події S1 на натиск
   рядка (Seam, `app.js`) і «Думаю…», поки чекає відповіді на натиск;
 - кнопки в картках дня й тижня — власник 2026-11-22 «2в покині»;
@@ -55,8 +58,9 @@ edit-what). Натиск стосується задачі саме цього �
     передає `due` явно, і кожен має свій тест поведінки: `actions._run` передає `item["due"]` і повертає результат;
     планування (`planning/__init__.py:971, 1104`) передає `task.get("origin_due", "")` — `_from_tasks` (`:1300-1317`)
     зберігає `origin_due` (ISO чи `""`) поруч з `origin_tasks_id`, і `_normalized` (`:1253-1271`, його знову кличе
-    `tasks_of` на кожному читанні) несе `origin_due` так само, як `origin_tasks_id`; давні чернетки без `origin_due` —
-    `""`. Шляхи URL записів (`delete_task`, `patch_task`, `complete_task`) не кодуються: їхні `id` — з переліку
+    `tasks_of` на кожному читанні) несе `origin_due` так само, як `origin_tasks_id` — лише непорожній (`{"origin_due": …} if task.get("origin_due")`),
+    тож `_fingerprint` (`:1050-1055`) плану, показаного до викладки й підтвердженого після, не змінюється; давні
+    чернетки без `origin_due` — `""`. Шляхи URL записів (`delete_task`, `patch_task`, `complete_task`) не кодуються: їхні `id` — з переліку
     Google, не з тіла запиту; новий виклик з `id` з тіла — лише після пошуку серед `list_open_tasks()` (як
     `actions.press`).
   - `GoogleWork.changes: list[Change]`, `Change = tuple[str, str, dict[str, str]]` — кожен успішний запис цього об'єкта
@@ -127,12 +131,16 @@ edit-what). Натиск стосується задачі саме цього �
     `emit({type: "http_failed"})` (як `post` / `answerOf`); на кожному кінці запиту, і вдалому, і ні,
     `emit({type: "request_end"})` і `render()` — до `show`, як у `message` (таблиця переходів
     `.engine/slices/e2e-seam-2.md`: `request_start` — «натиск рядка картки — S2 row-press»; її Deferred: «`emit` у
-    натиску рядка … з'єднує другий з S1 / S2» — другий цей slice); відповідь — `show`, що емітить `reply`. **Одне місце на сторінці застосовує `redraw` кожної відповіді сервера:** `show(reply)` кличе
+    натиску рядка … з'єднує другий з S1 / S2» — другий цей slice); відповідь — `show`, що емітить `reply`. Обробник натиску рядка — `pressRow(row)` в `app.js`: `oneAtATime` →
+    `renderMine(pressLabel(row.press, row.title))`, події й «Думаю…» вище, `POST /api/task/press` з тілом
+    `pressBody(row, conversationId, cards)`, відповідь — `show`. `show`, намалювавши картку відповіді й додавши її 🔊,
+    кличе `register(cards, <елемент картки>, <її 🔊>, reply.card.source, pressRow)`. **Одне місце на сторінці застосовує `redraw` кожної відповіді сервера:** `show(reply)` кличе
     `applyRedraw(cards, reply.redraw, {buildCard, make, speakButton})` після того, як намалював відповідь — і для
     натиску рядка, і для «так» / «ні» кнопкою (`pressed` → `show`), і для голосового «так» (`dispatch` →
     `message(…).then(show)`); жоден маршрут, що несе `shown`,
-    не показує відповідь сервера в обхід `show` (`/api/open`, `/api/guide` малюють через `renderText` і `redraw` не
-    повертають) (збій мережі — лише текст, `redraw` у ньому немає). Збій натиску рядка —
+    не показує відповідь сервера в обхід `show` (`/api/open` і `/api/guide` `shown` не несуть і `redraw` не повертають;
+    відновлені питання `/api/open` теж ідуть через `show`, тож `applyRedraw` з `redraw` `undefined` чи `[]` нічого не
+    робить) (збій мережі — лише текст, `redraw` у ньому немає). Збій натиску рядка —
     «Не вдалося, натисніть ще раз.» і кнопки рядка знову доступні.
   - Кнопки рядків не входять у `previousButtons` (не сіріють від `retirePrevious`): вони не питання.
 - Returns: `actions.press`:
@@ -229,10 +237,14 @@ edit-what). Натиск стосується задачі саме цього �
   `sendMessage` з шостим аргументом — `shown` у тілі, без нього — ключа немає. Тест тексту `app.js` (у стилі
   `tests/test_action_ui_web.py::test_show_calls_retire_before_it_binds_the_new_buttons`): `show` кличе `applyRedraw`
   з `reply.redraw`; `pressed`, `message()` (єдиний, хто кличе `sendMessage`: голос — `dispatch` → `message(…).then(show)`, DevTools —
-  `send`) і обробник натиску рядка показують відповідь сервера лише через `show`; тіла `clarifyButtons` у `pressed` ідуть
-  через `withShown`; `message()` передає `sendMessage` `shownOf(cards)`; обробник натиску рядка емітить
-  `request_start` до запиту і `request_end` на кожному кінці запиту (і в гілці збою) до `show` — у стилі
-  `tests/e2e_seam_2_page.py`. Виключає: `redraw` лише у відповіді на натиск рядка (після «так» кнопкою чи голосом
+  `send`) і `pressRow` показують відповідь сервера лише через `show`; тіла `clarifyButtons` у `pressed` ідуть
+  через `withShown`; `message()` передає `sendMessage` `shownOf(cards)`; `show`, після того як додав 🔊 картки,
+  кличе `register(cards, …, reply.card.source, pressRow)` — `source` четвертим, `pressRow` п'ятим; `pressRow` кличе
+  `renderMine(pressLabel(…))` і шле `POST /api/task/press` з `pressBody(row, conversationId, cards)` через сторожу
+  `oneAtATime`; `pressRow` емітить `request_start` до запиту і `request_end` на кожному кінці запиту (і в гілці
+  збою) до `show` — у стилі `tests/e2e_seam_2_page.py`. Виключає: картку, яку `show` не зареєстрував чи зареєстрував
+  з переставленими аргументами (мертві кнопки рядків, `redraw` ніколи не приходить — смоук будує `shown` сам і цього не
+  бачить); `redraw` лише у відповіді на натиск рядка (після «так» кнопкою чи голосом
   картка лишилася б зі зниклою задачею); натиск, після якого `data-state` лишився `ideal` чи навіки `processing`.
 
 ## Invariants (rules that hold for every input in the stated domain)
@@ -285,8 +297,8 @@ edit-what). Натиск стосується задачі саме цього �
   на кожне питання, що прийде (до 3 кроків: «коли?» — «без терміну», план — `POST /api/plan/confirm` «так»), доки
   задача не з'явиться в «які в мене задачі?»; не з'явилась — провал з виводом; `POST /api/message` «які в мене
   задачі?» з `conversation` — у картці рядок цієї задачі з `task_id`; `POST /api/task/press {task_id, title, press:
-  "delete", shown: [{card_id: "c1", source: {kind: "tasks"}}]}` з `task_id` і `title` цього рядка → «Видалити задачу
-  «<title>»?»; `POST /api/action/answer` «так» з тим самим `shown` → «Видалила
+  "delete", conversation, shown: [{card_id: "c1", source: {kind: "tasks"}}]}` з `task_id` і `title` цього рядка → «Видалити задачу
+  «<title>»?»; `POST /api/action/answer` «так» з тим самим `shown` і `conversation` → «Видалила
   «…».» і `redraw[0].card` без цього рядка, `redraw[0].text` без нього; ще раз `POST /api/task/press` з тим самим
   `task_id` → «Вже немає «…».» і `redraw`; `gcloud logging read` трас `turn` цієї `conversation` — рядки натисків з
   `text` «Видалити «<title тіла>»»; `task_id` і `title` тіла натиску беруться з рядка картки «які в мене задачі?»
@@ -307,7 +319,7 @@ edit-what). Натиск стосується задачі саме цього �
 - натиск рядка прибирає текст, що чекає ➤, і зупиняє 🔊 — why later: S3 (той самий стан сторінки, що й сторожа) —
   revisit trigger: S3.
 
-- `LoginExpired` усередині обробника ловить `except Exception` у `_answer` (`http/app.py:624-636`) раніше за 401 —
+- `LoginExpired` усередині обробника ловить `except Exception` у `_answer` (`http/app.py:627-639`) раніше за 401 —
   натиск (і вже зараз `/api/action/answer`) з протухлим входом дає «Не вдалося …», а не J-2 S13 «Щоб змінити, увійдіть
   знову.» — why later: чинна вада поза натиском, однакова для всіх кнопок — revisit trigger: картка
   `tasks/proposed/1702-open-item-login-expired-answer.md`.
