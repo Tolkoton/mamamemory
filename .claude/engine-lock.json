@@ -2,7 +2,7 @@
   "schema": 1,
   "ref": "v0.15.3",
   "commit": "c6044a52196faa1e47f5b8b944cbc47cfb8d6537",
-  "installed_utc": "2026-11-26T16:53:45Z",
+  "installed_utc": "2026-11-26T16:54:13Z",
   "files": {
     ".claude/README.md": "a0eb91f81d5aa44b61b37824cf7d65a9e7f2d9c8",
     ".claude/agents/business-analyst.md": "1b1efad1e0b4308ebfb50ea309b571231391b44d",
