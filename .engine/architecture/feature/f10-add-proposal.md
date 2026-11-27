@@ -110,7 +110,10 @@
   · contract out: — · depends on: S1, S2, S3 · block: menu
 
 ## Inter-slice contracts
-- S1 → S2: `answer_plan(session, plan_id, text, …) -> Reply | Pass`; схема з `yes`, `yes_with_edit`, `no`, `stop`,
+- S1 → S2 — **замінено контрактом S1** (`.engine/slices/plan-edit-exits.md`, Seam, Q6, Q7): `answer_plan(…) -> Reply | None`,
+  «так» / «ні» / «що?» — словами, `kind` моделі — `edit` | `add` | `new_command` | `unclear`, відповідь на «ні» без
+  `Question` (жива відхилена пропозиція — S2). Нижче — первісний текст плану:
+  `answer_plan(session, plan_id, text, …) -> Reply | Pass`; схема з `yes`, `yes_with_edit`, `no`, `stop`,
   `repeat`, `new_command` і видами правки `end`, `duration` (S1), `move`, `rename`, `remove_at`, `merge`, `split`,
   `add`, `same_again` (S2); `draft["misses"]: int` — нерозпізнані поспіль, скидається будь-якою зрозумілою відповіддю
   і `Pass`, перепитування не рахується; «так» під «Не виходить змінити …» — те саме питання `plan` з тим самим

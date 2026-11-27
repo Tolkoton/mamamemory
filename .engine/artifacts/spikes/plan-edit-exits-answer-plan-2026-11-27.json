@@ -1,0 +1,723 @@
+{
+ "total": {
+  "model": "gemini-3.5-flash-lite",
+  "right": 51,
+  "of": 51
+ },
+ "rows": [
+  {
+   "phrase": "Ні, з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "Ні, з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "Ні, з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "з 11:00 до 14:00",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "з 11:00 до 14:00",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "з 11:00 до 14:00",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "так, тільки до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "так, тільки до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "так, тільки до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "на три години",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "duration",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": 180,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "на три години",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "duration",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": 180,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "на три години",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "duration",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": 180,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "нехай буде дві з половиною години",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "duration",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": 150,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "нехай буде дві з половиною години",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "duration",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": 150,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "нехай буде дві з половиною години",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "duration",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": 150,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "викинь 12-ту годину",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "викинь 12-ту годину",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "викинь 12-ту годину",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "прибери поїздку",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "прибери поїздку",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "прибери поїздку",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "що в мене завтра?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "що в мене завтра?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "що в мене завтра?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "які в мене задачі?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "які в мене задачі?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "які в мене задачі?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "і ще купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "і ще купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "і ще купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "а ще в понеділок о 9-й стоматолог",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": "2026-11-30",
+    "start_local": "2026-11-30T09:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "а ще в понеділок о 9-й стоматолог",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "а ще в понеділок о 9-й стоматолог",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": "2026-11-30",
+    "start_local": "2026-11-30T09:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "а що в мене в неділю?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "а що в мене в неділю?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "а що в мене в неділю?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "ммм ну то таке",
+   "ok": true,
+   "got": {
+    "kind": "unclear",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "ммм ну то таке",
+   "ok": true,
+   "got": {
+    "kind": "unclear",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  },
+  {
+   "phrase": "ммм ну то таке",
+   "ok": true,
+   "got": {
+    "kind": "unclear",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null
+   }
+  }
+ ]
+}
