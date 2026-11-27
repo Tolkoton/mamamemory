@@ -848,3 +848,9 @@
   `tasks/blocked/1711-open-item-plan-edit-exits-cold-reader-park.md`.
 - P-EDIT-LITE verified: спайк `poc/spike_answer_plan.py` 51/51 на `gemini-3.5-flash-lite`.
 - Далі: незалежні від S1 slices f10 — S3 when-exits.
+
+## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (CONTRACT PARKED — owner review)
+
+- Фіча f10-add-proposal, S3. Контракт `.engine/slices/when-exits.md`: чотири кола критика, кожне — нова технічна вада
+  (змішана чернетка й I4, умова запису `_all_untimed`, застаріле питання, кнопка під `which_task`), усі виправлено;
+  запобіжник четвертого кола → park, та сама картка `tasks/blocked/1711`.
