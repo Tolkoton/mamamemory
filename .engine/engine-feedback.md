@@ -107,3 +107,9 @@ From: lesson #194073c3 (overseer, read-failure-words, 2026-11-19).
 board.py open-item: a «Дія runner-а: …» line passed inside --what lands mid-paragraph of «Що сталося», so action-done later says «offers no action» and close-item refuses an answered item; the owner's «так» then has no scripted path to done/. Either give open-item an --action argument that writes the action line on its own line, or have action-done find the line anywhere in the card.
 
 From: lesson #a2a53200 (parked, eval-run-contract, 2026-11-20).
+
+## 2026-11-27 — operator_wait.sh exits 2 when .claude/project.env has no OPERATOR_REQUESTS_DIR; engine.py 
+
+operator_wait.sh exits 2 when .claude/project.env has no OPERATOR_REQUESTS_DIR; engine.py install could ask for it (mamamemory 2026-11-27: the first wait failed silently-ish, the second needed the env inline).
+
+From: lesson #7028833a (gate, row-press, 2026-11-27).
