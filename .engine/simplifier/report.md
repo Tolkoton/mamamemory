@@ -156,3 +156,13 @@ Nothing listed here was removed.
 - `F-85c1d340` **src/mamamemory/integrations/google_auth.py:37** — dead_code: Claims.email_verified is filled at line 77 and no code reads it any more, because the owner had the email_verified check removed on 2026-11-06. The field could go together with the test fixtures that build it, but it is data coming in from Google's sign-in and many tests construct Claims with it.
   - evidence: signal S-244418ab vulture: unused variable 'email_verified'; grep src/mamamemory/integrations/google_auth.py:77 the only src use is the constructor argument. Tests pass it (e.g. tests/test_auth_callback.py:500 asserts Claims equality including it); read .engine/overseer/escalations.md:117 the owner approved removing the email_verified check. The record does not say whether the field should stay
   - test safety characterization_exists, reversal risk medium, protected false, traces to: .engine/slices/open-sign-in.md:38 (Q1: identity is sub, not email)
+
+## 2026-11-27T20:33:23Z — f10 plan — requirements and architecture lens
+
+### confirm (1)
+- APPLIED BY THE ARCHITECT `F-8a452326` **.engine/architecture/feature/f10-add-proposal.md:96** — duplication: S4 still delivers the week-card redraw and line 18 files AC-14 under S4, though the AUTONOMOUS decision moved it to S7.
+  - applied to the plan 2026-11-27T20:33:32Z: removed the redraw clause from S4 and AC-14 (and AC-12) from the S4/S1 groups; both live in S7 only — nothing is asked of the owner
+  - evidence: read .engine/architecture/feature/f10-add-proposal.md:96 S4 delivers the redraw, AC list without AC-14; read .engine/architecture/feature/f10-add-proposal.md:146 AUTONOMOUS: redraw goes to S7
+  - test safety none, reversal risk low, protected false, traces to: J-5#AC-14 → S7
+
+### flag_only (0)
