@@ -14,7 +14,7 @@ import time
 import urllib.parse
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -38,10 +38,11 @@ from mamamemory.integrations import tts
 from mamamemory.integrations.ai import AI, request_deadline, speech
 from mamamemory.integrations.files import Files
 from mamamemory.integrations.google_auth import GoogleAuth
-from mamamemory.integrations.google_work import GoogleWork
+from mamamemory.integrations.google_work import GoogleWork, TaskItem
 from mamamemory.integrations.store import Store
 from mamamemory.integrations.tts import Speaker
-from mamamemory.replies import Question, Reply
+from mamamemory.planning import schedule
+from mamamemory.replies import Card, Question, Reply
 
 SESSION_COOKIE = "mm_session"
 LOGIN_COOKIE = "mm_login"
@@ -153,6 +154,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/dialog.js", _script("dialog.js"), methods=["GET"])
     app.add_api_route("/card.js", _script("card.js"), methods=["GET"])
     app.add_api_route("/stale.js", _script("stale.js"), methods=["GET"])
+    app.add_api_route("/shown_cards.js", _script("shown_cards.js"), methods=["GET"])
     app.add_api_route("/documents.js", _script("documents.js"), methods=["GET"])
     app.add_api_route("/api/files/{material_id}", _file, methods=["GET", "HEAD"])
     app.add_api_route("/api/document/answer", _document_answer, methods=["POST"])
@@ -167,6 +169,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/api/upload", _upload, methods=["POST"])
     app.add_api_route("/api/clarify", _clarify, methods=["POST"])
     app.add_api_route("/api/action/answer", _action_answer, methods=["POST"])
+    app.add_api_route("/api/task/press", _task_press, methods=["POST"])
     app.add_api_route("/api/speak", _speak, methods=["POST"])
 
 
@@ -278,7 +281,7 @@ async def _message(request: Request) -> dict[str, Any]:
         ),
         request_deadline(deadline),
     ):  # fmt: skip
-        return _answer(request, handle, answered)
+        return _answer(request, handle, answered, shown=body.get("shown"), calendar=calendar)
 
 
 def _reply_kind(reply: Reply) -> str:
@@ -343,7 +346,130 @@ async def _action_answer(request: Request) -> dict[str, Any]:
             or Reply(actions.NOT_ACTUAL)
         ),
         _remembering(session, state.store, _conversation(body), said, now),
+        shown=body.get("shown"),
+        calendar=calendar,
     )
+
+
+PRESS_FAILED = "Не вдалося, натисніть ще раз."
+PRESS_SAID = {"delete": "Видалити «{}»", "complete": "Зроблено «{}»"}
+
+
+async def _task_press(request: Request) -> dict[str, Any]:
+    """`{task_id, title, press, conversation?, shown?}` → `actions.press` без моделі (кнопки рядка картки
+    «Задачі в списку», row-press); натиск — обмін розмови й один рядок траси, як фраза."""
+    session, calendar, now = _api_call(request)
+    body = await request.json()
+    if not _press_body(body):
+        return _reply_json(Reply(PRESS_FAILED))
+    state = request.app.state
+    said = PRESS_SAID[body["press"]].format(body["title"])
+    conversation = _conversation(body)
+    message_id = uuid.uuid4().hex
+    started, failed = time.monotonic(), []
+    remember = _remembering(session, state.store, conversation, said, now, message_id)
+
+    def handle() -> Reply:
+        try:
+            return actions.press(
+                session, body["task_id"], body["title"], body["press"], store=state.store, calendar=calendar,
+                now=now,
+            )  # fmt: skip
+        except Exception as exc:
+            failed.append(type(exc).__name__)
+            raise
+
+    def answered(reply: Reply) -> None:
+        if remember is not None:
+            remember(reply)
+        trace.emit(reply.text, _reply_kind(reply), time.monotonic() - started, failed[-1] if failed else None)
+
+    with trace.turn(
+        account=session.account_id, conversation=conversation, message_id=message_id, text=said,
+        revision=os.environ.get("K_REVISION", ""), now=now,
+    ):  # fmt: skip
+        return _answer(
+            request, handle, answered, shown=body.get("shown"), calendar=calendar, failed_text=PRESS_FAILED
+        )
+
+
+def _press_body(body: Any) -> bool:
+    """Тіло натиску за схемою: `task_id` — рядок 1–256 символів, не `.` / `..`; `press` — один з двох;
+    `title` — рядок до 1024 символів."""
+    if not isinstance(body, dict):
+        return False
+    task_id, title = body.get("task_id"), body.get("title")
+    return (
+        isinstance(task_id, str)
+        and 0 < len(task_id) <= 256
+        and task_id not in (".", "..")
+        and body.get("press") in PRESS_SAID
+        and isinstance(title, str)
+        and len(title) <= 1024
+    )
+
+
+TASKS_SOURCE = {"kind": "tasks"}
+
+
+def _redraw(reply: Reply, shown: Any, calendar: Any, config: Config) -> list[dict[str, Any]] | None:
+    """Свіжі картки «Задачі в списку», які сторінка показує (row-press): після запису цього запиту чи рядка,
+    якого вже немає, — одне перечитування з накладанням власних записів; збій — `failed` для цих карток."""
+    cards = _tasks_cards(shown)
+    if not cards:
+        return None
+    changes = list(getattr(calendar, "changes", []))
+    if not changes and not reply.stale_row:
+        return None
+    try:
+        card, text = schedule.tasks_card(_overlaid(calendar.list_open_tasks(), changes))
+        made = _card_json(card)
+    except Exception:
+        return [{"card_id": card_id, "failed": True} for card_id in cards]
+    return [{"card_id": card_id, "card": made, "text": text} for card_id in cards]
+
+
+def _tasks_cards(shown: Any) -> list[str]:
+    """`card_id` записів `shown` за схемою (рядок 1–16 символів, `source` — `{kind: "tasks"}`); решта — ні."""
+    if not isinstance(shown, list):
+        return []
+    return [
+        entry["card_id"]
+        for entry in shown
+        if isinstance(entry, dict)
+        and isinstance(entry.get("card_id"), str)
+        and 0 < len(entry["card_id"]) <= 16
+        and entry.get("source") == TASKS_SOURCE
+    ]
+
+
+def _overlaid(reread: list[TaskItem], changes: list[Any]) -> list[TaskItem]:
+    """Перечитаний список з власними записами запиту: закрите входження прибрано (той самий `id` з пізнішим
+    терміном — наступна повторювана — лишається); змінені назва й термін — нові."""
+    closed = {item_id: fields.get("due", "") for op, item_id, fields in changes if op in CLOSING}
+    patched: dict[str, dict[str, str]] = {}
+    for op, item_id, fields in changes:
+        if op == "patch_task":
+            patched[item_id] = patched.get(item_id, {}) | fields
+    found = [task for task in reread if not _closed_occurrence(task, closed)]
+    return [_patched(task, patched.get(task.id)) for task in found]
+
+
+CLOSING = ("delete_task", "complete_task")
+
+
+def _closed_occurrence(task: TaskItem, closed: dict[str, str]) -> bool:
+    if task.id not in closed:
+        return False
+    written = closed[task.id]
+    return not (written and task.due is not None and task.due > date.fromisoformat(written))
+
+
+def _patched(task: TaskItem, fields: dict[str, str] | None) -> TaskItem:
+    if not fields:
+        return task
+    due = date.fromisoformat(fields["due"]) if fields.get("due") else task.due
+    return dataclasses.replace(task, title=fields.get("title", task.title), due=due)
 
 
 class FileReadFailed(Exception):
@@ -608,15 +734,15 @@ def _api_call(request: Request) -> tuple[Session, GoogleWork, datetime]:
 def _reply_json(reply: Reply) -> dict[str, Any]:
     """`Reply` як JSON; `choices` — лише під уточненням (clarify), щоб решта відповідей лишилась як була."""
     data = dataclasses.asdict(reply)
+    data.pop("stale_row", None)
+    if data.get("redraw") is None:
+        data.pop("redraw", None)
     if data.get("choices") is None:
         data.pop("choices", None)
     if data.get("card") is None:
         data.pop("card", None)
     else:
-        for section in data["card"]["sections"]:
-            for item in section["items"]:
-                if item.get("material_id") is None:
-                    item.pop("material_id", None)
+        _trim_card(data["card"])
     if data.get("documents") is None:
         data.pop("documents", None)
     if data.get("state") is None:
@@ -624,16 +750,41 @@ def _reply_json(reply: Reply) -> dict[str, Any]:
     return data
 
 
+def _card_json(card: Card) -> dict[str, Any]:
+    made = dataclasses.asdict(card)
+    _trim_card(made)
+    return made
+
+
+def _trim_card(card: dict[str, Any]) -> None:
+    """Без порожніх полів рядків (`material_id`, `task_id`) і без `source: None` (row-press)."""
+    if card.get("source") is None:
+        card.pop("source", None)
+    for section in card["sections"]:
+        for item in section["items"]:
+            for name in ("material_id", "task_id"):
+                if item.get(name) is None:
+                    item.pop(name, None)
+
+
 def _answer(
-    request: Request, handle: Callable[[], Reply], remember: Callable[[Reply], None] | None = None
+    request: Request,
+    handle: Callable[[], Reply],
+    remember: Callable[[Reply], None] | None = None,
+    *,
+    shown: Any = None,
+    calendar: Any = None,
+    failed_text: str = FAILED_TEXT,
 ) -> dict[str, Any]:
     """Помилка моделі чи Calendar — «Не вдалося» без питання; рядок у журнал без подробиць. `remember` — і
-    відповідь «Не вдалося» теж (recent-turns)."""
+    відповідь «Не вдалося» теж (recent-turns). З `calendar` — перемальовування показаних карток."""
     try:
         reply = handle()
     except Exception as exc:
         _log_error(request, exc, 200)
-        reply = Reply(FAILED_TEXT, state="error")
+        reply = Reply(failed_text, state="error")
+    if calendar is not None:
+        reply = dataclasses.replace(reply, redraw=_redraw(reply, shown, calendar, request.app.state.config))
     if remember is not None:
         remember(reply)
     return _reply_json(reply)

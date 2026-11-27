@@ -110,11 +110,11 @@ class FakeWork:
             raise result
         return result
 
-    def delete_task(self, task_id: str) -> bool:
+    def delete_task(self, task_id: str, *, due: str = "") -> bool:
         return bool(self._write("delete_task", task_id))
 
-    def complete_task(self, task_id: str) -> None:
-        self._write("complete_task", task_id)
+    def complete_task(self, task_id: str, *, due: str = "") -> bool:
+        return bool(self._write("complete_task", task_id))
 
     def delete_event(self, event_id: str) -> bool:
         return bool(self._write("delete_event", event_id))

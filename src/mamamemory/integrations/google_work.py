@@ -5,10 +5,11 @@
 """
 
 import base64
+import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from mamamemory import matching
@@ -46,6 +47,10 @@ class TaskItem:
     due: date | None = None
 
 
+Change = tuple[str, str, dict[str, str]]
+"""Успішний запис цього об'єкта (row-press): операція, `id`, поля, з якими його записано."""
+
+
 class DeadlinePassed(Exception):
     """Немає часу на ще один виклик у межах запиту."""
 
@@ -62,6 +67,7 @@ class GoogleWork:
         """`session` — `AuthorizedSession` (або підставний з тим самим `request`); `now` — годинник."""
         self._session, self._call_timeout_s = session, call_timeout_s
         self._deadline, self._now = deadline, now
+        self.changes: list[Change] = []
 
     def timezone(self) -> str:
         return str(self._call("GET", TIMEZONE_URL).json()["value"])
@@ -119,9 +125,9 @@ class GoogleWork:
             "end": {"dateTime": _rfc3339(end)},
         }
         response = self._call("POST", EVENTS_URL, json=body, allow=(409,))
-        if response.status_code == 409:
-            return event_id
-        return str(response.json().get("id", event_id))
+        found = event_id if response.status_code == 409 else str(response.json().get("id", event_id))
+        self.changes.append(("insert_event", found, {}))
+        return found
 
     def list_open_tasks(self) -> list[TaskItem]:
         """Відкриті задачі списку `@default` (усі сторінки), без порожніх назв і підзадач."""
@@ -139,13 +145,32 @@ class GoogleWork:
             if str(item.get("title") or "").strip() and not item.get("parent")
         ]
 
+    def get_task(self, task_id: str) -> TaskItem | Literal["completed", "gone"]:
+        """Одна задача за `id` (row-press): 404 / 410 чи `deleted` — `"gone"`; виконана — `"completed"`."""
+        url = f"{TASKS_URL}/{urllib.parse.quote(task_id, safe='')}"
+        response = self._call("GET", url, allow=GONE)
+        if response.status_code in GONE:
+            return "gone"
+        item = response.json()
+        if item.get("deleted") or str(item.get("id")) != task_id:
+            return "gone"
+        if item.get("status") == "completed":
+            return "completed"
+        return TaskItem(task_id, str(item.get("title") or "").strip(), _due(item.get("due")))
+
     def insert_task(self, title: str) -> str:
         """Нова задача в `@default` лише з назвою (ADR-0002); без повторів."""
-        return str(self._call("POST", TASKS_URL, json={"title": title}).json()["id"])
+        found = str(self._call("POST", TASKS_URL, json={"title": title}).json()["id"])
+        self.changes.append(("insert_task", found, {}))
+        return found
 
-    def complete_task(self, task_id: str) -> None:
-        """Закрити задачу; 404 — її вже нема, не помилка."""
-        self._call("PATCH", f"{TASKS_URL}/{task_id}", json={"status": "completed"}, allow=(404,))
+    def complete_task(self, task_id: str, *, due: str = "") -> bool:
+        """Закрити задачу; 404 — її вже нема (`False`). `due` — термін цього входження, лише для `changes`."""
+        url = f"{TASKS_URL}/{task_id}"
+        done = self._call("PATCH", url, json={"status": "completed"}, allow=(404,)).status_code != 404
+        if done:
+            self.changes.append(("complete_task", task_id, {"due": due}))
+        return bool(done)
 
     def find_tasks(self, text: str) -> list[TaskItem]:
         """Відкриті задачі з тими самими словами в назві, будь-яке закінчення (`matching.matches`)."""
@@ -189,9 +214,12 @@ class GoogleWork:
                 return found
             params = params | {"pageToken": page["nextPageToken"]}
 
-    def delete_task(self, task_id: str) -> bool:
-        """Видалити задачу; 404 — її вже немає (`False`)."""
-        return bool(self._call("DELETE", f"{TASKS_URL}/{task_id}", allow=(404,)).status_code != 404)
+    def delete_task(self, task_id: str, *, due: str = "") -> bool:
+        """Видалити задачу; 404 — її вже немає (`False`). `due` — термін входження, лише для `changes`."""
+        done = self._call("DELETE", f"{TASKS_URL}/{task_id}", allow=(404,)).status_code != 404
+        if done:
+            self.changes.append(("delete_task", task_id, {"due": due}))
+        return bool(done)
 
     def patch_task(self, task_id: str, *, title: str | None = None, due: date | None = None) -> bool:
         """Змінити лише названі поля; 404 — `False`."""
@@ -202,7 +230,11 @@ class GoogleWork:
             body["due"] = f"{due.isoformat()}T00:00:00.000Z"
         if not body:
             raise ValueError("patch_task: no field named")
-        return bool(self._call("PATCH", f"{TASKS_URL}/{task_id}", json=body, allow=(404,)).status_code != 404)
+        done = self._call("PATCH", f"{TASKS_URL}/{task_id}", json=body, allow=(404,)).status_code != 404
+        if done:
+            fields = {"title": title} if title is not None else {}
+            self.changes.append(("patch_task", task_id, fields | ({"due": due.isoformat()} if due else {})))
+        return bool(done)
 
     def move_event(self, event_id: str, start: datetime, end: datetime) -> bool:
         """Перенести подію; без листів учасникам; 404 / 410 — `False`."""
@@ -210,13 +242,19 @@ class GoogleWork:
         response = self._call(
             "PATCH", f"{EVENTS_URL}/{event_id}", params={"sendUpdates": "none"}, json=body, allow=GONE
         )
-        return response.status_code not in GONE
+        moved = response.status_code not in GONE
+        if moved:
+            self.changes.append(("move_event", event_id, {}))
+        return moved
 
     def delete_event(self, event_id: str) -> bool:
         """Видалити подію; без листів учасникам; 404 / 410 — `False`."""
         url = f"{EVENTS_URL}/{event_id}"
         response = self._call("DELETE", url, params={"sendUpdates": "none"}, allow=GONE)
-        return response.status_code not in GONE
+        deleted = response.status_code not in GONE
+        if deleted:
+            self.changes.append(("delete_event", event_id, {}))
+        return deleted
 
     def _call(self, method: str, url: str, *, allow: tuple[int, ...] = (), **kwargs: Any) -> Any:
         if self._now() >= self._deadline:

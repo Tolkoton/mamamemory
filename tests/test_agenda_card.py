@@ -5,6 +5,8 @@ Written by the slice tester from the sealed contract `.engine/slices/agenda-card
 Every expected card is written by hand from the contract. `NOW` is Monday 9 November 2026, 10:07 Berlin
 (09:07Z); Europe/Berlin is UTC+1 in November. Whether the JSON keeps the `None` fields inside the card as
 `null` is question Q1, tested in `test_agenda_card_disputed.py` only: here such a field is read with `.get`.
+Superseded by the sealed contract `.engine/slices/row-press.md` (Seam, server): the «Задачі в списку» card
+carries `source={"kind": "tasks"}` and each of its rows the `task_id` of its task; other cards carry neither.
 """
 
 import re
@@ -185,11 +187,12 @@ def test_seam1_and_seam2_the_card_reaches_the_reply_of_the_message() -> None:
             CardSection(
                 None,
                 [
-                    CardItem(None, "оплатити світло"),
-                    CardItem(None, "подзвонити нотаріусу", "до 13 листопада"),
+                    CardItem(None, "оплатити світло", task_id="t1"),
+                    CardItem(None, "подзвонити нотаріусу", "до 13 листопада", task_id="t2"),
                 ],
             )
         ],
+        source={"kind": "tasks"},
     )
 
 
@@ -215,12 +218,13 @@ def test_seam2_tasks_card_in_list_order_with_note_only_on_the_dated_task_and_non
             CardSection(
                 None,
                 [
-                    CardItem(None, "оплатити світло", None),
-                    CardItem(None, "подзвонити нотаріусу", "до 13 листопада"),
-                    CardItem(None, "забрати посилку", None),
+                    CardItem(None, "оплатити світло", None, task_id="t1"),
+                    CardItem(None, "подзвонити нотаріусу", "до 13 листопада", task_id="t2"),
+                    CardItem(None, "забрати посилку", None, task_id="t3"),
                 ],
             )
         ],
+        source={"kind": "tasks"},
     )
     assert listed(ListCalendar()).card is None
     assert listed(ListCalendar(TaskItem("t1", "оплатити світло")), use_tasks=False).card is None

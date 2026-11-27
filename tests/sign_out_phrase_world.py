@@ -80,10 +80,11 @@ class PhraseCalendar(ZoneCalendar):
         self.log.append("insert_task")
         return "new-task"
 
-    def complete_task(self, task_id: str) -> None:
+    def complete_task(self, task_id: str, *, due: str = "") -> bool:
         self.log.append("complete_task")
+        return True
 
-    def delete_task(self, task_id: str) -> bool:
+    def delete_task(self, task_id: str, *, due: str = "") -> bool:
         self.log.append("delete_task")
         return True
 

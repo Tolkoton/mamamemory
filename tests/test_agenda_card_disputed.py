@@ -6,6 +6,9 @@ Written by the slice tester from the sealed contract `.engine/slices/agenda-card
 Q1 — «`card` — `None` прибирається з JSON (як `choices`); інакше — `{"title", "sections": [{"heading",
 "items": [{"time", "text", "note"}]}]}`»: only `card` itself is said to be dropped when `None`. Reading taken:
 inside the card every key named there is present, a `None` value as `null` (`heading`, `time`, `note`).
+Superseded by the sealed contract `.engine/slices/row-press.md`: `_reply_json` drops `task_id: None` and
+`source: None` (like `material_id`); the «Задачі в списку» card carries `source` and `task_id` on its rows,
+the agenda card neither.
 """
 
 from datetime import date
@@ -28,11 +31,12 @@ def test_q1_none_fields_inside_the_card_are_kept_as_null() -> None:
             {
                 "heading": None,
                 "items": [
-                    {"time": None, "text": "оплатити світло", "note": None},
-                    {"time": None, "text": "нотаріус", "note": "до 13 листопада"},
+                    {"time": None, "text": "оплатити світло", "note": None, "task_id": "t1"},
+                    {"time": None, "text": "нотаріус", "note": "до 13 листопада", "task_id": "t2"},
                 ],
             }
         ],
+        "source": {"kind": "tasks"},
     }
     calendar = CardCalendar(
         timed("Лікар", utc(2026, 11, 9, 13), utc(2026, 11, 9, 14), date(2026, 11, 9)),

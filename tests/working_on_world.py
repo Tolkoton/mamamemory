@@ -60,7 +60,7 @@ class SpyCalendar(FakeCalendar):
         self.log.append("insert_task")
         raise TasksCalled(title)
 
-    def complete_task(self, task_id: str) -> None:
+    def complete_task(self, task_id: str, *, due: str = "") -> bool:
         self.log.append("complete_task")
         raise TasksCalled(task_id)
 

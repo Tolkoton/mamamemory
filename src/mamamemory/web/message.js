@@ -40,12 +40,13 @@ export function nextReplyTo(reply) {
 
 /** Надсилає повідомлення з новим `message_id` (і id розмови, коли даний — recent-turns); обрив мережі — ще одна
  * спроба з тим самим тілом (і id). */
-export async function sendMessage(fetchFn, newId, text, replyTo, conversation) {
+export async function sendMessage(fetchFn, newId, text, replyTo, conversation, shown) {
   const body = JSON.stringify({
     text,
     reply_to: replyTo,
     message_id: newId(),
     ...(conversation ? { conversation } : {}),
+    ...(shown ? { shown } : {}),
   });
   const request = () =>
     fetchFn("/api/message", { method: "POST", headers: { "Content-Type": "application/json" }, body });

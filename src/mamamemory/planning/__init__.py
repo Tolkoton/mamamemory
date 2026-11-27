@@ -968,7 +968,7 @@ def _found_own(deps: Deps, draft: dict[str, Any]) -> dict[str, Any]:
     if use_tasks and draft.get("state") != plan.WRITTEN:
         for task in tasks_of(draft):
             if _written(task) and task["source"] == "tasks" and not task["written"]["closed"]:
-                deps.calendar.complete_task(task["origin_tasks_id"])
+                deps.calendar.complete_task(task["origin_tasks_id"], due=task.get("origin_due", ""))
                 marked = _transact(
                     deps, "task_mark", plan_id=draft["plan_id"], task_id=task["task_id"],
                     fields={"closed": True},
@@ -1101,7 +1101,7 @@ def _write_tasks(deps: Deps, draft: dict[str, Any], shown: Shown, started: str) 
     for task_id, _, _ in shown.placement.placed:
         task = by_id[task_id]
         if task["source"] == "tasks" and not task["written"]["closed"]:
-            deps.calendar.complete_task(task["origin_tasks_id"])
+            deps.calendar.complete_task(task["origin_tasks_id"], due=task.get("origin_due", ""))
             _transact(
                 deps, "task_mark", plan_id=plan_id, task_id=task_id, fields={"closed": True}, started=started
             )
@@ -1265,6 +1265,7 @@ def _normalized(task: dict[str, Any]) -> dict[str, Any]:
             "written": task.get("written") or {"event_id": None, "tasks_id": None, "closed": False},
         }
         | ({"origin_tasks_id": task["origin_tasks_id"]} if task.get("origin_tasks_id") else {})
+        | ({"origin_due": task["origin_due"]} if task.get("origin_due") else {})
         | ({"when_set": True} if task.get("when_set") else {})
         | ({"from_now": True} if task.get("from_now") else {})
         | ({"end_local": task["end_local"]} if task.get("end_local") else {})
@@ -1313,7 +1314,8 @@ def _from_tasks(calendar: GoogleWork, already: int) -> list[dict[str, Any]]:
             "order": n,
             "source": "tasks",
         }
-        found.append(_normalized(task | {"origin_tasks_id": item.id}))
+        origin_due = item.due.isoformat() if item.due else ""
+        found.append(_normalized(task | {"origin_tasks_id": item.id, "origin_due": origin_due}))
     return found
 
 

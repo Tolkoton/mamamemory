@@ -115,13 +115,28 @@ def tasks(*, calendar: GoogleWork, config: Config) -> Reply:
         return Reply(TASKS_FAILED, state="error")
     if not found:
         return Reply(NO_OPEN_TASKS, state="empty")
-    card = Card(LIST_HEADER.rstrip(":"), [CardSection(None, [_task_item(task) for task in found])])
-    return Reply("\n".join([LIST_HEADER, *(_task_line(task) for task in found)]), card=card)
+    card, text = tasks_card(found)
+    return Reply(text, card=card)
+
+
+TASKS_SOURCE = {"kind": "tasks"}
+
+
+def tasks_card(found: list[TaskItem]) -> tuple[Card, str]:
+    """Картка «Задачі в списку» з `id` задачі в кожному рядку (row-press) і її текст для 🔊; порожній список —
+    один рядок «Відкритих задач немає.» (лише перемальовування — `tasks` на порожній відповідає текстом)."""
+    title = LIST_HEADER.rstrip(":")
+    if not found:
+        return Card(
+            title, [CardSection(None, [CardItem(None, NO_OPEN_TASKS)])], source=dict(TASKS_SOURCE)
+        ), NO_OPEN_TASKS
+    card = Card(title, [CardSection(None, [_task_item(task) for task in found])], source=dict(TASKS_SOURCE))
+    return card, "\n".join([LIST_HEADER, *(_task_line(task) for task in found)])
 
 
 def _task_item(task: TaskItem) -> CardItem:
     due = f"до {task.due.day} {MONTHS[task.due.month - 1]}" if task.due is not None else None
-    return CardItem(None, task.title, due)
+    return CardItem(None, task.title, due, task_id=task.id)
 
 
 def _task_line(task: TaskItem) -> str:

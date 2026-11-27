@@ -81,7 +81,8 @@ class TasksCalendar(CrashCalendar):
         self.log.append(("task", title))
         return f"new-{len(self.inserted)}"
 
-    def complete_task(self, task_id: str) -> None:
+    def complete_task(self, task_id: str, *, due: str = "") -> bool:
+        """`due` — row-press: термін входження, як у `GoogleWork`; успіх — `True`."""
         self.complete_calls.append(task_id)
         if self.on_complete is not None:
             self.on_complete(task_id)
@@ -91,6 +92,7 @@ class TasksCalendar(CrashCalendar):
         self.completed.append(task_id)
         self.log.append(("close", task_id))
         self.open_tasks = [t for t in self.open_tasks if t.id != task_id]
+        return True
 
     def free_all(self) -> None:
         """Take every foreign busy event out of the calendar."""

@@ -15,6 +15,7 @@ import { buildDocument, openDocument } from "/documents.js";
 import { createRecorder } from "/recorder.js";
 import { initial, on, statusOf } from "/voice_state.js";
 import { initialFacts, kindOf, next } from "/screen_state.js";
+import { applyRedraw, oneAtATime, pressBody, pressLabel, register, shownOf, withShown } from "/shown_cards.js";
 
 const conversation = document.getElementById("conversation");
 // Id розмови на екрані (recent-turns): раз на завантаження, лише в пам'яті сторінки — закрила застосунок, нова
@@ -24,6 +25,10 @@ let lastReplyTo = null;
 let voice = initial(null);
 
 const NOT_SENT = { text: "Не вдалося, спробуйте ще раз.", question: null, plan: null, failed: true };
+// Картки, які сервер може перемалювати на місці (row-press): `card_id` → елемент, 🔊, `source`.
+const cards = new Map();
+const PRESS_FAILED = "Не вдалося, натисніть ще раз.";
+const rowGuard = oneAtATime();
 
 // Вид стану екрана (e2e-seam-2): факти сторінки, подія за подією; `data-state` оболонки читають сценарії e2e.
 const shell = document.getElementById("mamamemory-shell");
@@ -67,7 +72,9 @@ async function message(text, replyTo) {
   status.textContent = "Думаю…";
   let answer;
   try {
-    answer = await answerOf(await sendMessage(fetch, () => crypto.randomUUID(), text, replyTo, conversationId));
+    answer = await answerOf(
+      await sendMessage(fetch, () => crypto.randomUUID(), text, replyTo, conversationId, shownOf(cards)),
+    );
   } catch {
     emit({ type: "offline" });
     answer = NOT_SENT;
@@ -149,10 +156,13 @@ function show(reply) {
     const card = buildCard(reply.card, make);
     conversation.append(card);
     rows = cardRows(card, reply);
-    conversation.append(speakButton(reply.text));
+    const spoken = speakButton(reply.text);
+    conversation.append(spoken);
+    register(cards, card, spoken, reply.card.source, pressRow);
   } else {
     renderText(reply.text);
   }
+  applyRedraw(cards, reply.redraw, { buildCard, make, speakButton });
   if (Array.isArray(reply.documents) && !reply.question) {
     for (const doc of reply.documents) conversation.append(buildDocument(make, doc, (d) => openDocument(d)));
   }
@@ -187,7 +197,7 @@ async function pressed(press, target, questionText) {
   emit({ type: "execute_start" });
   // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
   if (target.label === "так") status.textContent = pendingText(questionText || "");
-  const answer = await press(target.url, target.body);
+  const answer = await press(target.url, withShown(target.body, cards));
   status.textContent = "";
   if (answer === null) return;
   // Збій — кнопки цього повідомлення лишаються живими (one-message): не робити їх старими.
@@ -197,6 +207,32 @@ async function pressed(press, target, questionText) {
   if (answer.failed) previousButtons = kept;
   if (answer.failed) renderText(answer.text);
   else show(answer);
+}
+
+/** Натиск «Зроблено» / «Видалити» в рядку картки «Задачі в списку» (row-press): праворуч — що натиснуто,
+ *  «Думаю…», POST /api/task/press; поки чекає — другий натиск рядка нічого не шле. */
+function pressRow(row) {
+  rowGuard(async () => {
+    renderMine(pressLabel(row.press, row.title));
+    emit({ type: "request_start" });
+    status.textContent = "Думаю…";
+    let answer;
+    try {
+      const response = await fetch("/api/task/press", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(pressBody(row, conversationId, cards)),
+      });
+      answer = response.ok ? await response.json().catch(() => null) : null;
+      if (answer === null) emit({ type: "http_failed" });
+    } catch {
+      emit({ type: "offline" });
+      answer = null;
+    }
+    emit({ type: "request_end" });
+    render();
+    show(answer === null ? { ...NOT_SENT, text: PRESS_FAILED } : answer);
+  });
 }
 
 const play = makePlay(Audio, URL);

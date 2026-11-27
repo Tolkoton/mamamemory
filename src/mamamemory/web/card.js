@@ -9,7 +9,7 @@ export function buildCard(card, make) {
     if (section.heading) root.append(make("h4", "card-heading", section.heading));
     const list = make("ul", "card-list", null);
     for (const item of section.items) {
-      const row = make("li", item.material_id ? "card-item" : "card-row", null);
+      const row = make("li", item.material_id ? "card-item" : item.task_id ? "card-task" : "card-row", null);
       // find-document: рядок файла — кнопка, що показує його (J-3 v2 S11).
       const body = item.material_id ? make("button", "card-row", null) : row;
       if (item.material_id) {
@@ -19,9 +19,24 @@ export function buildCard(card, make) {
       if (item.time) body.append(make("span", "card-time", item.time));
       body.append(make("span", "card-text", item.text));
       if (item.note) body.append(make("span", "card-note", item.note));
+      // row-press: рядок «Задачі в списку» — дві кнопки; натиск ловить слухач картки (shown_cards.js).
+      if (item.task_id) for (const [press, label] of PRESSES) row.append(pressButton(make, item, press, label));
       list.append(row);
     }
     root.append(list);
   }
   return root;
+}
+
+const PRESSES = [
+  ["complete", "Зроблено"],
+  ["delete", "Видалити"],
+];
+
+function pressButton(make, item, press, label) {
+  const button = make("button", "card-press", label);
+  button.setAttribute("data-press", press);
+  button.setAttribute("data-task-id", item.task_id);
+  button.setAttribute("data-title", item.text);
+  return button;
 }

@@ -9,15 +9,15 @@ import json
 import re
 import time
 import uuid
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from mamamemory import planning
+from mamamemory import matching, planning
 from mamamemory.access import Session
 from mamamemory.errors import LoginExpired, MissingScopes
-from mamamemory.integrations.google_work import GoogleWork
+from mamamemory.integrations.google_work import GoogleWork, TaskItem
 from mamamemory.integrations.store import Store
 from mamamemory.replies import Question, Reply
 
@@ -42,6 +42,71 @@ NEXT_AFTER_DELETE = (
     "вимкнути повтор у Google Tasks."
 )
 NEXT_AFTER_COMPLETE = " Наступна — до {}."
+
+
+PRESS_KINDS = {"delete": "delete_task", "complete": "complete_task"}
+PLACES = ("перша", "друга", "третя")
+
+
+@dataclass(frozen=True)
+class _PressContext:
+    """Те, що `propose` читає з контексту інструментів, — для натиску рядка (row-press)."""
+
+    session: Session
+    store: Store
+    now: datetime
+
+
+def press(
+    session: Session,
+    task_id: str,
+    title: str,
+    kind: str,
+    *,
+    store: Store,
+    calendar: GoogleWork,
+    now: datetime,
+) -> Reply:
+    """Flow натиску рядка картки (row-press), без моделі й без запису: задача серед відкритих — питання
+    «так» / «ні» про неї (назва — з Google); виконана деінде чи зникла — сказати це й перемалювати картку."""
+    found, open_tasks = _pressed_task(calendar, task_id)
+    if isinstance(found, TaskItem):
+        item = _press_item(found, open_tasks)
+        return propose(_PressContext(session, store, now), PRESS_KINDS[kind], [item])
+    store.delete(session.account_id, ACTION_PATH)
+    said = f"Вже виконано «{title}»." if found == "completed" else f"Вже немає «{title}»."
+    return Reply(said, stale_row=True)
+
+
+def _pressed_task(calendar: GoogleWork, task_id: str) -> tuple[TaskItem | str, list[TaskItem]]:
+    """Задача рядка і відкриті задачі: спершу серед відкритих (без `id` в URL), не знайдена — `get_task`."""
+    open_tasks = calendar.list_open_tasks()
+    for task in open_tasks:
+        if task.id == task_id:
+            return task, open_tasks
+    return calendar.get_task(task_id), open_tasks
+
+
+def _press_item(task: TaskItem, open_tasks: list[TaskItem]) -> dict[str, Any]:
+    """Елемент пропозиції, як `tools._task_item`, з `when`, що відрізняє її від інших з тією самою назвою."""
+    return {
+        "id": task.id,
+        "title": task.title,
+        "when": _which_of_same(task, open_tasks),
+        "due": task.due.isoformat() if task.due else "",
+        "guess_for": None,
+    }
+
+
+def _which_of_same(task: TaskItem, open_tasks: list[TaskItem]) -> str:
+    """Одна така назва — `""`; термін, якого більше ні в кого, — «до …» / «без терміну»; спільний — місце."""
+    same = [t for t in open_tasks if matching.same_letters(task.title, t.title)]
+    if len(same) < 2:
+        return ""
+    if sum(1 for t in same if t.due == task.due) == 1:
+        return f"до {task.due.day} {MONTHS[task.due.month - 1]}" if task.due else "без терміну"
+    place = next((n for n, t in enumerate(same) if t.id == task.id), 0)
+    return f"{PLACES[place]} в списку" if place < len(PLACES) else f"{place + 1}-а в списку"
 
 
 def propose(context: Any, kind: str, items: list[dict[str, Any]], missing: list[str] | None = None) -> Reply:
@@ -108,10 +173,10 @@ def _answer_claimed(
         store.delete(session.account_id, ACTION_PATH)
         return None
     item = proposal["items"][proposal["index"]]
-    report = ""
+    report, gone = "", False
     if words in YES:
         try:
-            done = _run(calendar, proposal["kind"], item["id"])
+            done = _run(calendar, proposal["kind"], item)
         except (LoginExpired, MissingScopes):
             raise
         except Exception as exc:
@@ -123,10 +188,11 @@ def _answer_claimed(
             report = DONE[proposal["kind"]].format(item["title"]) + _next_one(calendar, proposal, item)
             proposal = proposal | {"changed": proposal.get("changed", 0) + 1}
         else:
-            report = f"Вже немає «{item['title']}»."
+            report, gone = f"Вже немає «{item['title']}».", proposal["kind"] in PRESS_KINDS.values()
     elif words == "ні":
         proposal = proposal | {"refused": [*proposal.get("refused", []), proposal["index"]]}
-    return _advance(session, store, proposal, report)
+    answered = _advance(session, store, proposal, report)
+    return replace(answered, stale_row=True) if gone else answered
 
 
 def _advance(session: Session, store: Store, proposal: dict[str, Any], report: str) -> Reply:
@@ -196,14 +262,13 @@ def _next_one(calendar: GoogleWork, proposal: dict[str, Any], item: dict[str, An
     return (NEXT_AFTER_DELETE if kind == "delete_task" else NEXT_AFTER_COMPLETE).format(when)
 
 
-def _run(calendar: GoogleWork, kind: str, item_id: str) -> bool:
-    """Виконати один елемент; `False` — його вже немає (`complete_task` не повідомляє — `True`)."""
+def _run(calendar: GoogleWork, kind: str, item: dict[str, Any]) -> bool:
+    """Виконати один елемент; `False` — його вже немає. Задачі — з терміном входження (row-press)."""
     if kind == "delete_task":
-        return calendar.delete_task(item_id)
+        return calendar.delete_task(item["id"], due=item.get("due") or "")
     if kind == "delete_event":
-        return calendar.delete_event(item_id)
-    calendar.complete_task(item_id)
-    return True
+        return calendar.delete_event(item["id"])
+    return calendar.complete_task(item["id"], due=item.get("due") or "")
 
 
 def _question(proposal: dict[str, Any], *, prefix: str = "") -> Reply:
@@ -222,11 +287,12 @@ def _question(proposal: dict[str, Any], *, prefix: str = "") -> Reply:
         )
         asked = f"Може, «{item['title']}»? {verb}"
     elif proposal["kind"] == "complete_task":
-        asked = f"Позначити «{item['title']}» виконаною{counted}?"
+        asked = f"Позначити «{item['title']}»{when} виконаною{counted}?"
     elif proposal["kind"] == "delete_event":
         asked = f"Видалити подію «{item['title']}»{when}{counted}?"
     else:
-        asked = f"Видалити «{item['title']}»{counted}?" if counted else f"Видалити задачу «{item['title']}»?"
+        title = item["title"]
+        asked = f"Видалити «{title}»{when}{counted}?" if counted else f"Видалити задачу «{title}»{when}?"
     text = f"{prefix} {asked}" if prefix else asked
     if index == 0 and proposal.get("missing") and prefix != FAILED:
         note = _not_found(proposal["missing"])

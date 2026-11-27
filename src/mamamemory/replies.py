@@ -4,7 +4,7 @@
 """
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 
 QuestionKind = Literal[
     "duration",
@@ -54,6 +54,8 @@ class CardItem:
     note: str | None = None
     material_id: str | None = None
     """Рядок файла в «Справи й файли» (find-document) — натискається."""
+    task_id: str | None = None
+    """Рядок «Задачі в списку» (row-press): `id` задачі в Google Tasks — кнопки «Зроблено» і «Видалити»."""
 
 
 @dataclass(frozen=True)
@@ -68,6 +70,8 @@ class Card:
 
     title: str
     sections: list[CardSection]
+    source: dict[str, str] | None = None
+    """Звідки картка (row-press): `{"kind": "tasks"}` — «Задачі в списку», сторінка перемальовує на місці."""
 
 
 @dataclass(frozen=True)
@@ -92,5 +96,9 @@ class Reply:
     card: Card | None = None
     documents: list[Document] | None = None
     """Документи справи (show-document): один — показ; кілька — під питанням `document_choose`."""
+    redraw: list[dict[str, Any]] | None = None
+    """Свіжі показані картки після зміни (row-press): `{card_id, card, text}` чи `{card_id, failed}`."""
+    stale_row: bool = False
+    """Рядок картки застарів (row-press): задачі немає чи її виконано деінде — перемалювати; не в JSON."""
     state: ReplyState | None = field(default=None, compare=False)
     """Вид стану для `data-state` екрана (e2e-seam-2); підпис показу, не зміст — тому поза рівністю."""
