@@ -854,3 +854,13 @@
 - Фіча f10-add-proposal, S3. Контракт `.engine/slices/when-exits.md`: чотири кола критика, кожне — нова технічна вада
   (змішана чернетка й I4, умова запису `_all_untimed`, застаріле питання, кнопка під `which_task`), усі виправлено;
   запобіжник четвертого кола → park, та сама картка `tasks/blocked/1711`.
+
+## Slice кнопки «Видалити» і «Зроблено» в рядку картки — row-press (CODE COMPLETE — SMOKE PENDING)
+
+- Фіча f9-buttons, S2. Контракт `.engine/slices/row-press.md`; тести контракту — незалежний тестувальник, 102 (Q1, Q2
+  відповіли з контракту); supersede `agenda-card` (3 тести, source / task_id); фейки світів приймають `due`.
+- Код: `GoogleWork.get_task`, `due` і `changes`; `actions.press`; `schedule.tasks_card`; `POST /api/task/press`;
+  `_redraw` в одному місці `_answer`; `web/shown_cards.js`, кнопки в `card.js`, `shown` у `sendMessage`.
+- 2067 pytest, 163 node, ruff, mypy чисті. Аудит PASS `20261127T235242Z-5020f7`, коміт `8452b45`.
+- Smoke: PENDING — запит Сонькові `~/sonko/requests/2026-11-28-mamamemory-row-press-deploy.md` (eval, викладка, тег
+  `press-8452b45`, `scripts/smoke_row_press.py`).
