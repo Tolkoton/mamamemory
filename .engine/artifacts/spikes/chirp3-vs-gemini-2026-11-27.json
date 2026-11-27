@@ -1,0 +1,470 @@
+{
+  "totals": {
+    "gemini-3.8-flash low": {
+      "found": 18,
+      "keys": 29,
+      "errors": 0,
+      "mean_s": 1.73,
+      "max_s": 1.98
+    },
+    "chirp_3 uk-UA": {
+      "found": 16,
+      "keys": 29,
+      "errors": 0,
+      "mean_s": 1.21,
+      "max_s": 1.42
+    },
+    "chirp_3 uk-UA+de-DE": {
+      "found": 18,
+      "keys": 29,
+      "errors": 0,
+      "mean_s": 1.1,
+      "max_s": 1.37
+    },
+    "chirp_3 auto": {
+      "found": 19,
+      "keys": 29,
+      "errors": 0,
+      "mean_s": 1.0,
+      "max_s": 1.36
+    }
+  },
+  "rows": [
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "01.ogg",
+      "seconds": 1.95,
+      "text": "Передзвонити пані Schmidt щодо аналізу HbA1c у четвер о 10-й.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Шмідт"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "01.ogg",
+      "seconds": 1.42,
+      "text": "Перетелефонувати пані Шмідт щодо аналізу ХБА-1С у четвер о 10:00.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "HbA1c"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "01.ogg",
+      "seconds": 1.33,
+      "text": "Передзвонити пані Шмідт щодо аналізу ХБА-1С у четвер о 10:00.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "HbA1c"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "01.ogg",
+      "seconds": 1.36,
+      "text": "Передзвонити пані Шмідт щодо аналізу ХБА-1С у четвер о 10:00.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "HbA1c"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "02.ogg",
+      "seconds": 1.95,
+      "text": "У пані Мюллер ТСХ 4,9, повторити через 6 тижнів",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "TSH",
+        "шість тижнів"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "02.ogg",
+      "seconds": 1.32,
+      "text": "У пані Мюллер ТСХ 4,9. Повторити через 6 тижнів.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "TSH",
+        "шість тижнів"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "02.ogg",
+      "seconds": 1.3,
+      "text": "У пані Мюллер ТСГ 4,9. Повторити через 6 тижнів.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "TSH",
+        "шість тижнів"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "02.ogg",
+      "seconds": 1.35,
+      "text": "У пані Мюллер ТСХ 4,9. Повторити через 6 тижнів.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "TSH",
+        "шість тижнів"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "03.ogg",
+      "seconds": 1.98,
+      "text": "Записати пана Бекера на УЗД щитоподібної залози в лікарні Sankt Katharinen.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "Беккер",
+        "Катарінен"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "03.ogg",
+      "seconds": 1.42,
+      "text": "Записати пана Бекера на УЗД щитоподібної залози в лікарні Санкт-Катарінен.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Беккер"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "03.ogg",
+      "seconds": 1.34,
+      "text": "Записати пана Бекера на УЗД щитоподібної залози в лікарні Санкт-Катарінен.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Беккер"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "03.ogg",
+      "seconds": 0.98,
+      "text": "Записати пана Бекера на УЗД щитоподібної залози в лікарні Санкт-Катарінен.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Беккер"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "04.ogg",
+      "seconds": 1.97,
+      "text": "Пані Schneider принесла Arztbrief з кардіології. Переглянути дозування Ramipril.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Шнайдер"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "04.ogg",
+      "seconds": 1.42,
+      "text": "Пані Шнайдер принесла артбріф з кардіології переглянути дозування Раміпріл.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "Arztbrief",
+        "Ramipril"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "04.ogg",
+      "seconds": 1.29,
+      "text": "Pani Schneider brachte Arztbrief aus Kardiologie, um Ramipril zu überprüfen.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Шнайдер"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "04.ogg",
+      "seconds": 0.95,
+      "text": "Пані Шнайдер принесла Arztbrief з кардіології, переглянути дозування Раміприл.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Ramipril"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "05.ogg",
+      "seconds": 1.39,
+      "text": "Зараз я працюю над договором купівлі городу. Пункт сім - про межі ділянки.",
+      "keys": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "05.ogg",
+      "seconds": 1.33,
+      "text": "Зараз я працюю над договором купівлі городу, пункт 7 про межі ділянки.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "пункт сім"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "05.ogg",
+      "seconds": 1.27,
+      "text": "Зараз я працюю над договором купівлі городу, пункт сім про межі ділянки.",
+      "keys": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "05.ogg",
+      "seconds": 1.35,
+      "text": "Зараз я працюю над договором купівлі городу, пункт сім про межі ділянки.",
+      "keys": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "06.ogg",
+      "seconds": 1.66,
+      "text": "Треба цього тижня купити насіння, подзвонити нотаріусу і забрати Überweisung для пані Вагнер.",
+      "keys": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "06.ogg",
+      "seconds": 1.41,
+      "text": "Треба цього тижня купити насіння, подзвонити нотаріусу і забрати у Берувейзинг для пані Вагнер.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Überweisung"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "06.ogg",
+      "seconds": 1.37,
+      "text": "Треба цього тижня купити насіння, подзвонити нотаріусу і забрати у Берувейзинг для пані Вагнер.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Überweisung"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "06.ogg",
+      "seconds": 0.85,
+      "text": "Треба цього тижня купити насіння, подзвонити нотаріусу і забрати у Берувейзинг для пані Вагнер.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Überweisung"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "07.ogg",
+      "seconds": 1.9,
+      "text": "Феритин у пані Кох 8, призначити залізо і контроль через 3 місяці.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "три місяці"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "07.ogg",
+      "seconds": 0.88,
+      "text": "Ферритин у пані Кох 8, призначити залізо і контроль через 3 місяці.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "три місяці"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "07.ogg",
+      "seconds": 0.79,
+      "text": "Ферритин у пані Кох вісім, призначити залізо і контроль через три місяці.",
+      "keys": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "07.ogg",
+      "seconds": 0.84,
+      "text": "Ферретин у пані Кох 8, призначити залізо і контроль через 3 місяці.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "три місяці"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "08.ogg",
+      "seconds": 1.63,
+      "text": "Що я робила з договором учора ввечері?",
+      "keys": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "08.ogg",
+      "seconds": 1.22,
+      "text": "Що я робила з договором учора ввечері?",
+      "keys": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "08.ogg",
+      "seconds": 0.76,
+      "text": "Що я робила з договором учора ввечері?",
+      "keys": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "08.ogg",
+      "seconds": 0.69,
+      "text": "Що я робила з договором учора ввечері?",
+      "keys": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "09.ogg",
+      "seconds": 1.42,
+      "text": "Вітамін D 23 у пана Цімермана продовжити Vigantol",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "Ціммерманна",
+        "двадцять три"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "09.ogg",
+      "seconds": 0.75,
+      "text": "Вітамін D 23 у пана Ціммермана продовжити Вігантол.",
+      "keys": 3,
+      "found": 0,
+      "missed": [
+        "Ціммерманна",
+        "Vigantol",
+        "двадцять три"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "09.ogg",
+      "seconds": 0.74,
+      "text": "Vitamin D23, Opa Zimmer, man hat, brauche ich die Vigantol.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "Ціммерманна",
+        "двадцять три"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "09.ogg",
+      "seconds": 0.76,
+      "text": "Vitamin D 23 U-Pan Zimmermann, prolongierte Vigantol.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "Ціммерманна",
+        "двадцять три"
+      ]
+    },
+    {
+      "variant": "gemini-3.8-flash low",
+      "file": "10.ogg",
+      "seconds": 1.41,
+      "text": "Пані Meier і пані Meyer — різні пацієнтки, не переплутайте аналізи.",
+      "keys": 3,
+      "found": 1,
+      "missed": [
+        "Майєр",
+        "Маєр"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA",
+      "file": "10.ogg",
+      "seconds": 0.88,
+      "text": "Пані Мейєр і пані Майєр - різні пацієнтки, не переплутати аналізи.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Маєр"
+      ]
+    },
+    {
+      "variant": "chirp_3 uk-UA+de-DE",
+      "file": "10.ogg",
+      "seconds": 0.78,
+      "text": "Frau Meier und Frau Meier sind unterschiedliche Patienten. Analysen nicht verwechseln.",
+      "keys": 3,
+      "found": 0,
+      "missed": [
+        "Майєр",
+        "Маєр",
+        "аналізи"
+      ]
+    },
+    {
+      "variant": "chirp_3 auto",
+      "file": "10.ogg",
+      "seconds": 0.85,
+      "text": "Пані Мейєр і пані Майєр - різні пацієнтки, не переплутати аналізи.",
+      "keys": 3,
+      "found": 2,
+      "missed": [
+        "Маєр"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "text": "На сьогодні: о десятій — пацієнт Вольф, о п'ятнадцятій — аптека. Задачі без часу: оплатити світло, подзвонити нотаріусу щодо договору.",
+  "voices": {
+    "Charon": {
+      "seconds": 7.03,
+      "audio_bytes": 48096,
+      "file": "poc/out/male-voices/Charon.mp3"
+    },
+    "Iapetus": {
+      "seconds": 6.49,
+      "audio_bytes": 48480,
+      "file": "poc/out/male-voices/Iapetus.mp3"
+    },
+    "Algieba": {
+      "seconds": 8.16,
+      "audio_bytes": 44448,
+      "file": "poc/out/male-voices/Algieba.mp3"
+    },
+    "Achird": {
+      "seconds": 6.79,
+      "audio_bytes": 47616,
+      "file": "poc/out/male-voices/Achird.mp3"
+    }
+  }
+}

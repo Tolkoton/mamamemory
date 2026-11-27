@@ -1,0 +1,32 @@
+# Spike 2026-11-27 (owner «ТТС перестав на 3.8 Medium»): scripts/time_transcribe.py, run by Sonko 16:05 UTC
+# Source: ~/sonko/done/2026-11-27-mamamemory-time-transcribe-medium.md (exit 0)
+as deployed       01.ogg   1.9s  Передзвонити пані Шмід щодо аналізу HbA1c у четвер о 10:00.
+as deployed       02.ogg   2.2s  У пані Müller TSH 4,9, повторити через 6 тижнів.
+as deployed       03.ogg   2.0s  Записати пана Бекера на УЗД щитоподібної залози в лікарні Sankt Katharinen
+as deployed       04.ogg   1.8s  Пані Шнайдер принесла Arztbrief з кардіології, переглянути дозування Ramipril.
+as deployed       05.ogg   1.5s  Зараз я працюю над договором купівлі городу. Пункт сім - про межі ділянки.
+as deployed       06.ogg   1.8s  Треба цього тижня купити насіння, подзвонити нотаріусу і забрати Überweisung для
+as deployed       07.ogg   2.1s  Ферритин у пані Koch 8, призначити залізо і контроль через 3 місяці.
+as deployed       08.ogg   1.4s  Що я робила з договором учора ввечері?
+as deployed       09.ogg   2.0s  Вітамін D 23 у пана Цімермана продовжити Vigantol
+as deployed       10.ogg   1.4s  Пані Meyer і пані Meier - різні пацієнтки, не переплутайте аналізи.
+thinking minimal  01.ogg   2.2s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  02.ogg   3.0s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  03.ogg   2.9s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  04.ogg   3.0s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  05.ogg   3.1s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  06.ogg   2.9s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  07.ogg   3.0s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  08.ogg   2.9s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  09.ogg   2.9s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking minimal  10.ogg   2.9s  ERROR ClientError: 400 INVALID_ARGUMENT. {'error': {'code': 400, 'message': 'Thi
+thinking medium   01.ogg   6.2s  Передзвонити пані Schmidt щодо аналізу HbA1c у четвер о десятій.
+thinking medium   02.ogg  15.7s  У пані Müller TSH 4,9, повторити через шість тижнів.
+thinking medium   03.ogg   2.0s  Записати пана Бекера на УЗД щитоподібної залози в лікарні Sankt Katharinen.
+thinking medium   04.ogg   2.9s  Пані Шнайдер принесла Arztbrief з кардіології, переглянути дозування Ramipril.
+thinking medium   05.ogg   2.1s  Зараз я працюю над договором купівлі городу. Пункт сім про межі ділянки.
+thinking medium   06.ogg   4.1s  Треба цього тижня купити насіння, подзвонити нотаріусу і забрати Überweisung для
+thinking medium   07.ogg   2.6s  Феритин у пані Кох вісім, призначити залізо і контроль через три місяці.
+thinking medium   08.ogg   2.8s  Що я робила з договором учора ввечері?
+thinking medium   09.ogg  23.5s  Вітамін D 23 у пана Zimmermann, продовжити Vigantol.
+thinking medium   10.ogg   8.2s  Пані Меєр і пані Майєр — різні пацієнтки, не переплутайте аналізи.

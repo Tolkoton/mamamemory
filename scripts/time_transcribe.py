@@ -1,6 +1,6 @@
-"""Time the transcription of the PoC 2 recordings: `speech` as deployed (transcribe = gemini-3.8-flash, no
-thinking level) and the same model with the lowest thinking levels.
-Prints seconds per call and the heard text.
+"""Time the transcription of the PoC 2 recordings: `speech` as deployed (transcribe = gemini-3.8-flash `low`)
+and the same model with other thinking levels — `medium` is the owner's 2026-11-27
+«ТТС перестав на 3.8 Medium». Prints seconds per call and the heard text.
 
     GCP_PROJECT=pocket-lawyer-431614 VERTEX_LOCATION=eu uv run python scripts/time_transcribe.py
 """
@@ -16,11 +16,11 @@ from google import genai
 from mamamemory.config import DEFAULT_MODELS, Config, ModelChoice
 from mamamemory.integrations.ai import speech
 
-FILES = sorted(Path("poc/out/poc2-audio").glob("*.ogg"))[:4]
+FILES = sorted(Path("poc/out/poc2-audio").glob("*.ogg"))
 VARIANTS = {
     "as deployed": DEFAULT_MODELS["transcribe"],
     "thinking minimal": ModelChoice(DEFAULT_MODELS["transcribe"].model, "minimal"),
-    "thinking low": ModelChoice(DEFAULT_MODELS["transcribe"].model, "low"),
+    "thinking medium": ModelChoice(DEFAULT_MODELS["transcribe"].model, "medium"),
 }
 
 
