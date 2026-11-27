@@ -1367,7 +1367,26 @@ def _parse_tasks(ai: AI, text: str, now: datetime, tz: ZoneInfo) -> list[dict[st
     answer = ai.generate_json("parse_task", _task_prompt(text, now, tz), TASKS_SCHEMA)
     raw = answer.get("tasks")
     items = raw if isinstance(raw, list) else ([answer] if answer.get("title") else [])
-    return [d for d in (_task_draft(item, text) for item in items if isinstance(item, dict)) if d["title"]]
+    drafts = [d for d in (_task_draft(item, text) for item in items if isinstance(item, dict)) if d["title"]]
+    return _one_per_start(drafts)
+
+
+def _one_per_start(drafts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Справи з тим самим початком — одна подія з обома назвами (J-5 1c, 3e; відгук 006: зустріч і місце)."""
+    merged: list[dict[str, Any]] = []
+    by_start: dict[str, dict[str, Any]] = {}
+    for draft in drafts:
+        start = draft["start_local"]
+        if start is None or start not in by_start:
+            merged.append(draft)
+            if start is not None:
+                by_start[start] = draft
+            continue
+        first = by_start[start]
+        first["title"] = f"{first['title']}, {draft['title']}"
+        named = [m for m in (first["duration_min"], draft["duration_min"]) if m is not None]
+        first["duration_min"] = max(named) if named else None
+    return merged
 
 
 def _task_draft(item: dict[str, Any], text: str) -> dict[str, Any]:
@@ -1410,7 +1429,9 @@ def _task_prompt(text: str, now: datetime, tz: ZoneInfo) -> str:
     )
     return (
         "Мама надиктувала одну чи кілька задач. "
-        'Кожна окрема дія — окрема задача ("купити ліки і хліб" — дві). '
+        'Кожна окрема дія — окрема задача ("купити ліки і хліб" — дві), '
+        "але одна зустріч з людиною чи місцем — одна задача, місце в назві "
+        '("об 11-й Ганна, ми їдемо у Фрайбург" — одна: "Зустріч з Ганною, Фрайбург"). '
         "Для кожної: title — коротка назва з великої літери; "
         "needs_time — true для дзвінків, візитів, зустрічей, роботи, будь-чого, що робиться в певний час; "
         "false лише для покупок і дрібних справ, які мама робить «колись»; "
