@@ -1,6 +1,6 @@
 // app.js — S3: розмова в застосунку. Показує відповіді й план, кнопку «так» під планом (і під «Створити справу?», F3) з `reply_to`
 // свого повідомлення. Поля для набору немає (C8): `send(text)` кличе голос (S2) або tracer з DevTools.
-import { clarifyButtons, nextReplyTo, sendMessage, yesButton } from "/message.js";
+import { clarifyButtons, nextReplyTo, noButton, sendMessage, yesButton } from "/message.js";
 import { uploadFile } from "/upload.js";
 import { speak } from "/speak.js";
 import { makePlay } from "/player.js";
@@ -169,6 +169,8 @@ function show(reply) {
   const targets = [];
   const button = yesButton(reply);
   if (button) targets.push({ label: "так", url: button.url, body: button.body });
+  const no = noButton(reply, conversationId);
+  if (no) targets.push(no);
   for (const choice of clarifyButtons(reply, conversationId)) targets.push(choice);
   if (rows.length === 0) for (const choice of documentButtons(reply)) targets.push(choice);
   const elements = targets.map((target) => {
@@ -197,7 +199,9 @@ async function pressed(press, target, questionText) {
   emit({ type: "execute_start" });
   // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
   if (target.label === "так") status.textContent = pendingText(questionText || "");
-  const answer = await press(target.url, withShown(target.body, cards));
+  // Кнопка-фраза («ні» під пропозицією) — новий `message_id` у мить натиску, як у кожного повідомлення.
+  const body = target.url === "/api/message" ? { ...target.body, message_id: crypto.randomUUID() } : target.body;
+  const answer = await press(target.url, withShown(body, cards));
   status.textContent = "";
   if (answer === null) return;
   // Збій — кнопки цього повідомлення лишаються живими (one-message): не робити їх старими.

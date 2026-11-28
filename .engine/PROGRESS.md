@@ -849,6 +849,14 @@
 - P-EDIT-LITE verified: спайк `poc/spike_answer_plan.py` 51/51 на `gemini-3.5-flash-lite`.
 - Власник 2026-11-28 (картка 1711, «б»): технічні зауваження закриває агент; четвертий свіжий читач — PASS;
   печатка `REVISE REVISE REVISE PASS` 2026-11-28.
+- Тести контракту — незалежний тестувальник, 38 (Q1–Q3 відповіли з контракту), запечатані, коміт `8f6c1da`.
+- Код 2026-11-28: `planning.answer_plan` (слова «так» / «ні» / «що?» без моделі, `ANSWER_SCHEMA`, правки `end` і
+  `duration`, `misses` / `declined_at` / `passed_at` через `_transact` «mark»), покинута чернетка в `start`, звіт із
+  рядками подій (AC-3); `assistant`: `plan` у `PENDING_KINDS`, без `yes` / `edit` під `plan`; `shown_titles` і його
+  тест прибрано; сторінка: `noButton`, «Записую…». 36/36 тестів контракту зелені, 165 node, ruff, mypy чисті.
+- Чекає: 47 запечатаних тестів 16 slices закріплюють стару поведінку, яку контракт міняє, — пакети supersede
+  `.engine/testing/plan-edit-exits-supersede-*.md`; тестувальник і аудит недоступні до 05:00 UTC 2026-11-29 (ліміт
+  витрат агентів).
 
 ## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (SEALED 2026-11-28)
 

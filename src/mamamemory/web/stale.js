@@ -9,6 +9,8 @@ const ACTIONS = [
 
 /** Що зараз виконується — за першим із дієслів у тексті питання (звіт чи збій перед ним не заважають). */
 export function pendingText(questionText) {
+  // Пропозиція плану («… Записати?», plan-edit-exits AC-3) — раніше за дієслова в назвах задач.
+  if (questionText.trim().endsWith("Записати?")) return "Записую…";
   let found = null;
   for (const [verb, doing] of ACTIONS) {
     const at = questionText.indexOf(verb);

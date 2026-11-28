@@ -79,7 +79,7 @@ class EditAI(TimedAI):
             if self.during_edit is not None:
                 hook, self.during_edit = self.during_edit, None
                 hook()
-            return dict(self.edit, number=self._number(prompt))
+            return _answer_schema(dict(self.edit, number=self._number(prompt)))
         return super().generate_json(task_type, prompt, schema)
 
     def _number(self, prompt: str) -> int | None:
@@ -115,9 +115,12 @@ class Editing(WithTasks):
         )
 
     def edit_plan(self, plan_id: str, text: str = "правка", now: datetime = NOW) -> Reply:
-        return planning.edit_plan(
+        """Правка плану — тепер через `planning.answer_plan` (plan-edit-exits злив `edit_plan` у нього)."""
+        draft = self.store.get(self.session.account_id, planning.DRAFT_PATH) or {}
+        answered = planning.answer_plan(
             self.session,
             plan_id,
+            draft.get("fingerprint"),
             text,
             ai=cast(AI, self.ai),
             calendar=cast(GoogleWork, self.calendar),
@@ -125,6 +128,8 @@ class Editing(WithTasks):
             now=now,
             config=self.config,
         )
+        assert answered is not None, "a plan edit passed the phrase on"
+        return answered
 
     def edit(
         self,
@@ -169,3 +174,13 @@ def editing(
         False,
         use_tasks,
     )
+
+
+def _answer_schema(old: dict[str, Any]) -> dict[str, Any]:
+    """Відповідь старої схеми правки (`kind` — вид правки чи `none`) у схемі `ANSWER_SCHEMA` plan-edit-exits:
+    `kind: edit` з `op` — той самий вид; `none` — `unclear`."""
+    kind = old.get("kind")
+    fields = {k: v for k, v in old.items() if k != "kind"}
+    if kind in (None, "none"):
+        return fields | {"kind": "unclear", "op": None}
+    return fields | {"kind": "edit", "op": kind}

@@ -93,7 +93,9 @@ def handle_message(
     deadline = deadline or now + timedelta(seconds=config.request_timeout_s - 2 * config.call_timeout_s)
     clock = clock or (lambda: now)
     if reply_to is not None and reply_to.kind in PENDING_KINDS:
-        pending = answer_pending(session, reply_to, text, store=store, calendar=calendar, now=now, ai=ai)
+        pending = answer_pending(
+            session, reply_to, text, store=store, calendar=calendar, now=now, ai=ai, config=config
+        )
         trace.step("pending", None, "answered" if pending is not None else "passed")
         if pending is not None:
             return pending
@@ -134,8 +136,7 @@ def handle_message(
                 deadline=deadline, clock=clock,
             )  # fmt: skip
         reply_to = None
-    on_plan = reply_to is not None and reply_to.kind == "plan"
-    titles = planning.shown_titles(session, reply_to.id, store=store) if reply_to and on_plan else []
+    titles: list[str] = []  # під пропозицією фраза сюди не доходить (plan-edit-exits: одна точка розбору)
     on_case = reply_to is not None and reply_to.kind == "case"
     asked_question = cases.asked_text(session, store, reply_to.id) if reply_to and on_case else None
     prompt = _route_prompt(text, reply_to, titles, asked_question)
@@ -165,9 +166,17 @@ def answer_pending(
     calendar: GoogleWork,
     now: datetime,
     ai: AI | None = None,
+    config: Config | None = None,
 ) -> Reply | None:
     """Крок 1 порядку маршрутизації (F6): відповідь на питання дії — `actions.answer`; на питання документів —
     `documents.answer` (show-document); `None` — не відповідь (питання знято, фраза йде далі)."""
+    if reply_to.kind == "plan":
+        if ai is None or config is None:
+            return None
+        return planning.answer_plan(
+            session, reply_to.id, reply_to.fingerprint, text, ai=ai, calendar=calendar, store=store, now=now,
+            config=config,
+        )  # fmt: skip
     if reply_to.kind in DOCUMENT_KINDS:
         if ai is None:
             return None
@@ -176,7 +185,7 @@ def answer_pending(
 
 
 DOCUMENT_KINDS = ("document_choose", "document_case")
-PENDING_KINDS = ("action", *DOCUMENT_KINDS)
+PENDING_KINDS = ("action", "plan", *DOCUMENT_KINDS)
 TOOLS_RULE = (
     "викликай інструмент, коли фраза просить одне з того, що вміють інструменти; "
     "коли фраза двозначна чи ні про що з цього — нічого не відповідай"
@@ -283,14 +292,6 @@ def _dispatch(
         )
     if reply_to is not None and on_case and intent in CASE_ANSWERS:
         return _case_answer(intent, session, reply_to.id, text, ai, store, now, config, deadline, clock)
-    if intent == "yes" and reply_to is not None and reply_to.kind == "plan" and reply_to.fingerprint:
-        return planning.confirm(
-            session, reply_to.id, reply_to.fingerprint, calendar=calendar, store=store, now=now, config=config
-        )
-    if intent == "edit" and reply_to is not None and reply_to.kind == "plan":
-        return planning.edit_plan(
-            session, reply_to.id, text, ai=ai, calendar=calendar, store=store, now=now, config=config
-        )
     if intent in ("new_task", "plan_week"):
         return planning.start(
             session, text, ai=ai, calendar=calendar, store=store, now=now, config=config,
@@ -346,8 +347,6 @@ OPTION_SCHEMA: dict[str, Any] = {
 
 def allowed(reply_to: ReplyTo | None) -> list[str]:
     """Наміри, на які `handle_message` діє за цього `reply_to` (варіанти уточнення, clarify)."""
-    if reply_to is not None and reply_to.kind == "plan":
-        return [*ALWAYS, "yes", "edit"]
     if reply_to is not None and reply_to.kind == "case":
         return [*ALWAYS, *CASE_ANSWERS[1:]]
     return list(ALWAYS)

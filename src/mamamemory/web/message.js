@@ -14,6 +14,13 @@ export function yesButton(reply) {
 
 /** Кнопки під уточненням (clarify): фраза варіанта → POST /api/clarify {clarify_id, option}. З `conversation`
  * (recent-turns) кнопки під питанням дії несуть id розмови. */
+/** Кнопка «ні» під пропозицією плану (plan-edit-exits): те саме, що сказати «ні» — фраза «ні» з `reply_to`
+ *  цієї пропозиції; `message_id` додає натиск. Без пропозиції — `null`. */
+export function noButton(reply, conversation) {
+  if (!reply || !reply.plan || !reply.question) return null;
+  return { label: "ні", url: "/api/message", body: { text: "ні", reply_to: nextReplyTo(reply), conversation } };
+}
+
 export function clarifyButtons(reply, conversation) {
   if (reply.question && reply.question.kind === "action" && Array.isArray(reply.choices)) {
     // Питання дії (F6 S3a): «так» / «ні» → POST /api/action/answer.
