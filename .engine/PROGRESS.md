@@ -864,3 +864,9 @@
 - 2067 pytest, 163 node, ruff, mypy чисті. Аудит PASS `20261127T235242Z-5020f7`, коміт `8452b45`.
 - Smoke: PENDING — запит Сонькові `~/sonko/requests/2026-11-28-mamamemory-row-press-deploy.md` (eval, викладка, тег
   `press-8452b45`, `scripts/smoke_row_press.py`).
+
+## Slice перемальовування всіх карток і зайнятість — redraw-all (CONTRACT PARKED — owner decision)
+
+- Фіча f9-buttons, S3. Контракт `.engine/slices/redraw-all.md`: три кола критика (r1, r2 — технічні REVISE,
+  виправлено; r3 — ESCALATE:PRODUCT_DECISION: вчорашня картка дня в розмові). Картка
+  `tasks/blocked/1712-open-item-redraw-all-stale-day-card.md`, порада — А (не перемальовувати).
