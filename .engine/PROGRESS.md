@@ -841,13 +841,14 @@
 - Прогін Сонька: запит `~/sonko/requests/2026-11-26-mamamemory-e2e-seam-2-run.md` (J-1, J-2, J-4 на `e2e-<sha7>`);
   до відповіді `src/` і `e2e/` не змінюються.
 
-## Slice одна точка розбору під пропозицією, правка кінця, виходи — plan-edit-exits (CONTRACT PARKED — owner review)
+## Slice одна точка розбору під пропозицією, правка кінця, виходи — plan-edit-exits (IN PROGRESS)
 
 - Фіча f10-add-proposal, S1, TRACER BULLET. Контракт `.engine/slices/plan-edit-exits.md`: три кола критика (PASS у
   третьому), троє свіжих читачів — по ваді кожен, усі виправлено; `stage.py route REVISE REVISE REVISE` → park, картка
   `tasks/blocked/1711-open-item-plan-edit-exits-cold-reader-park.md`.
 - P-EDIT-LITE verified: спайк `poc/spike_answer_plan.py` 51/51 на `gemini-3.5-flash-lite`.
-- Далі: незалежні від S1 slices f10 — S3 when-exits.
+- Власник 2026-11-28 (картка 1711, «б»): технічні зауваження закриває агент; четвертий свіжий читач — PASS;
+  печатка `REVISE REVISE REVISE PASS` 2026-11-28.
 
 ## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (CONTRACT PARKED — owner review)
 

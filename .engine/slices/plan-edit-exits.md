@@ -56,7 +56,7 @@ UTC: чотири «Не зрозуміла правку», «ні» — «Не 
      `Question` і `plan`), не `PLAN_SHOWN` (не промах);
   3. інакше один виклик `ai.generate_json("parse_edit", …, ANSWER_SCHEMA)`: `kind` — `edit` | `add` | `new_command`
      | `unclear`; для `edit` — `number`, `op` (`move`, `end`, `duration`, `not_before`, `remove`, `untimed`), `day`,
-     `start_local`, `end_local` (HH:MM), `duration_min`, `not_before_local`;
+     `start_local` (YYYY-MM-DDTHH:MM, як `EDIT_SCHEMA`), `end_local` (HH:MM), `duration_min`, `not_before_local`;
   4. `edit`, що застосовується (`_edit_task`), → `misses = 0`, новий показ (`_after_edit`, як сьогодні); `end` —
      кінець того самого дня, пізніше початку; `duration` — хвилини > 0; `edit`, що не застосовується (нема
      номера, кінець не пізніше початку), рахується як `unclear`;
@@ -184,6 +184,8 @@ UTC: чотири «Не зрозуміла правку», «ні» — «Не 
 ## Critic notes (non-blocking)
 - r1: «Записую…» — `stale.js` ACTIONS не знав «Записати» (додано в Seam); слова «так» — ціла фраза (додано); поріг
   eval — 3/3 (додано); рядок «ні» — контракт сторінки й сервера (додано); сірий текст — відкладено до S7.
+- cold-reader 4 (PASS): формат `start_local` уточнено (YYYY-MM-DDTHH:MM, як `EDIT_SCHEMA`); у eval — і нерозбірлива
+  правка, що звучить як справа (`add`-хиба).
 - cold-reader 3 (REVISE): текст `NOT_ACTUAL` процитовано хибно — виправлено на «Це питання вже не актуальне.»;
   примітки: `_transact` для полів чернетки, `fingerprint = None`, підказка спайку — частина передумови, `edit_plan`
   зливається в `answer_plan`, кілька рядків у «Не виходить», `misses` після `add`.
