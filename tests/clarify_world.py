@@ -58,6 +58,7 @@ class ClarifyCaseAI(QuestionAI):
         super().__init__()
         self.route_answer: dict[str, Any] | None = None
         self.option: int | None = None
+        self.plan_answer: dict[str, Any] | None = None
 
     def unsure(self, *options: Any) -> None:
         self.route_answer = {"intent": "unsure", "options": list(options)}
@@ -66,7 +67,24 @@ class ClarifyCaseAI(QuestionAI):
         self.route_answer = None
         self.intent = intent
 
+    def passes_plan(self) -> None:
+        """`parse_edit` (plan-edit-exits, `ANSWER_SCHEMA`) reads every phrase under the plan as
+        `new_command`."""
+        self.plan_answer = {
+            "kind": "new_command",
+            "number": None,
+            "op": None,
+            "day": None,
+            "start_local": None,
+            "end_local": None,
+            "duration_min": None,
+            "not_before_local": None,
+        }
+
     def _answer(self, task_type: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        if task_type == "parse_edit" and self.plan_answer is not None:
+            self.calls.append(task_type)
+            return copy.deepcopy(self.plan_answer)
         if task_type == "route" and self.route_answer is not None:
             self.calls.append(task_type)
             return copy.deepcopy(self.route_answer)

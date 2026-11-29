@@ -4,7 +4,8 @@ contract `.engine/slices/sign-out-phrase.md`, and the file is sealed only after 
 Written by the slice tester from the sealed contract and the public signatures, without the code.
 - Q1: «відповідь — рівно `SIGN_OUT_TEXT`» (I1) and «та сама відповідь» (Seam 2) — the whole reply is
   `Reply(SIGN_OUT_TEXT)` under every `reply_to` (no question, plan, buttons, card, documents), not just
-  its text.
+  its text. Under a `plan` question (plan-edit-exits) the phrase is `new_command` to `answer_plan` and goes
+  the path without a question, so the reply is the same `Reply(SIGN_OUT_TEXT)`.
 - Q2: the route prompt carries the Seam's line «sign_out — …» word for word, before «other — щось інше.».
 """
 

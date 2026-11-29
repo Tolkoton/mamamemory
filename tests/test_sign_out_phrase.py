@@ -6,6 +6,10 @@ Written by the slice tester from the sealed contract `.engine/slices/sign-out-ph
 Every expected text is written by hand from the contract. The readings that depend on a question to the
 contract (the whole reply under every `reply_to`, the hint line word for word) live in
 `tests/test_sign_out_phrase_disputed.py`.
+
+Superseded in part by `.engine/slices/plan-edit-exits.md`: under a `plan` question the phrase goes to
+`planning.answer_plan` first, which reads a sign-out request as `new_command` and passes it on
+(`sign_out_phrase_world.plan_question`).
 """
 
 import json
@@ -185,6 +189,11 @@ def test_I1_a_sign_out_phrase_never_changes_the_sign_in_and_does_nothing_beyond_
         other = run(state, flag=flag, intent="other", phrase=phrase, times=times)
         where = (state, "flag" if flag else "no flag", phrase, times)
         assert "route" in sign.models, (where, "the phrase never reached the route", sign.models)
+        if state == "plan question":
+            # plan-edit-exits: «`reply_to.kind == "plan"` — у точці `PENDING_KINDS` (до циклу й `route`)»
+            # — the phrase is read by `answer_plan` first (`new_command`), then goes the path without
+            # a question.
+            assert sign.models[0] == "parse_edit", (where, sign.models)
         assert text_of(sign.reply) == SIGN_OUT, (where, sign.reply)
         assert sign.signed_out is None, (where, sign.signed_out)
         assert sign.documents == other.documents, where

@@ -4,6 +4,10 @@ choice «на час», writing in two steps, Seam 2, Seam 3, I1, I2.
 Written by the slice tester from the sealed contract `.engine/slices/google-tasks.md`, without the code.
 `NOW` is Monday 9 November 2026, 10:07 Berlin (CET, UTC+1): the first free step is 10:15 Berlin = 09:15Z.
 Every time below is written by hand in UTC.
+The answer after a write is superseded by `.engine/slices/plan-edit-exits.md`:
+«Після запису однієї події: `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»`
+(рядок пропозиції без «Пропоную»), AC-3; кілька — рядок на кожну через «; », як рядки пропозиції J-5 S3.»
+The rows are written by hand in Berlin time; their order is not fixed here.
 """
 
 import contextlib
@@ -43,7 +47,6 @@ from tests.several_tasks_world import (
     SEEDS,
     SISTER,
     TASKS_LATER,
-    WRITTEN,
     ask_named,
     items,
     task,
@@ -52,6 +55,12 @@ from tests.test_config import _environ
 from tests.test_one_task_google_work import Transport
 from tests.test_one_task_http import FAILED, SUB, Clock, FakeGoogle
 from tests.test_one_task_planning import NOW, instant, shown
+
+REPORTED = "Записала в календар: "
+ROW_NOTARY = "понеділок, 9 листопада, 10:15–10:45 — подзвонити нотаріусу"
+ROW_MEDICINE = "понеділок, 9 листопада, 10:45–11:15 — купити ліки"
+ROW_BILLS = "понеділок, 9 листопада, 11:15–12:15 — оплатити світло"
+"""The rows of the written events of `bills_timed`: two 30-minute tasks from 10:15 Berlin, then the hour."""
 
 LATER = NOW + timedelta(seconds=45)
 """Past REQUEST_TIMEOUT_S (30 s): a write left in «записується» is stale."""
@@ -68,6 +77,16 @@ def at(reply: Reply, title: str) -> tuple[datetime, datetime]:
     assert title in shown_items, f"{title!r} is not among the plan's items: {shown_items!r}"
     start, end = shown_items[title]
     return instant(start), instant(end)
+
+
+def written_rows(text: str) -> set[str]:
+    """The event rows of the answer after a write (plan-edit-exits), the Tasks lines left out."""
+    assert text.startswith(REPORTED), f"not a report of a write: {text!r}"
+    body = text[len(REPORTED) :].replace(TASKS_LATER, "").replace(TO_TASKS, "").strip()
+    assert body.endswith("."), f"the report ends with a full stop: {text!r}"
+    rows = body[:-1].split("; ")
+    assert len(rows) == len(set(rows)), f"a row is repeated: {text!r}"
+    return set(rows)
 
 
 def two_and_bills(*more: TaskItem) -> WithTasks:
@@ -123,7 +142,7 @@ def test_without_use_tasks_tasks_are_neither_read_nor_written() -> None:
     plan_id, fingerprint = shown(reply)
     assert BILLS not in reply.text
     done = w.confirm(plan_id, fingerprint)
-    assert done.text.startswith(WRITTEN)
+    assert written_rows(done.text) == {ROW_NOTARY}
     assert TASKS_LATER in done.text
     assert w.tc.list_calls == 0
     assert w.tc.inserted == [] and w.tc.insert_task_calls == 0
@@ -219,7 +238,7 @@ def test_seam3_only_timed_choice_asks_its_duration_then_makes_an_event_and_close
     assert at(reply, BILLS) == (utc(9, 10, 15), utc(9, 11, 15))
     plan_id, fingerprint = shown(reply)
     done = w.confirm(plan_id, fingerprint)
-    assert done.text.startswith(WRITTEN)
+    assert written_rows(done.text) == {ROW_NOTARY, ROW_MEDICINE, ROW_BILLS}
     assert TASKS_LATER not in done.text
     assert sorted((e.title, e.start, e.end) for e in w.tc.created) == sorted(
         [
@@ -283,7 +302,7 @@ def test_yes_writes_all_events_then_closings_then_new_tasks() -> None:
     assert ("close", "tk-1") in w.tc.log
     assert w.tc.inserted == [SEEDS]
     assert w.find(SEEDS)["written"]["tasks_id"] == "new-1"
-    assert done.text.startswith(WRITTEN)
+    assert written_rows(done.text) == {ROW_NOTARY, ROW_MEDICINE, ROW_BILLS}
     assert TO_TASKS in done.text
     assert TASKS_LATER not in done.text
     assert done.plan is None

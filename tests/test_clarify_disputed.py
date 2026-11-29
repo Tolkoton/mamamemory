@@ -34,6 +34,8 @@ def flat(text: str) -> str:
 
 
 def test_Q1_route_schema_options_lists_only_the_intents_allowed_for_the_reply_to() -> None:
+    # Superseded by plan-edit-exits: «`route` під `plan` більше не вибирає `yes` / `edit`: `allowed()` без
+    # гілки `plan`» — under a plan the options are those of no `reply_to`.
     expected = {
         None: {
             "new_task",
@@ -47,8 +49,6 @@ def test_Q1_route_schema_options_lists_only_the_intents_allowed_for_the_reply_to
             "tasks",
         },
         "plan": {
-            "yes",
-            "edit",
             "new_task",
             "plan_week",
             "schedule",

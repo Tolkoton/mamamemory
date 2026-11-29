@@ -201,11 +201,22 @@ def plan_on_record(scene: PhraseScene) -> Question | None:
     return None
 
 
+def plan_question(scene: PhraseScene) -> Question | None:
+    """A plan shown with «Записати?» and the phrase sent under it.
+
+    plan-edit-exits (Seam): under `plan` the phrase goes to `planning.answer_plan` first, whose
+    `parse_edit` reads a request to sign out as `new_command` («питання чи інше прохання») — `None`,
+    and the phrase goes the path without a question (`reply_to = None`)."""
+    question = scene.plan_shown()
+    scene.ai.passes_plan()
+    return question
+
+
 STATES: dict[str, Callable[[PhraseScene], Question | None]] = {
     "nothing": nothing,
     "asking draft, no reply_to": asking_draft,
     "plan shown, no reply_to": plan_on_record,
-    "plan question": PhraseScene.plan_shown,
+    "plan question": plan_question,
     "case question": PhraseScene.case_on_screen,
     "action question": PhraseScene.action_on_screen,
     "document case question": PhraseScene.document_case,

@@ -97,13 +97,20 @@ def test_seam1_clarify_document_holds_the_text_message_id_reply_to_and_options()
 
 
 def test_seam1_every_intent_is_named_by_its_phrase_where_it_is_allowed() -> None:
+    # Superseded by plan-edit-exits: «`route` під `plan` більше не вибирає `yes` / `edit`: `allowed()` без
+    # гілки `plan`». A phrase under the plan reaches the route only when `answer_plan` passes it on
+    # (`new_command`, then `reply_to = None`), so `yes` / `edit` are allowed under no `reply_to` and are no
+    # clarification.
     w, _ = seeded()
     w.pending_note("a1", SCHMIDT)
     plan_reply = w.plan.start()
     assert plan_reply.question is not None and plan_reply.question.kind == "plan", plan_reply
     plan_q = plan_reply.question
+    w.ai.passes_plan()
+    w.ai.unsure("yes", "edit")
+    cannot(w.say("двозначна фраза", "py", plan_q))
+    assert w.current() is None
     cases = [
-        (plan_q, "yes", "edit", "Не зовсім зрозуміла: погодитись чи змінити показаний план?"),
         (
             plan_q,
             "plan_week",
@@ -335,13 +342,27 @@ def test_seam2_choice_replays_the_effective_reply_to_and_replace_asking() -> Non
 # ------------------------------------------------------------------ invariants
 
 
+def settled(w: Clarify) -> dict[str, Any]:
+    """`everything_else` without the draft's `passed_at` / `misses`: plan-edit-exits — «`new_command` … →
+    чернетка `passed_at = now`, `misses = 0`, повертає `None`» — is `answer_plan`'s, not the
+    clarification's."""
+    state = w.everything_else()
+    if isinstance(state["draft"], dict):
+        state["draft"] = {k: v for k, v in state["draft"].items() if k not in ("passed_at", "misses")}
+    return state
+
+
 def test_I1_a_clarification_does_nothing_until_a_variant_is_chosen() -> None:
     # Scene A: a shown plan and a pending note; scene B: a plan asking its duration (that no word answers).
+    # Superseded by plan-edit-exits: under the plan a phrase reaches the route only after `answer_plan` passed
+    # it on (`new_command` → `reply_to = None`), and «`route` під `plan` більше не вибирає `yes` / `edit`», so
+    # `edit` is no valid option there any more.
     a, _ = seeded()
     a.pending_note("a1", SCHMIDT)
     plan_reply = a.plan.start()
     assert plan_reply.question is not None
     plan_q = plan_reply.question
+    a.ai.passes_plan()
     b, _ = seeded()
     b.ai.task = dict(b.ai.task, duration_min=None)
     duration_reply = b.plan.start()
@@ -364,16 +385,18 @@ def test_I1_a_clarification_does_nothing_until_a_variant_is_chosen() -> None:
     ]
     n = 0
     for w, reply_tos in scenes:
-        before = w.everything_else()
+        before = settled(w)
         acting = sum(w.ai.count(t) for t in ("parse_task", "classify_case", "describe_case", "name_case"))
         for reply_to in reply_tos:
             for options in option_sets:
                 n += 1
                 w.ai.unsure(*options)
                 reply = w.say(f"двозначна фраза {n}", f"x{n}", reply_to)
-                if options in option_sets[:3] or (options == ["edit", "note"] and reply_to == plan_q):
+                if options in option_sets[:3]:
                     clarified(reply)
-                assert w.everything_else() == before, (reply_to, options)
+                else:
+                    assert reply.question is None or reply.question.kind != "clarify", (reply_to, options)
+                assert settled(w) == before, (reply_to, options)
         assert (
             sum(w.ai.count(t) for t in ("parse_task", "classify_case", "describe_case", "name_case"))
             == acting
