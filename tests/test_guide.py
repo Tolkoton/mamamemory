@@ -7,6 +7,7 @@ Written by the slice tester from the sealed contract `.engine/slices/guide.md`, 
 """
 
 from datetime import timedelta
+from typing import Any
 
 import requests
 
@@ -183,6 +184,19 @@ def test_seam2_help_answers_the_guide_writes_no_flag_and_changes_nothing() -> No
     assert guides(g.open(NOW + MINUTE).replies) == 1
 
 
+def settled_before(state: dict[str, Any]) -> dict[str, Any]:
+    """The state without the draft's `passed_at` / `misses`: plan-edit-exits — «`new_command` … → чернетка
+    `passed_at = now`, `misses = 0`» — is `answer_plan`'s, not the guide's."""
+    state = dict(state)
+    if isinstance(state["draft"], dict):
+        state["draft"] = {k: v for k, v in state["draft"].items() if k not in ("passed_at", "misses")}
+    return state
+
+
+def settled(g: Guide) -> dict[str, Any]:
+    return settled_before(g.everything_else())
+
+
 def test_seam2_help_under_a_case_question_or_a_plan_question_is_the_guide_too() -> None:
     g = Guide()
     g.pending_note("a1", SCHMIDT, NOW - HOUR)
@@ -190,8 +204,16 @@ def test_seam2_help_under_a_case_question_or_a_plan_question_is_the_guide_too() 
     before = g.everything_else()
     inserts = list(g.calendar.insert_calls)
     guide_reply(g.help("як з тобою працювати?", "h1", case_q("a1")))
-    guide_reply(g.help("допоможи", "h2", Question("plan", plan_id, fingerprint)))
     assert g.everything_else() == before
+    # Superseded by plan-edit-exits: «`reply_to.kind == "plan"` — у точці `PENDING_KINDS`
+    # (до циклу й `route`)»; «`new_command` (питання чи інше прохання …) → чернетка `passed_at = now`,
+    # `misses = 0`, повертає `None`»; «`None` — фраза не про пропозицію (нова команда): `handle_message`
+    # ставить `reply_to = None`». A help phrase under the plan question that `parse_edit` reads as
+    # `new_command` is the guide, as with no question.
+    g.ai.passes_plan()
+    guide_reply(g.help("допоможи", "h2", Question("plan", plan_id, fingerprint)))
+    assert "parse_edit" in g.ai.calls, g.ai.calls
+    assert settled(g) == settled_before(before)
     assert g.calendar.insert_calls == inserts
     assert g.flag() is None
 

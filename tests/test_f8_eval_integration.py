@@ -58,6 +58,7 @@ from tests.f8_eval_world import (
     when_scene,
 )
 from tests.json_retry_world import server_error
+from tests.plan_edit_exits_world import NEW_COMMAND
 from tests.when_answer_all_world import answer as when_answer
 
 REPO = Path(__file__).resolve().parents[1]
@@ -221,11 +222,15 @@ def test_the_step_input_of_every_kind_reaches_the_case_as_the_server_had_it_in_t
 ) -> None:
     when = when_scene(capsys, 1)
     loop = loop_scene(capsys, 2)
-    # «які в мене задачі?» under the plan the when answer proposed: the router gets that plan as reply_to.
+    # «які в мене задачі?» under the plan the when answer proposed. plan-edit-exits (sealed 2026-11-28):
+    # the phrase goes to `planning.answer_plan`; its `parse_edit` reads a new command, so the phrase takes
+    # the path without a question — the router gets `reply_to = None` («`None` → `route` з
+    # `reply_to = None`»).
     assert when.body is not None and when.body["question"]["kind"] == "plan", when.body
     plan_question = Question(
         when.body["question"]["kind"], when.body["question"]["id"], when.body["question"]["fingerprint"]
     )
+    when.server.model.answers["parse_edit"] = NEW_COMMAND
     when.server.model.answers["route"] = {"intent": "tasks"}
     when.server.message("які в мене задачі?", mid(5), reply_to=plan_question, conversation="c-when")
     under_plan = line_of(capsys, mid(5))
@@ -253,12 +258,16 @@ def test_the_step_input_of_every_kind_reaches_the_case_as_the_server_had_it_in_t
     assert deleted.input["zone"] == ZONE
     assert instant(deleted.input["now"]) == NOW + 2 * MINUTE
 
-    # `route` — the reply_to the router got, as {kind, id}; the plan's titles.
+    # `route` — the reply_to the router got (none: the plan's answer passed the phrase on), its titles and
+    # `asked` as the server's route step had them.
+    assert [call["type"] for call in under_plan["calls"]][:1] == ["parse_edit"], under_plan["calls"]
+    routed_step = step_named(under_plan, "route")["input"]
+    assert routed_step["reply_to"] is None, routed_step
     routed = cases[f"trace-{mid(5)}"]
     assert routed.kind == "route"
-    assert routed.input["reply_to"] == {"kind": "plan", "id": plan_question.id}
-    assert routed.input["titles"] == ["подзвонити нотаріусу"]
-    assert routed.input["asked"] == step_named(under_plan, "route")["input"]["asked"]
+    assert routed.input["reply_to"] is None
+    assert routed.input["titles"] == routed_step["titles"]
+    assert routed.input["asked"] == routed_step["asked"]
 
 
 def test_a_line_over_64_kb_is_cut_to_no_input_and_gives_no_case(
@@ -339,10 +348,14 @@ def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_ex
             return NO_CALL
         if _task_model(sent) == "parse_when":
             return model_text(when_answer(is_answer=False))
+        if _task_model(sent) == "parse_edit":
+            return model_text({"kind": "unclear"})
         return model_text({"intent": "other"})
 
     cases = dataset.load(dataset.seed_paths(REPO)) + dataset.corpus_cases()
-    assert {case.kind for case in cases} == {"route", "loop", "when"}
+    # plan-edit-exits (sealed 2026-11-28) adds the seed kind `plan_answer` («новий вид `plan_answer` чи
+    # наявний `when`»); every seed case of every kind replays with its input.
+    assert {case.kind for case in cases} == {"route", "loop", "when", "plan_answer"}
     judged: dict[str, bool] = {}
     for case in cases:
         client = FakeClient(answer)
@@ -360,6 +373,12 @@ def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_ex
                 case.input["memory"],
                 case.input["exchanges"],
             ), case.id
+        elif case.kind == "plan_answer":
+            # The phrase under the case's own proposal goes to the one `parse_edit` call; its kind is read.
+            assert outcome.got is not None and outcome.got["kind"] == "unclear", (case.id, outcome)
+            parsed = [sent for sent in client.models.sent if _task_model(sent) == "parse_edit"]
+            assert len(parsed) == 1, (case.id, client.models.sent)
+            assert case.phrase in parsed[0].text(), case.id
         elif outcome.got != {"not_answer": True}:
             # The clock reads some answers without the model: a task's times, in the case's own form.
             assert outcome.got is not None and set(outcome.got) == {"times"}, (case.id, outcome)
@@ -372,6 +391,9 @@ def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_ex
     assert judged["owner-not-an-answer-new-task"] is True
     assert judged["unrelated"] is True
     assert judged["one-row-card"] is False
+    assert judged["unclear-mmm"] is True
+    assert judged["spike-add-task"] is False
+    assert judged["trace-005-from-11-to-2"] is False
 
 
 # ------------------------------------------------------------------ acceptance criteria

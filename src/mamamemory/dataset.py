@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mamamemory import evaluation
 
-KINDS = ("route", "loop", "when")
+KINDS = ("route", "loop", "when", "plan_answer")
 TOP_KEYS = {"id", "kind", "phrase", "input", "expect", "source"}
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 MINUTE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
@@ -32,7 +32,7 @@ class DatasetError(ValueError):
 @dataclass(frozen=True)
 class Case:
     id: str
-    kind: Literal["route", "loop", "when"]
+    kind: Literal["route", "loop", "when", "plan_answer"]
     phrase: str
     input: dict[str, Any]
     expect: dict[str, Any] | None
@@ -44,7 +44,7 @@ def parse(obj: dict[str, Any], where: str) -> Case:
     problem = _problem(obj)
     if problem is not None:
         raise DatasetError(f"{where}: {problem}")
-    kind = cast(Literal["route", "loop", "when"], obj["kind"])
+    kind = cast(Literal["route", "loop", "when", "plan_answer"], obj["kind"])
     return Case(obj["id"], kind, obj["phrase"], obj["input"], obj["expect"], obj["source"])
 
 
@@ -171,6 +171,8 @@ def _expect_problem(kind: str, value: Any) -> str | None:
             and all(_substrings(parts) for parts in contain.values())
         )
         return None if lawful else "expect loop — {tool, args_contain: {arg: [підрядки]}} або {no_tool: true}"
+    if kind == "plan_answer":
+        return _plan_answer_problem(value)
     if value == {"not_answer": True}:
         return None
     times = value.get("times")
@@ -228,3 +230,31 @@ def _iana(name: str) -> bool:
     except (ZoneInfoNotFoundError, ValueError):
         return False
     return True
+
+
+PLAN_ANSWER_KINDS = ("edit", "add", "new_command", "unclear")
+
+
+def _kinds(value: Any, *, any_string: bool = False) -> bool:
+    """Непорожній список видів відповіді (чи, з `any_string`, будь-яких рядків — `task_id`)."""
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(v, str) and (any_string or v in PLAN_ANSWER_KINDS) for v in value)
+    )
+
+
+def _plan_answer_problem(value: dict[str, Any]) -> str | None:
+    """`expect plan_answer` — `{kind}` чи `{kind: edit, op?, fields?, applied?}` (`applied` — задачі після
+    правки: `{task_id: {start, minutes} | "removed"}`); `kind_in` — один з кількох видів, `keep` — задачі, що
+    лишаються в пропозиції (для нерозбірливої фрази, де безпечних прочитань кілька); `fields` — значення полів
+    відповіді `parse_edit` (рядок часу порівнюється за першими 16 символами, `YYYY-MM-DDTHH:MM`)."""
+    lawful = (
+        (value.get("kind") in PLAN_ANSWER_KINDS or _kinds(value.get("kind_in")))
+        and set(value) <= {"kind", "kind_in", "keep", "op", "fields", "applied"}
+        and (value.get("keep") is None or _kinds(value["keep"], any_string=True))
+        and (value.get("applied") is None or isinstance(value["applied"], dict))
+        and (value.get("op") is None or isinstance(value["op"], str))
+        and (value.get("fields") is None or isinstance(value["fields"], dict))
+    )
+    return None if lawful else "expect plan_answer — {kind, op?, fields?, applied?}"

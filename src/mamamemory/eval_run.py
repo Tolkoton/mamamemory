@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from google.oauth2.credentials import Credentials
 
@@ -33,7 +34,7 @@ from mamamemory.tools import Tool, ToolContext, ToolResult
 
 RESULTS = Path("evals") / "local" / "results"
 CLEAN_NAME = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{7}\.json")
-KINDS = ("route", "loop", "when")
+KINDS = ("route", "loop", "when", "plan_answer")
 
 
 class BaseError(ValueError):
@@ -160,8 +161,28 @@ def _when(case: Case, ai: WatchingAI, config: Config, deadline: datetime) -> Ste
     return {"times": {str(t["task_id"]): _times_row(t) for t in tasks}}, reply.text
 
 
+def _plan_answer(case: Case, ai: WatchingAI, config: Config, deadline: datetime) -> Step:
+    """Розбір фрази під показаною пропозицією (plan-edit-exits): той самий `parse_edit`, підказка й схема, що
+    `planning.answer_plan`, над чернеткою випадку."""
+    value = case.input
+    now = datetime.fromisoformat(value["now"])
+    prompt = planning._answer_prompt(value["draft"], case.phrase, now, ZoneInfo(value["zone"]))
+    answer = ai.generate_json("parse_edit", prompt, planning.ANSWER_SCHEMA)
+    edited = planning._edited(value["draft"], answer) if answer.get("kind") == "edit" else None
+    applied = {str(t["task_id"]): _applied_row(t) for t in edited} if edited is not None else None
+    return dict(answer) | {"applied": applied}, None
+
+
+def _applied_row(task: dict[str, Any]) -> Any:
+    """Задача після правки: прибрана — `"removed"`; інакше початок до хвилини й тривалість."""
+    if task.get("constraints", {}).get("removed"):
+        return "removed"
+    start = task.get("start_local")
+    return {"start": start[:16] if isinstance(start, str) else None, "minutes": task.get("duration_min")}
+
+
 _STEPS: dict[str, Callable[[Case, WatchingAI, Config, datetime], Step]] = {
-    "route": _route, "loop": _loop, "when": _when,
+    "route": _route, "loop": _loop, "when": _when, "plan_answer": _plan_answer,
 }  # fmt: skip
 
 
@@ -210,7 +231,32 @@ def right(case: Case, outcome: Outcome) -> bool:
         return bool(got.get("intent") == expect["intent"])
     if case.kind == "loop":
         return _loop_right(got, expect)
+    if case.kind == "plan_answer":
+        return _plan_answer_right(got, expect)
     return _when_right(got, expect)
+
+
+def _plan_answer_right(got: dict[str, Any], expect: dict[str, Any]) -> bool:
+    """Вид, вид правки (коли названо), кожне назване поле (час — до хвилини) і, коли названо, задачі після
+    правки (`applied`: те, що побачить мама, хоч яким `op` модель її назвала)."""
+    kinds = expect.get("kind_in") or [expect.get("kind")]
+    if got.get("kind") not in kinds or (expect.get("op") and got.get("op") != expect["op"]):
+        return False
+    applied = got.get("applied") or {}
+    if any(applied.get(task_id) == "removed" for task_id in expect.get("keep") or []):
+        return False
+    if got.get("kind") == "add" and expect.get("keep") and "add" not in kinds:
+        return False
+    if any(applied.get(task_id) != row for task_id, row in (expect.get("applied") or {}).items()):
+        return False
+    for key, want in (expect.get("fields") or {}).items():
+        value = got.get(key)
+        if isinstance(want, str) and isinstance(value, str):
+            if value[:16] != want[:16]:
+                return False
+        elif value != want:
+            return False
+    return True
 
 
 def _loop_right(got: dict[str, Any], expect: dict[str, Any]) -> bool:

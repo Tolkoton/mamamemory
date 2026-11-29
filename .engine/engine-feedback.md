@@ -113,3 +113,9 @@ From: lesson #a2a53200 (parked, eval-run-contract, 2026-11-20).
 operator_wait.sh exits 2 when .claude/project.env has no OPERATOR_REQUESTS_DIR; engine.py install could ask for it (mamamemory 2026-11-27: the first wait failed silently-ish, the second needed the env inline).
 
 From: lesson #7028833a (gate, row-press, 2026-11-27).
+
+## 2026-11-29 — slice-builder: перед «=== UNIT N COMPLETE ===» звіряти кожен рядок Exit criterion контракт
+
+slice-builder: перед «=== UNIT N COMPLETE ===» звіряти кожен рядок Exit criterion контракту (eval-випадки, супершиди, смоук) — mamamemory plan-edit-exits 2026-11-29: BLOCK #1 за забуті випадки evals/.
+
+From: lesson #992a1e9e (overseer, одна, 2026-11-29).

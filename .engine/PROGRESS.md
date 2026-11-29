@@ -841,7 +841,7 @@
 - Прогін Сонька: запит `~/sonko/requests/2026-11-26-mamamemory-e2e-seam-2-run.md` (J-1, J-2, J-4 на `e2e-<sha7>`);
   до відповіді `src/` і `e2e/` не змінюються.
 
-## Slice одна точка розбору під пропозицією, правка кінця, виходи — plan-edit-exits (IN PROGRESS)
+## Slice одна точка розбору під пропозицією, правка кінця, виходи — plan-edit-exits (CODE COMPLETE — SMOKE PENDING)
 
 - Фіча f10-add-proposal, S1, TRACER BULLET. Контракт `.engine/slices/plan-edit-exits.md`: три кола критика (PASS у
   третьому), троє свіжих читачів — по ваді кожен, усі виправлено; `stage.py route REVISE REVISE REVISE` → park, картка
@@ -854,9 +854,14 @@
   `duration`, `misses` / `declined_at` / `passed_at` через `_transact` «mark»), покинута чернетка в `start`, звіт із
   рядками подій (AC-3); `assistant`: `plan` у `PENDING_KINDS`, без `yes` / `edit` під `plan`; `shown_titles` і його
   тест прибрано; сторінка: `noButton`, «Записую…». 36/36 тестів контракту зелені, 165 node, ruff, mypy чисті.
-- Чекає: 47 запечатаних тестів 16 slices закріплюють стару поведінку, яку контракт міняє, — пакети supersede
-  `.engine/testing/plan-edit-exits-supersede-*.md`; тестувальник і аудит недоступні до 05:00 UTC 2026-11-29 (ліміт
-  витрат агентів).
+- 2026-11-29: 47 запечатаних тестів 16 slices переписав тестувальник (supersede, `.engine/testing/plan-edit-exits-
+  supersede-*.md`). Аудит 1 — BLOCK #1: не було випадків eval. Додано вид `plan_answer` (`dataset`, `eval_run`, перевіряє
+  задачі після правки) і посів `evals/plan-answer.jsonl` (22 випадки, `scripts/build_plan_answer_seed.py`) з фраз траси
+  005 і спайку. Перший живий прогін — 11 хибних з 63 на фразах траси («з 11:00 до 2:00», «… в неділю» як перенос,
+  «викинь 12-ту годину» без часу рядків); виправлено: перенос з названим кінцем бере й кінець, підказка — 24-годинний
+  кінець і час у рядках пропозиції; повторний прогін 63/63. Тести будівника `tests/test_plan_answer_eval.py`; supersede
+  `trace-candidates` (вид eval). 2106 pytest, 165 node.
+- Smoke: чекає — прогін eval і викладка Сонька.
 
 ## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (SEALED 2026-11-28)
 

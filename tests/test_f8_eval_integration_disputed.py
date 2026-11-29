@@ -26,6 +26,7 @@ from tests.f8_eval_world import (
     step_named,
     when_scene,
 )
+from tests.plan_edit_exits_world import NEW_COMMAND
 
 ROUTE_INPUT = {"reply_to", "titles", "asked"}
 
@@ -37,6 +38,9 @@ def test_q1_the_route_steps_input_and_its_case_carry_reply_to_titles_and_asked_o
     when = when_scene(capsys, 1)
     assert when.body is not None
     asked = when.body["question"]
+    # plan-edit-exits (sealed 2026-11-28): a phrase under the plan goes to `planning.answer_plan`; read as a
+    # new command (`parse_edit`, `ANSWER_SCHEMA`), it takes the path without a question, to the router.
+    when.server.model.answers["parse_edit"] = NEW_COMMAND
     when.server.model.answers["route"] = {"intent": "tasks"}
     when.server.message(
         "які в мене задачі?",

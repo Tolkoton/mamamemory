@@ -16,6 +16,9 @@ import requests
 from google.auth.transport.requests import AuthorizedSession
 from google.oauth2.credentials import Credentials
 
+from mamamemory import planning
+from mamamemory.config import Config
+from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.planning import schedule
 from mamamemory.replies import Question
@@ -252,22 +255,73 @@ PERIOD_TEXTS = {
 }
 
 
+NEW_COMMAND = {
+    "kind": "new_command",
+    "number": None,
+    "op": None,
+    "day": None,
+    "start_local": None,
+    "end_local": None,
+    "duration_min": None,
+    "not_before_local": None,
+}
+"""plan-edit-exits: `parse_edit` (`ANSWER_SCHEMA`) reads a schedule question under a plan as `new_command`."""
+
+
+class PlanScheduleAI(ScheduleAI):
+    """`ScheduleAI` that also makes a plan the lawful way (`parse_task`) and reads every phrase under it as
+    `new_command` (`parse_edit`)."""
+
+    def generate_json(self, task_type: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        if task_type == "parse_task":
+            self.prompts.setdefault(task_type, []).append(prompt)
+            return {"title": "подзвонити нотаріусу", "start_local": None, "duration_min": 30}
+        if task_type == "parse_edit":
+            self.prompts.setdefault(task_type, []).append(prompt)
+            return dict(NEW_COMMAND)
+        return super().generate_json(task_type, prompt, schema)
+
+
+def shown_plan(
+    calendar: AgendaCalendar, store: WriteLogStore, ai: PlanScheduleAI, now: datetime, config: Config
+) -> tuple[Question, set[str]]:
+    """A plan shown the lawful way (`planning.start`); its question and the store paths the plan wrote."""
+    reply = planning.start(
+        make_session(),
+        "у четвер подзвонити нотаріусу",
+        ai=cast(AI, ai),
+        calendar=cast(GoogleWork, calendar),
+        store=store,
+        now=now,
+        config=config,
+    )
+    assert reply.plan is not None, reply
+    question = Question("plan", reply.plan.plan_id, reply.plan.fingerprint)
+    assert reply.question == question, reply
+    paths = {path for _, path in store.writes}
+    store.writes.clear()
+    calendar.log.clear()
+    return question, paths
+
+
 def test_I1_schedule_writes_nothing_but_the_dismissal_of_an_asking_week_draft() -> None:
     # Superseded by plans-not-questions: reading Google Tasks is now part of the reply (when `use_tasks`);
     # writing to Calendar or Tasks is not, and Firestore gets nothing but the deletion of the week draft
     # «питаю» (`dismiss_asking`) under a `priorities` / `limits` reply_to — that exception is held by the
     # tests of plans-not-questions; the reply_tos here are none of those two, so nothing is written at all.
+    # Superseded by plan-edit-exits: «`reply_to.kind == "plan"` — у точці `PENDING_KINDS` (до циклу й
+    # `route`)». Under a plan question the phrase goes to `planning.answer_plan` first: with no draft of that
+    # `plan_id` it is «Це питання вже не актуальне.», «без змін»; under a plan shown the lawful way its
+    # `parse_edit` reads the schedule question as `new_command` («чернетка `passed_at = now`, `misses = 0`,
+    # повертає `None`») and the phrase goes the path without a question to `schedule`. That mark on the
+    # shown draft is `answer_plan`'s write, not the schedule's: nothing else is written.
     # Monday 9 November, 10:07 Berlin; an event on every day of this week and the next.
     now = utc(2026, 11, 9, 9, 7)
     events = [
         timed(f"Справа {d}", utc(2026, 11, d, 10), utc(2026, 11, d, 11), date(2026, 11, d))
         for d in range(9, 23)
     ] + [all_day("Відпустка", utc(2026, 11, 9, 23), utc(2026, 11, 11, 23), date(2026, 11, 10))]
-    reply_tos: list[Question | None] = [
-        None,
-        Question("plan", "plan-x", "fp-x"),
-        Question("case", "mat-x", None),
-    ]
+    reply_tos: list[Question | None] = [None, Question("case", "mat-x", None)]
     configs = [make_config(), replace(make_config(), use_tasks=True)]
     for config in configs:
         for reply_to in reply_tos:
@@ -282,6 +336,41 @@ def test_I1_schedule_writes_nothing_but_the_dismissal_of_an_asking_week_draft() 
                 assert calendar.writes() == [], (where, calendar.log)
                 assert store.writes == [], (where, store.writes)
                 assert reply.question is None and reply.plan is None
+        for text in PERIOD_TEXTS:
+            # A plan question with no draft of its `plan_id`: «Це питання вже не актуальне.», nothing written.
+            calendar = AgendaCalendar(BERLIN, *events)
+            store = WriteLogStore()
+            reply = message(
+                text,
+                calendar,
+                now,
+                reply_to=Question("plan", "plan-x", "fp-x"),
+                ai=PlanScheduleAI(),
+                store=store,
+                config=config,
+            )
+            missing = (config.use_tasks, "plan-x", text)
+            assert reply.text == "Це питання вже не актуальне.", (missing, reply.text)
+            assert calendar.writes() == [], (missing, calendar.log)
+            assert store.writes == [], (missing, store.writes)
+        for text, header in PERIOD_TEXTS.items():
+            # A plan shown the lawful way: the schedule question passes it by.
+            calendar = AgendaCalendar(BERLIN, *events)
+            store = WriteLogStore()
+            ai = PlanScheduleAI()
+            plan_q, plan_paths = shown_plan(calendar, store, ai, now, config)
+            reply = message(text, calendar, now, reply_to=plan_q, ai=ai, store=store, config=config)
+            passed = (config.use_tasks, "shown plan", text)
+            assert lines(reply)[0] == header, (passed, reply.text)
+            assert "подзвонити нотаріусу" not in reply.text.lower(), (passed, reply.text)
+            assert len(ai.prompts.get("parse_edit", [])) == 1, passed  # it went through answer_plan
+            assert calendar.writes() == [], (passed, calendar.log)
+            assert all(kind == "transact" and path in plan_paths for kind, path in store.writes), (
+                passed,
+                store.writes,
+                plan_paths,
+            )
+            assert reply.question is None and reply.plan is None
     for config in configs:
         for text in [*PERIOD_TEXTS, "що в мене заплановано?", "що в мене післязавтра?"]:
             calendar = AgendaCalendar(BERLIN)

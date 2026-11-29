@@ -122,8 +122,13 @@ def test_seam1_a_new_task_is_still_added_to_a_shown_plan() -> None:
         shown = w.add(task(SISTER, start_local=AT_TUESDAY_TEN, duration_min=None))
         assert shown.plan is not None and shown.question is not None, shown
         assert shown.question.kind == "plan", shown
+        if on_screen:
+            # plan-edit-exits: under the plan the phrase goes to `answer_plan`; `parse_edit` reads it as `add`
+            # (ще одна справа) and the phrase goes on, with `reply_to = None`, to `planning.start`.
+            w.ai.wants("add")
         say_bread(w, shown.question if on_screen else None)
         assert w.titles() == [SISTER, BREAD], on_screen
+        assert ("parse_edit" in w.ai.calls) == on_screen, (on_screen, w.ai.calls)
 
 
 def test_seam1_an_answer_to_the_asking_drafts_own_question_is_taken_as_before() -> None:

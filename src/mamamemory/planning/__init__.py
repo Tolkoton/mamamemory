@@ -1726,11 +1726,14 @@ def _edit_task(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[
     start_local, day = _start_local(answer.get("start_local")), _day(answer.get("day"))
     if start_local is not None:
         constraints.pop("not_before_local", None)
-        return _untied(task) | {
+        moved = _untied(task) | {
             "needs_time": True,
             "start_local": start_local,
             "constraints": constraints | {"day": start_local[:10]},
         }
+        # Перенос з названим кінцем («з 11:00 до 14:00 … в неділю», траса 005) — і кінець.
+        # Названий кінець, не пізніший за новий початок, — промах, не тиха стара тривалість.
+        return _resized(moved, "end", answer) if answer.get("end_local") else moved
     if day is not None:
         return _untied(task) | {
             "needs_time": True,
@@ -1764,9 +1767,20 @@ def _untied(task: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in task.items() if k not in ("from_now", "end_local")}
 
 
+def _listed_row(task: dict[str, Any]) -> str:
+    """Рядок пропозиції для моделі: назва і, коли час названо, «<день> HH:MM–HH:MM» — щоб «викинь 12-ту
+    годину» знайшла свій рядок (траса 005)."""
+    start = task.get("start_local")
+    if not start:
+        return str(task["title"])
+    begin = datetime.fromisoformat(start)
+    end = begin + timedelta(minutes=int(task.get("duration_min") or ADD_DEFAULT_MIN))
+    return f"{task['title']} — {begin.date().isoformat()} {begin:%H:%M}–{end:%H:%M}"
+
+
 def _answer_prompt(draft: dict[str, Any], text: str, now: datetime, tz: ZoneInfo) -> str:
     """Підказка `parse_edit` з визначеннями видів, як у спайку (`poc/spike_answer_plan.py`, 51/51)."""
-    listed = "\n".join(f"{n}. {t['title']}" for n, t in enumerate(_listed(draft), start=1))
+    listed = "\n".join(f"{n}. {_listed_row(t)}" for n, t in enumerate(_listed(draft), start=1))
     now = now.astimezone(tz)
     days = "; ".join(
         f"{WEEKDAYS[(now + timedelta(days=n)).weekday()]} — {(now + timedelta(days=n)).date().isoformat()}"
@@ -1784,7 +1798,9 @@ def _answer_prompt(draft: dict[str, Any], text: str, now: datetime, tz: ZoneInfo
         "end (новий кінець, «до 14-ї», «з 11-ї до 14-ї»), duration (тривалість, «на три години»), "
         "not_before, remove (прибрати "
         "рядок, зокрема за його годиною), untimed; day — YYYY-MM-DD; start_local — YYYY-MM-DDTHH:MM:SS, лише "
-        "якщо названо нову годину початку; end_local — HH:MM; duration_min — хвилини; "
+        "якщо названо нову годину початку; end_local — HH:MM у 24-годинному часі, пізніше за початок "
+        "(після початку 11:00 «до 2:00» — 14:00); "
+        "для move з названим кінцем — і end_local; duration_min — хвилини; "
         "not_before_local — HH:MM. Неназване — null.\n"
         f"Зараз {now.isoformat()}. Дні: {days}. Назва дня тижня без «наступного» — найближчий такий день, "
         "сьогоднішній теж.\n"
