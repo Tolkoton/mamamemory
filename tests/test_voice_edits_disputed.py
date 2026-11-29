@@ -10,23 +10,25 @@ from datetime import UTC, datetime
 from mamamemory.replies import Question
 from tests.several_tasks_world import MEDICINE, NOTARY, items, task
 from tests.test_one_task_planning import instant, make_config, shown
-from tests.voice_edits_world import editing
+from tests.voice_edits_world import editing, listed_number
 
 
 def utc(day: int, hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 11, day, hour, minute, tzinfo=UTC)
 
 
-def test_Q1_route_prompt_names_the_edit_hint() -> None:
-    """Q1: the hint «мама просить змінити показаний план» is given to the route model in these words."""
+def test_Q1_a_phrase_under_the_plan_goes_to_the_edit_parse_not_the_route() -> None:
+    """Q1, superseded by plan-edit-exits: the route no longer reads a phrase under the plan (`_route_prompt`
+    without `on_plan`); the phrase goes to one `parse_edit`, whose prompt numbers the unwritten tasks."""
     w = editing(task(NOTARY), task(MEDICINE))
     plan_id, fingerprint = shown(w.start())
-    w.ai.intent = "other"
+    w.ai.intent = "edit"
     w.message("перенеси нотаріуса на четвер", Question("plan", plan_id, fingerprint))
-    assert w.ai.route_prompts, "the route model was not asked"
-    prompt = w.ai.route_prompts[-1]
-    assert "edit" in prompt, prompt
-    assert "змінити показаний план" in prompt, prompt
+    assert w.ai.route_prompts == [], w.ai.route_prompts
+    assert w.ai.calls.count("parse_edit") == 1, w.ai.calls
+    prompt = w.ai.edit_prompts[-1]
+    assert listed_number(prompt, NOTARY) is not None, prompt
+    assert listed_number(prompt, MEDICINE) is not None, prompt
 
 
 def test_Q2_the_edit_parse_is_the_task_type_parse_edit_on_flash_lite() -> None:

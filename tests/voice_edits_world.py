@@ -23,7 +23,8 @@ from tests.google_tasks_world import TasksCalendar, TimedAI, WithTasks
 from tests.test_one_task_planning import NOW, make_config
 from tests.time_limits_world import RecordingStore
 
-NOT_UNDERSTOOD_EDIT = "Не зрозуміла правку, скажіть ще раз."
+NOT_UNDERSTOOD_EDIT = "Не зрозуміла правку. Скажіть, що змінити: час, назву чи прибрати."
+"""plan-edit-exits, Seam, step 6: the first miss under the plan (superseded the old «…, скажіть ще раз.»)."""
 PLAN_EMPTY = "План порожній — нічого записувати."
 
 
@@ -178,9 +179,12 @@ def editing(
 
 def _answer_schema(old: dict[str, Any]) -> dict[str, Any]:
     """Відповідь старої схеми правки (`kind` — вид правки чи `none`) у схемі `ANSWER_SCHEMA` plan-edit-exits:
-    `kind: edit` з `op` — той самий вид; `none` — `unclear`."""
+    `kind: edit` з `op` — той самий вид; `none` — `unclear`; `unclear`, `add`, `new_command` — як є,
+    без `op`."""
     kind = old.get("kind")
     fields = {k: v for k, v in old.items() if k != "kind"}
     if kind in (None, "none"):
         return fields | {"kind": "unclear", "op": None}
+    if kind in ("unclear", "add", "new_command"):
+        return fields | {"kind": kind, "op": None}
     return fields | {"kind": "edit", "op": kind}

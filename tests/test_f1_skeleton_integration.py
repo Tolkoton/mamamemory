@@ -27,7 +27,7 @@ from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_auth import Claims, GoogleAuth, Tokens
 from mamamemory.integrations.google_work import GoogleWork
 from tests.f1_measure_sources import REVISION, report_text
-from tests.test_one_task_planning import NOW, TITLE, WRITTEN, FakeAI, FakeCalendar, instant, make_config
+from tests.test_one_task_planning import NOW, TITLE, FakeAI, FakeCalendar, instant, make_config
 from tests.test_open_sign_in_integration import RecordingStore, outside
 from tests.test_voice_speech import Gemini
 
@@ -48,6 +48,13 @@ THURSDAY_FOUR = "2026-11-12T16:00"
 BERLIN_ZONE = timezone(timedelta(hours=1))  # Europe/Berlin in November
 SONKO_DEPLOY = Path.home() / "sonko" / "done" / "2026-11-11-mamamemory-f5-deploy.md"
 BASE32HEX = re.compile(r"[0-9a-v]+")
+# Superseded by plan-edit-exits (`.engine/slices/plan-edit-exits.md`): «Після запису однієї події:
+# `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»` (рядок пропозиції без
+# «Пропоную»), AC-3» — the bare «Записала в календар.» became the report of the written event.
+WRITTEN_TEN = f"Записала в календар: четвер, 12 листопада, 10:00–10:30 — {TITLE}."
+WRITTEN_TEN_HOUR = f"Записала в календар: четвер, 12 листопада, 10:00–11:00 — {TITLE}."
+WRITTEN_THREE = f"Записала в календар: четвер, 12 листопада, 15:00–16:00 — {TITLE}."
+WRITTEN_FOUR = f"Записала в календар: четвер, 12 листопада, 16:00–17:00 — {TITLE}."
 
 
 class Clock:
@@ -245,7 +252,7 @@ def test_S1_to_S3_session_gives_the_plan_its_account_its_own_google_credentials_
     assert plan is not None and plan["title"] == TITLE, shown
     done = confirm(a, plan)
     assert done.status_code == 200, done.text
-    assert done.json()["text"] == WRITTEN
+    assert done.json()["text"] == WRITTEN_TEN
     assert [e.title for e in f1.calendars[SUB_A].created] == [TITLE]
 
     # The calendar of every request is built from the session's account and that account's own tokens.
@@ -348,7 +355,7 @@ def test_S3_to_S4_open_question_is_built_from_the_plan_draft() -> None:
 
     # The draft the open left alone still answers «так» for the plan the message showed.
     done = confirm(a, plan)
-    assert done.json()["text"] == WRITTEN, done.text
+    assert done.json()["text"] == WRITTEN_TEN, done.text
     [event] = f1.calendars[SUB_A].created
     assert (event.start, event.end) == (instant(plan["start"]), instant(plan["end"]))
     assert f1.open(a)["replies"] == []
@@ -421,7 +428,7 @@ def test_AC1_install_from_chrome_and_any_google_account_signs_in_and_sees_only_i
     assert f1.calendars[SUB_A].created == [] and f1.calendars[SUB_B].created == []
     # Superseded by calm-open (Seam): the open shows no plan to anyone; A's own plan stays A's to confirm.
     assert f1.open(a)["replies"] == []
-    assert confirm(a, plan).json()["text"] == WRITTEN
+    assert confirm(a, plan).json()["text"] == WRITTEN_TEN
     assert [e.title for e in f1.calendars[SUB_A].created] == [TITLE]
     assert f1.calendars[SUB_B].created == []
 
@@ -454,7 +461,7 @@ def test_AC3_proposed_time_one_duration_question_yes_writes_once() -> None:
     assert TITLE in shown["text"]
     assert calendar.insert_calls == [], "nothing is written before «так»"
     done = confirm(a, plan)
-    assert done.json()["text"] == WRITTEN, done.text
+    assert done.json()["text"] == WRITTEN_TEN, done.text
     [event] = calendar.created
     assert event.title == TITLE
     assert (event.start, event.end) == (instant(plan["start"]), instant(plan["end"]))
@@ -462,13 +469,15 @@ def test_AC3_proposed_time_one_duration_question_yes_writes_once() -> None:
 
     again = confirm(a, plan)
     assert again.status_code == 200, again.text
-    f1.ai.intent = "yes"
+    # Superseded by plan-edit-exits (Seam): «`route` під `plan` більше не вибирає `yes` / `edit`» — the spoken
+    # «так» under the plan is read by `answer_plan`'s own words, no route intent is set for it.
+    calls = len(f1.ai.calls)
     f1.message(a, "так", plan_question(plan), "m-yes")
     assert len(calendar.created) == 1, "a repeated «так» creates no second event"
+    assert "route" not in f1.ai.calls[calls:], "a phrase under the plan does not go to the route"
 
     # Superseded by add-simply (Seam): the second run names a time but no duration -> the plan at once,
     # no duration question, the task takes ADD_DEFAULT_MIN (60).
-    f1.ai.intent = "new_task"
     f1.ai.task["duration_min"] = None
     f1.ai.task["start_local"] = THURSDAY_THREE
     straight = f1.message(a, "у четвер о третій подзвонити нотаріусу", None, "m2")
@@ -476,7 +485,7 @@ def test_AC3_proposed_time_one_duration_question_yes_writes_once() -> None:
     assert plan2 is not None and straight["question"] == plan_question(plan2), straight
     three = datetime(2026, 11, 12, 15, 0, tzinfo=BERLIN_ZONE)
     assert (instant(plan2["start"]), instant(plan2["end"])) == (three, three + timedelta(minutes=60)), plan2
-    assert confirm(a, plan2).json()["text"] == WRITTEN
+    assert confirm(a, plan2).json()["text"] == WRITTEN_THREE
     assert len(calendar.created) == 2
 
     # The third run: no time in the phrase -> one question «коли?» -> its answer -> the plan.
@@ -492,7 +501,7 @@ def test_AC3_proposed_time_one_duration_question_yes_writes_once() -> None:
     assert plan3 is not None and planned["question"] == plan_question(plan3), "one question, then the plan"
     four = datetime(2026, 11, 12, 16, 0, tzinfo=BERLIN_ZONE)
     assert (instant(plan3["start"]), instant(plan3["end"])) == (four, four + timedelta(minutes=60)), plan3
-    assert confirm(a, plan3).json()["text"] == WRITTEN
+    assert confirm(a, plan3).json()["text"] == WRITTEN_FOUR
     assert len(calendar.created) == 3
 
 
@@ -522,7 +531,7 @@ def test_AC4_closed_midway_the_next_open_shows_the_unclosed_plan() -> None:
     mark = len(f1.store.touched)
     assert f1.open(again)["replies"] == []
     assert [op for op, _ in f1.store.touched[mark:] if op != "get"] == []
-    assert confirm(again, plan).json()["text"] == WRITTEN
+    assert confirm(again, plan).json()["text"] == WRITTEN_TEN_HOUR
     assert [e.title for e in f1.calendars[SUB_A].created] == [TITLE]
 
 

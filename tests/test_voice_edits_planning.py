@@ -373,7 +373,15 @@ def test_seam2_yes_with_the_new_fingerprint_writes_the_edited_plan() -> None:
 # ------------------------------------------------------------------ Seam 3: the route
 
 
+def without(draft: dict[str, Any] | None, *keys: str) -> dict[str, Any]:
+    """The draft without the fields plan-edit-exits records on a miss or a pass (`misses`, `passed_at`)."""
+    assert draft is not None
+    return {k: v for k, v in draft.items() if k not in keys}
+
+
 def test_seam3_message_replying_to_the_plan_with_intent_edit_goes_to_edit_plan() -> None:
+    """Superseded by plan-edit-exits: under the plan the phrase goes to `answer_plan` (one `parse_edit`), the
+    route is not asked."""
     w = editing(task(NOTARY), task(MEDICINE))
     plan_id, fingerprint = shown(w.start())
     w.ai.intent = "edit"
@@ -381,15 +389,14 @@ def test_seam3_message_replying_to_the_plan_with_intent_edit_goes_to_edit_plan()
     reply = w.message("перенеси нотаріуса на четвер", Question("plan", plan_id, fingerprint))
     assert at(reply, NOTARY) == (utc(11, 23, 0), utc(11, 23, 30))
     plan_question(reply, plan_id)
-    assert "route" in w.ai.calls
+    assert "route" not in w.ai.calls, w.ai.calls
+    assert w.ai.calls.count("parse_edit") == 1, w.ai.calls
     assert w.writes() == NO_WRITES
 
 
 def test_seam3_edit_not_understood_keeps_the_plan_and_its_fingerprint() -> None:
-    w = editing(task(NOTARY), task(MEDICINE))
-    plan_id, fingerprint = shown(w.start())
-    before = copy.deepcopy(w.draft())
-    w.ai.intent = "edit"
+    """Superseded by plan-edit-exits: the first miss is the new `NOT_UNDERSTOOD_EDIT`, with the same `plan`
+    question and the plan; the plan and its fingerprint do not change (only `misses` is counted)."""
     unreadable: list[dict[str, Any]] = [
         {"kind": "none"},
         {"kind": "move", "title": NOTARY},
@@ -398,6 +405,9 @@ def test_seam3_edit_not_understood_keeps_the_plan_and_its_fingerprint() -> None:
         {"kind": "remove", "title": None},
     ]
     for edit in unreadable:
+        w = editing(task(NOTARY), task(MEDICINE))
+        plan_id, fingerprint = shown(w.start())
+        before = copy.deepcopy(w.draft())
         w.ai.wants(
             edit["kind"],
             edit.get("title"),
@@ -405,24 +415,29 @@ def test_seam3_edit_not_understood_keeps_the_plan_and_its_fingerprint() -> None:
             day=edit.get("day"),
         )
         reply = w.message("щось про план", Question("plan", plan_id, fingerprint))
-        assert NOT_UNDERSTOOD_EDIT in reply.text, (edit, reply)
-        assert w.draft() == before, edit
-    # The fingerprint did not change: «так» with it writes the plan as shown.
-    w.confirm(plan_id, fingerprint)
-    assert created(w) == {
-        NOTARY: (utc(9, 9, 15), utc(9, 9, 45)),
-        MEDICINE: (utc(9, 9, 45), utc(9, 10, 15)),
-    }
+        assert reply.text == NOT_UNDERSTOOD_EDIT, (edit, reply)
+        assert plan_question(reply, plan_id) == fingerprint, edit
+        assert without(w.draft(), "misses") == without(before, "misses"), edit
+        # The fingerprint did not change: «так» with it writes the plan as shown.
+        w.confirm(plan_id, fingerprint)
+        assert created(w) == {
+            NOTARY: (utc(9, 9, 15), utc(9, 9, 45)),
+            MEDICINE: (utc(9, 9, 45), utc(9, 10, 15)),
+        }, edit
 
 
 def test_seam3_what_is_not_an_edit_is_still_other() -> None:
+    """Superseded by plan-edit-exits: a phrase the parse reads as `new_command` leaves the plan unwritten and
+    gets exactly the reply it gets with `reply_to = None` — here the route's `other`."""
     w = editing(task(NOTARY), task(MEDICINE))
     plan_id, fingerprint = shown(w.start())
     before = copy.deepcopy(w.draft())
     w.ai.intent = "other"
+    w.ai.wants("new_command")
     reply = w.message("ну не знаю", Question("plan", plan_id, fingerprint))
     assert reply.text == CANNOT
-    assert w.draft() == before
+    assert w.ai.calls.count("parse_edit") == 1, w.ai.calls
+    assert without(w.draft(), "misses", "passed_at") == without(before, "misses", "passed_at")
     assert w.writes() == NO_WRITES
 
 

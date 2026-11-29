@@ -24,7 +24,8 @@ from tests.test_one_task_planning import (
     NO_FREE_TIME,
     NOW,
     TITLE,
-    WRITTEN,
+    WRITTEN_1015,
+    WRITTEN_1200,
     FakeCalendar,
     StoredEvent,
     World,
@@ -38,6 +39,10 @@ NAMED_OUTSIDE = "Цей час уже минув або він далі ніж �
 WEEK = timedelta(days=7)
 # 09:15-09:45 UTC is the first free 30-minute slot from NOW (10:07 Berlin) on an empty calendar.
 SLOT = (datetime(2026, 11, 9, 9, 15, tzinfo=UTC), datetime(2026, 11, 9, 9, 45, tzinfo=UTC))
+# Superseded by plan-edit-exits (`.engine/slices/plan-edit-exits.md`): «Після запису однієї події:
+# `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»` (рядок пропозиції без
+# «Пропоную»), AC-3» — the bare «Записала в календар.» became the report of the written event: SLOT is
+# WRITTEN_1015 (10:15–10:45 Berlin), the slot after the busy event (11:00–11:30 UTC) is WRITTEN_1200.
 
 
 class Killed(BaseException):
@@ -113,7 +118,7 @@ def test_no_draft_is_none() -> None:
 def test_written_draft_is_none() -> None:
     w = world()
     plan_id, fingerprint = shown(w.start())
-    assert w.confirm(plan_id, fingerprint).text == WRITTEN
+    assert w.confirm(plan_id, fingerprint).text == WRITTEN_1015
     assert open_q(w, NOW + timedelta(minutes=1)) is None
 
 
@@ -243,7 +248,7 @@ def test_seam2_login_expired_on_plan_asks_to_sign_in_and_keeps_draft() -> None:
     assert result == OpenQuestion(Reply(SIGN_IN_AGAIN), True)
     assert draft(w) == before
     # The draft is the same: the shown plan is still written by its own "yes".
-    assert w.confirm(plan_id, fingerprint, now=NOW + timedelta(minutes=1)).text == WRITTEN
+    assert w.confirm(plan_id, fingerprint, now=NOW + timedelta(minutes=1)).text == WRITTEN_1015
     assert [(e.start, e.end) for e in w.calendar.created] == [SLOT]
 
 
@@ -284,7 +289,7 @@ def test_seam1_plan_shown_on_open_is_written_once_by_its_yes() -> None:
     shown(w.start())
     at = NOW + timedelta(minutes=1)
     plan_id, fingerprint = plan_question(open_q(w, at))
-    assert w.confirm(plan_id, fingerprint, now=at).text == WRITTEN
+    assert w.confirm(plan_id, fingerprint, now=at).text == WRITTEN_1015
     w.confirm(plan_id, fingerprint, now=at + timedelta(seconds=5))
     assert len(w.calendar.insert_calls) == 1
     assert [(e.start, e.end, e.title) for e in w.calendar.own_events()] == [(*SLOT, TITLE)]
@@ -299,7 +304,7 @@ def test_seam1_calendar_changed_before_open_new_fingerprint_writes_old_does_not(
     new_id, new_fp = plan_question(open_q(w, at))
     assert new_id == old_id
     assert new_fp != old_fp
-    assert w.confirm(new_id, new_fp, now=at).text == WRITTEN
+    assert w.confirm(new_id, new_fp, now=at).text == WRITTEN_1200
     w.confirm(old_id, old_fp, now=at + timedelta(seconds=5))
     assert len(w.calendar.insert_calls) == 1
     # The busy event ends at 11:00 UTC: the earliest free start.
@@ -443,6 +448,8 @@ def test_I2_question_returned_on_open_is_valid_and_writes_exactly_the_shown_plan
     busy = (datetime(2026, 11, 9, 9, 0, tzinfo=UTC), datetime(2026, 11, 9, 11, 0, tzinfo=UTC))
     after_busy = (datetime(2026, 11, 9, 11, 0, tzinfo=UTC), datetime(2026, 11, 9, 11, 30, tzinfo=UTC))
 
+    reports = {SLOT: WRITTEN_1015, after_busy: WRITTEN_1200}
+
     def yes_writes_shown(
         w: World, result: OpenQuestion | None, when: datetime, expected: tuple[datetime, datetime]
     ) -> None:
@@ -452,7 +459,7 @@ def test_I2_question_returned_on_open_is_valid_and_writes_exactly_the_shown_plan
         assert shown_slot == expected
         before = len(w.calendar.insert_calls)
         reply = w.confirm(plan_id, fingerprint, now=when)
-        assert reply.text == WRITTEN, reply
+        assert reply.text == reports[expected], reply
         assert reply.plan is None, "a valid question writes without a new show"
         assert len(w.calendar.insert_calls) == before + 1
         assert [(e.start, e.end) for e in w.calendar.own_events()] == [expected]
@@ -493,7 +500,7 @@ def test_I2_question_returned_on_open_is_valid_and_writes_exactly_the_shown_plan
     assert result is not None and result.reply.plan is not None
     assert (instant(result.reply.plan.start), instant(result.reply.plan.end)) == SLOT
     reply = w.confirm(plan_id, fingerprint, now=stale)
-    assert reply.text == WRITTEN and reply.plan is None
+    assert reply.text == WRITTEN_1015 and reply.plan is None
     assert [(e.start, e.end) for e in w.calendar.own_events()] == [SLOT]
 
     # (f) stale «записується» and the calendar changed.
@@ -506,7 +513,7 @@ def test_I2_question_returned_on_open_is_valid_and_writes_exactly_the_shown_plan
     assert result is not None and result.reply.plan is not None
     assert (instant(result.reply.plan.start), instant(result.reply.plan.end)) == after_busy
     reply = w.confirm(plan_id, fingerprint, now=stale)
-    assert reply.text == WRITTEN and reply.plan is None
+    assert reply.text == WRITTEN_1200 and reply.plan is None
     assert [(e.start, e.end) for e in w.calendar.own_events()] == [after_busy]
 
     # (g) an open refused by an expired sign-in, then a lawful open: its question is valid.
