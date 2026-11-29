@@ -930,3 +930,8 @@
   `tests/test_redraw_all_moves.py` (`bugfix.py pins`: проходить на `4fbe0c4`).
 - Supersede: agenda-card 5, row-press 1. Перевірка: 2204 pytest, 183 node, ruff, mypy чисті.
 - Smoke: `scripts/smoke_redraw_all.py` — після аудиту, Сонько.
+
+## Bugfix 001-hour-question-loop — DONE 2026-11-29
+
+- Запис: `.engine/bugs/001-hour-question-loop.md`. «не знаю» під «О котрій годині …?» — те саме питання без кінця (живе на 00071).
+- Виправлено: відомий день без години — промах (приклад, далі «Записати в список задач до …»); сусід у `actions` (перенос події) — вихід правки. Доказ `bugfix.py prove` — PROVED; аудит PASS. Викладка — разом з redraw-all (Сонько).

@@ -388,7 +388,8 @@ def _answer_edit(
         return _answer_choose(session, store, proposal, said, words, zone, now)
     if stage == "when":
         found = _parse(ai, said, proposal, zone, now)
-        if found is None:
+        # Відомий день без години («не знаю» під «О котрій годині …?») — не відповідь (bug 001).
+        if found is None or (found["start"] is None and found["day"] == proposal.get("new_day")):
             store.delete(session.account_id, ACTION_PATH)
             return None
         return _with_when(session, store, proposal, found, zone, now)

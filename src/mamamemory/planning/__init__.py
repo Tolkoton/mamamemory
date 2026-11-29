@@ -462,6 +462,9 @@ def try_answer_when(
         if answer.get("is_answer") is not True:
             return None
         updated = _when_updates(asked, missing, answer, now, tz)
+    # Відомий день без години («не знаю» під «О котрій годині …?») нічого не додає — промах (bug 001).
+    known = {t["task_id"]: t for t in tasks_of(draft)}
+    updated = {k: v for k, v in updated.items() if v != known.get(k)}
     if not updated:
         return _missed_when(deps, draft, asked)
     fresh = {k: _answered_when(v) for k, v in updated.items()}
