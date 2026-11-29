@@ -7,7 +7,8 @@ way out (J-5 AC-10, AC-15, AC-17, AC-24; f10 S3).
 1. «додай задачу зателефонувати сестрі» → «Коли …?» with «Скасувати» → «не знаю» → the question with the
    example → «колись» → «Записати без часу, у список задач?» with «так» «ні» → «так» → written, no question
    left.
-2. «додай задачу купити хліб» → «Коли …?» → «скасувати» → «Добре, нічого не записую.», no question.
+2. «додай задачу подзвонити нотаріусу» (needs a time, J-5 AC-10) → «Коли …?» → «скасувати» →
+   «Добре, нічого не записую.», no question.
 3. «додай задачу» → «Яку задачу додати?» (question `which_task`, «Скасувати») → «скасувати» → declined.
 4. «додай задачу аптека сьогодні о <an hour ago>» → «<H:MM> сьогодні вже минула. На коли «…»?», nothing
    written (skipped before 01:00 Berlin, when an hour ago is yesterday).
@@ -73,12 +74,14 @@ def _untimed(smoke: Smoke) -> None:
     )
     written = smoke.say("так", offer.get("question"))
     smoke.check(
-        "сестр" in str(written.get("text")) and not written.get("question"), "«так» writes it to the list"
+        written.get("text") == "Задачі без часу — у Tasks." and not written.get("question"),
+        "«так» writes it to the list (the report «Задачі без часу — у Tasks.», as today)",
     )
 
 
 def _cancel(smoke: Smoke) -> None:
-    asked = smoke.say("додай задачу купити хліб")
+    asked = smoke.say("додай задачу подзвонити нотаріусу")
+    smoke.check(str(asked.get("text")).startswith("Коли «"), "a task that needs a time asks «Коли…?»")
     gone = smoke.say("скасувати", asked.get("question"))
     smoke.check(gone.get("text") == DECLINED and not gone.get("question"), "«скасувати» under «Коли…?»")
 

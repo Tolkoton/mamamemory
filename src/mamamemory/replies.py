@@ -57,6 +57,8 @@ class CardItem:
     """Рядок файла в «Справи й файли» (find-document) — натискається."""
     task_id: str | None = None
     """Рядок «Задачі в списку» (row-press): `id` задачі в Google Tasks — кнопки «Зроблено» і «Видалити»."""
+    row_id: str | None = None
+    """Рядок картки дня й тижня (redraw-all): `id` задачі чи події — для перемальовування, без кнопок."""
 
 
 @dataclass(frozen=True)
@@ -72,7 +74,8 @@ class Card:
     title: str
     sections: list[CardSection]
     source: dict[str, str] | None = None
-    """Звідки картка (row-press): `{"kind": "tasks"}` — «Задачі в списку», сторінка перемальовує на місці."""
+    """Звідки картка (row-press): `{"kind": "tasks"}` — «Задачі в списку»; redraw-all: `{"kind": "agenda",
+    "start", "end", "title"}` — картка дня й тижня. Сторінка перемальовує на місці."""
 
 
 @dataclass(frozen=True)

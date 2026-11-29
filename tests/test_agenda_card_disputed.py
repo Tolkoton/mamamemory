@@ -9,6 +9,9 @@ inside the card every key named there is present, a `None` value as `null` (`hea
 Superseded by the sealed contract `.engine/slices/row-press.md`: `_reply_json` drops `task_id: None` and
 `source: None` (like `material_id`); the «Задачі в списку» card carries `source` and `task_id` on its rows,
 the agenda card neither.
+Superseded by the sealed contract `.engine/slices/redraw-all.md` (Seam, server): the day or week card carries
+`source={"kind": "agenda", "start", "end", "title"}` and each event or task row its id in `row_id`;
+`_trim_card` drops `row_id: None`. The Q1 reading (the named keys present, `None` as `null`) is unchanged.
 """
 
 from datetime import date
@@ -41,12 +44,25 @@ def test_q1_none_fields_inside_the_card_are_kept_as_null() -> None:
     calendar = CardCalendar(
         timed("Лікар", utc(2026, 11, 9, 13), utc(2026, 11, 9, 14), date(2026, 11, 9)),
         tasks=(dated("t1", "аптека", date(2026, 11, 9)),),
+        ids={"Лікар": "ev-doc"},
     )
     body = _reply_json(show("які плани на сьогодні?", calendar))
     assert body["card"] == {
         "title": "На сьогодні",
         "sections": [
-            {"heading": None, "items": [{"time": "14:00", "text": "Лікар", "note": None}]},
-            {"heading": "Задачі без часу", "items": [{"time": None, "text": "аптека", "note": None}]},
+            {
+                "heading": None,
+                "items": [{"time": "14:00", "text": "Лікар", "note": None, "row_id": "ev-doc"}],
+            },
+            {
+                "heading": "Задачі без часу",
+                "items": [{"time": None, "text": "аптека", "note": None, "row_id": "t1"}],
+            },
         ],
+        "source": {
+            "kind": "agenda",
+            "start": "2026-11-09T10:07:00+01:00",
+            "end": "2026-11-10T00:00:00+01:00",
+            "title": "На сьогодні",
+        },
     }

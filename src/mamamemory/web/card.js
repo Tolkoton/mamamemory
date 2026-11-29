@@ -16,6 +16,8 @@ export function buildCard(card, make) {
         body.dataset.materialId = item.material_id;
         row.append(body);
       }
+      // redraw-all: рядок картки дня й тижня несе id задачі чи події, без кнопок.
+      if (item.row_id) row.setAttribute("data-row-id", item.row_id);
       if (item.time) body.append(make("span", "card-time", item.time));
       body.append(make("span", "card-text", item.text));
       if (item.note) body.append(make("span", "card-note", item.note));

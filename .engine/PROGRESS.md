@@ -867,7 +867,7 @@
   PASSED; у трасах під пропозицією крок `pending`, без `route`; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` на
   робочому — 0.
 
-## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (IN PROGRESS)
+## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (CODE COMPLETE — SMOKE PENDING)
 
 - Фіча f10-add-proposal, S3. Контракт `.engine/slices/when-exits.md`: чотири кола критика, кожне — нова технічна вада
   (змішана чернетка й I4, умова запису `_all_untimed`, застаріле питання, кнопка під `which_task`), усі виправлено;
@@ -889,7 +889,13 @@
 - Аудит 1 — BLOCK #10: Seam 7 не збудовано (дві копії нормалізації фрази). Виправлено: `matching.normal` — одна,
   `actions` і `planning` імпортують її; тест будівника `tests/test_one_normal.py` (AST: жодної копії поза
   `matching`; на `HEAD` знаходить `actions.py:311`).
-- Перевірка: 2143 pytest, 169 node, ruff, mypy чисті. Smoke: `scripts/smoke_when_exits.py` — чекає викладки Сонька.
+- Перевірка: 2143 pytest, 169 node, ruff, mypy чисті.
+- Викладка 2026-11-29 (Сонько, `~/sonko/done/2026-11-29-mamamemory-when-exits-deploy-clean.md`, з чистої копії
+  `4fbe0c4`): eval exit 0 без регресій; робочий — `mamamemory-00071-sqf` на 100%; тег `when-4fbe0c4`. Смоук — 9 з 11:
+  обидва FAIL — вади самого смоуку (звіт запису «Задачі без часу — у Tasks.» без назви, як сьогодні; «купити хліб»
+  не потребує часу, тож іде пропозицією, не «Коли…?»). Виправлено в `scripts/smoke_when_exits.py`; повтор — Сонько.
+  Знайдено поруч: «скасувати» під пропозицією (S1) не в `PLAN_NO` контракту — модель «прибирає» задачу, «План
+  порожній — нічого записувати.», нічого не записано; пропозиція на дошці.
 
 ## Slice кнопки «Видалити» і «Зроблено» в рядку картки — row-press (DONE 2026-11-28)
 
@@ -904,9 +910,23 @@
   «Позначила … виконаною.»); траси `turn` з `text` «Видалити «Перевірка кнопок 86bb880»», «Зроблено «…»»;
   `smoke_access_shell.py` SMOKE PASSED; `WALKER_TOKEN` 0. Разом викладено відгук 006 (`680ab20`).
 
-## Slice перемальовування всіх карток і зайнятість — redraw-all (SEALED 2026-11-29)
+## Slice перемальовування всіх карток і зайнятість — redraw-all (CODE COMPLETE — SMOKE PENDING)
 
 - Фіча f9-buttons, S3. Контракт `.engine/slices/redraw-all.md`: три кола критика (r1, r2 — технічні REVISE,
   виправлено; r3 — ESCALATE:PRODUCT_DECISION: вчорашня картка дня в розмові). Картка
   картка 1712 (власник 2026-11-28 «є задача, її рішили виділити. Значить, її треба виділити, крапка»);
   13 свіжих читачів — кожна вада закрита агентом, PASS, печатка.
+- Тести контракту — незалежний тестувальник, 72 (57 pytest, 15 node). Відхилення будівника: код написано, поки
+  тестувальник писав тести наосліп, тож перший прогін RED відмовив (тести вже зелені). Код відкладено `git stash`,
+  RED пройшов на `4fbe0c4` (усі падають у тілі), hand-in прийнято; друга сесія тестувальника змінила два запечатані
+  файли — objection-коло (`test_wrong` ×2, Q1 `contract_ambiguous`: застарілі картки без читання задач), печатка
+  збігається. Урок: код slice — лише після hand-in тестувальника.
+- Код 2026-11-29: `GoogleWork.event_changes` / `task_inserts`; `CardItem.row_id`; `schedule.agenda_card` (один
+  будівник з `show`, `source` агенди), `agenda_source`, `overlaid` (перенесено з `http`, + вставлені задачі),
+  `overlaid_events`, `stale_record`; `http._redraw` — картки агенди (одне читання на вікно, один `timezone`, один
+  `list_open_tasks`, застарілі — `drop` / `patch` без читань), `now` запиту в `_answer`, `/api/plan/confirm`
+  перемальовує; сторінка: `data-row-id`, `applyRedraw` з `drop` / `patch` і 🔊 з рядків, `setBusy` (лічильник),
+  `reading` / `stopReading`, голос — зайнятість, `discard` у `voice_state.js`. Пін-тест перенесених функцій
+  `tests/test_redraw_all_moves.py` (`bugfix.py pins`: проходить на `4fbe0c4`).
+- Supersede: agenda-card 5, row-press 1. Перевірка: 2204 pytest, 183 node, ruff, mypy чисті.
+- Smoke: `scripts/smoke_redraw_all.py` — після аудиту, Сонько.

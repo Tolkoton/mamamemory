@@ -14,10 +14,11 @@ import time
 import urllib.parse
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -281,7 +282,7 @@ async def _message(request: Request) -> dict[str, Any]:
         ),
         request_deadline(deadline),
     ):  # fmt: skip
-        return _answer(request, handle, answered, shown=body.get("shown"), calendar=calendar)
+        return _answer(request, handle, answered, shown=body.get("shown"), calendar=calendar, now=now)
 
 
 def _reply_kind(reply: Reply) -> str:
@@ -348,6 +349,7 @@ async def _action_answer(request: Request) -> dict[str, Any]:
         _remembering(session, state.store, _conversation(body), said, now),
         shown=body.get("shown"),
         calendar=calendar,
+        now=now,
     )
 
 
@@ -389,7 +391,13 @@ async def _task_press(request: Request) -> dict[str, Any]:
         revision=os.environ.get("K_REVISION", ""), now=now,
     ):  # fmt: skip
         return _answer(
-            request, handle, answered, shown=body.get("shown"), calendar=calendar, failed_text=PRESS_FAILED
+            request,
+            handle,
+            answered,
+            shown=body.get("shown"),
+            calendar=calendar,
+            failed_text=PRESS_FAILED,
+            now=now,
         )
 
 
@@ -412,21 +420,109 @@ def _press_body(body: Any) -> bool:
 TASKS_SOURCE = {"kind": "tasks"}
 
 
-def _redraw(reply: Reply, shown: Any, calendar: Any, config: Config) -> list[dict[str, Any]] | None:
-    """Свіжі картки «Задачі в списку», які сторінка показує (row-press): після запису цього запиту чи рядка,
-    якого вже немає, — одне перечитування з накладанням власних записів; збій — `failed` для цих карток."""
-    cards = _tasks_cards(shown)
-    if not cards:
+def _redraw(
+    reply: Reply, shown: Any, calendar: Any, config: Config, now: datetime | None = None
+) -> list[dict[str, Any]] | None:
+    """Свіжі картки, які сторінка показує (row-press, redraw-all): «Задачі в списку» і картки дня й тижня —
+    після запису цього запиту чи рядка, якого вже немає. Одне `list_open_tasks` на запит, одне `list_agenda`
+    на вікно, один `timezone`, усе з накладанням власних записів; застаріла картка — без читань, `drop` /
+    `patch`; збій — `failed` лише карткам, що показують непрочитане."""
+    tasks_cards = _tasks_cards(shown)
+    agendas = _agenda_cards(shown) if now is not None else []  # без `now` запиту — лише картка задач
+    if not tasks_cards and not agendas:
         return None
     changes = list(getattr(calendar, "changes", []))
     if not changes and not reply.stale_row:
         return None
+    event_changes = list(getattr(calendar, "event_changes", []))
+    live = [(card_id, source) for card_id, source in agendas if now is not None and not _stale(source, now)]
+    found: dict[str, dict[str, Any]] = {}
+    tasks: list[TaskItem] | None = None
+    if tasks_cards or (live and config.use_tasks):
+        try:
+            tasks = schedule.overlaid(
+                calendar.list_open_tasks(), changes, list(getattr(calendar, "task_inserts", []))
+            )
+        except Exception:
+            tasks = None
+    for card_id in tasks_cards:
+        found[card_id] = _tasks_entry(card_id, tasks)
+    if live and now is not None:
+        found |= _agenda_entries(live, calendar, config, now, tasks, event_changes)
+    for card_id, source in agendas:
+        if card_id not in found and now is not None and _stale(source, now):
+            record = schedule.stale_record(card_id, source, changes, event_changes)
+            if record is not None:
+                found[card_id] = record
+    order = [card_id for card_id in _shown_ids(shown) if card_id in found]
+    return [found[card_id] for card_id in order] or None
+
+
+def _tasks_entry(card_id: str, tasks: list[TaskItem] | None) -> dict[str, Any]:
+    if tasks is None:
+        return {"card_id": card_id, "failed": True}
+    card, text = schedule.tasks_card(tasks)
+    return {"card_id": card_id, "card": _card_json(card), "text": text}
+
+
+def _agenda_entries(
+    live: list[tuple[str, dict[str, str]]],
+    calendar: Any,
+    config: Config,
+    now: datetime,
+    tasks: list[TaskItem] | None,
+    event_changes: list[Any],
+) -> dict[str, dict[str, Any]]:
+    """Картки агенди з тривалим днем: пояс — один раз; вікно — одне читання на ключ `(title, max(start, now),
+    end)`; збій пояса — `failed` усім, збій вікна — його карткам, збій задач (з `use_tasks`) — усім."""
     try:
-        card, text = schedule.tasks_card(_overlaid(calendar.list_open_tasks(), changes))
-        made = _card_json(card)
+        tz = ZoneInfo(calendar.timezone())
     except Exception:
-        return [{"card_id": card_id, "failed": True} for card_id in cards]
-    return [{"card_id": card_id, "card": made, "text": text} for card_id in cards]
+        return {card_id: {"card_id": card_id, "failed": True} for card_id, _ in live}
+    windows: dict[tuple[str, datetime, datetime], list[Any] | None] = {}
+    found: dict[str, dict[str, Any]] = {}
+    for card_id, source in live:
+        start = max(datetime.fromisoformat(source["start"]), now).astimezone(tz)
+        end = datetime.fromisoformat(source["end"]).astimezone(tz)
+        key = (source["title"], start, end)
+        if key not in windows:
+            try:
+                windows[key] = schedule.overlaid_events(
+                    calendar.list_agenda(start, end), event_changes, start, end, tz
+                )
+            except Exception:
+                windows[key] = None
+        events = windows[key]
+        if events is None or (config.use_tasks and tasks is None):
+            found[card_id] = {"card_id": card_id, "failed": True}
+            continue
+        try:
+            card, text = schedule.agenda_card(
+                source, now=now, tz=tz, config=config, events=events, tasks=tasks or []
+            )
+        except Exception:
+            found[card_id] = {"card_id": card_id, "failed": True}
+            continue
+        found[card_id] = {"card_id": card_id, "card": _card_json(card), "text": text}
+    return found
+
+
+def _stale(source: dict[str, str], now: datetime) -> bool:
+    """Застаріла картка агенди: її вікно минуло, чи «На завтра» / «На наступний тиждень», чий день настав."""
+    start, end = datetime.fromisoformat(source["start"]), datetime.fromisoformat(source["end"])
+    ahead = source["title"] in (schedule.HEADERS["tomorrow"], schedule.HEADERS["next_week"])
+    return now >= end or (ahead and now >= start)
+
+
+def _card_id(entry: Any) -> str | None:
+    card_id = entry.get("card_id") if isinstance(entry, dict) else None
+    return card_id if isinstance(card_id, str) and 0 < len(card_id) <= 16 else None
+
+
+def _shown_ids(shown: Any) -> list[str]:
+    if not isinstance(shown, list):
+        return []
+    return list(dict.fromkeys(card_id for entry in shown if (card_id := _card_id(entry)) is not None))
 
 
 def _tasks_cards(shown: Any) -> list[str]:
@@ -434,42 +530,34 @@ def _tasks_cards(shown: Any) -> list[str]:
     if not isinstance(shown, list):
         return []
     return [
-        entry["card_id"]
+        card_id
         for entry in shown
-        if isinstance(entry, dict)
-        and isinstance(entry.get("card_id"), str)
-        and 0 < len(entry["card_id"]) <= 16
-        and entry.get("source") == TASKS_SOURCE
+        if (card_id := _card_id(entry)) is not None and entry.get("source") == TASKS_SOURCE
     ]
 
 
-def _overlaid(reread: list[TaskItem], changes: list[Any]) -> list[TaskItem]:
-    """Перечитаний список з власними записами запиту: закрите входження прибрано (той самий `id` з пізнішим
-    терміном — наступна повторювана — лишається); змінені назва й термін — нові."""
-    closed = {item_id: fields.get("due", "") for op, item_id, fields in changes if op in CLOSING}
-    patched: dict[str, dict[str, str]] = {}
-    for op, item_id, fields in changes:
-        if op == "patch_task":
-            patched[item_id] = patched.get(item_id, {}) | fields
-    found = [task for task in reread if not _closed_occurrence(task, closed)]
-    return [_patched(task, patched.get(task.id)) for task in found]
+def _agenda_cards(shown: Any) -> list[tuple[str, dict[str, str]]]:
+    """Записи `shown` з `source.kind == "agenda"` за схемою (redraw-all): `start` і `end` — ISO datetime з
+    поясом, `end` пізніше за `start`, `title` — один із заголовків `HEADERS`; інакше пропущено."""
+    if not isinstance(shown, list):
+        return []
+    found = []
+    for entry in shown:
+        card_id = _card_id(entry)
+        source = entry.get("source") if isinstance(entry, dict) else None
+        if card_id is not None and isinstance(source, dict) and _agenda_source(source):
+            found.append((card_id, {key: source[key] for key in ("kind", "start", "end", "title")}))
+    return found
 
 
-CLOSING = ("delete_task", "complete_task")
-
-
-def _closed_occurrence(task: TaskItem, closed: dict[str, str]) -> bool:
-    if task.id not in closed:
+def _agenda_source(source: dict[str, Any]) -> bool:
+    if source.get("kind") != "agenda" or source.get("title") not in schedule.HEADERS.values():
         return False
-    written = closed[task.id]
-    return not (written and task.due is not None and task.due > date.fromisoformat(written))
-
-
-def _patched(task: TaskItem, fields: dict[str, str] | None) -> TaskItem:
-    if not fields:
-        return task
-    due = date.fromisoformat(fields["due"]) if fields.get("due") else task.due
-    return dataclasses.replace(task, title=fields.get("title", task.title), due=due)
+    try:
+        start, end = datetime.fromisoformat(source["start"]), datetime.fromisoformat(source["end"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return start.tzinfo is not None and end.tzinfo is not None and end > start
 
 
 class FileReadFailed(Exception):
@@ -721,6 +809,9 @@ async def _confirm(request: Request) -> dict[str, Any]:
             now=now,
             config=state.config,
         ),
+        shown=body.get("shown"),
+        calendar=calendar,
+        now=now,
     )
 
 
@@ -757,12 +848,12 @@ def _card_json(card: Card) -> dict[str, Any]:
 
 
 def _trim_card(card: dict[str, Any]) -> None:
-    """Без порожніх полів рядків (`material_id`, `task_id`) і без `source: None` (row-press)."""
+    """Без порожніх полів рядків (`material_id`, `task_id`, `row_id`) і без `source: None` (row-press)."""
     if card.get("source") is None:
         card.pop("source", None)
     for section in card["sections"]:
         for item in section["items"]:
-            for name in ("material_id", "task_id"):
+            for name in ("material_id", "task_id", "row_id"):
                 if item.get(name) is None:
                     item.pop(name, None)
 
@@ -775,6 +866,7 @@ def _answer(
     shown: Any = None,
     calendar: Any = None,
     failed_text: str = FAILED_TEXT,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Помилка моделі чи Calendar — «Не вдалося» без питання; рядок у журнал без подробиць. `remember` — і
     відповідь «Не вдалося» теж (recent-turns). З `calendar` — перемальовування показаних карток."""
@@ -784,7 +876,10 @@ def _answer(
         _log_error(request, exc, 200)
         reply = Reply(failed_text, state="error")
     if calendar is not None:
-        reply = dataclasses.replace(reply, redraw=_redraw(reply, shown, calendar, request.app.state.config))
+        moment = now if now is not None else request.app.state.now()
+        reply = dataclasses.replace(
+            reply, redraw=_redraw(reply, shown, calendar, request.app.state.config, moment)
+        )
     if remember is not None:
         remember(reply)
     return _reply_json(reply)

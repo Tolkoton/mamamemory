@@ -15,7 +15,18 @@ import { buildDocument, openDocument } from "/documents.js";
 import { createRecorder } from "/recorder.js";
 import { initial, on, statusOf } from "/voice_state.js";
 import { initialFacts, kindOf, next } from "/screen_state.js";
-import { applyRedraw, oneAtATime, pressBody, pressLabel, register, shownOf, withShown } from "/shown_cards.js";
+import {
+  applyRedraw,
+  oneAtATime,
+  pressBody,
+  pressLabel,
+  reading,
+  register,
+  setBusy,
+  shownOf,
+  stopReading,
+  withShown,
+} from "/shown_cards.js";
 
 const conversation = document.getElementById("conversation");
 // Id розмови на екрані (recent-turns): раз на завантаження, лише в пам'яті сторінки — закрила застосунок, нова
@@ -70,6 +81,8 @@ async function post(url, body) {
 async function message(text, replyTo) {
   emit({ type: "request_start" });
   status.textContent = "Думаю…";
+  // redraw-all: поки запит у дорозі, кнопки рядків карток сірі (лічильник у shown_cards.js).
+  setBusy(cards, true);
   let answer;
   try {
     answer = await answerOf(
@@ -78,6 +91,8 @@ async function message(text, replyTo) {
   } catch {
     emit({ type: "offline" });
     answer = NOT_SENT;
+  } finally {
+    setBusy(cards, false);
   }
   emit({ type: "request_end" });
   render();
@@ -203,7 +218,13 @@ async function pressed(press, target, questionText) {
   const newId = () => crypto.randomUUID();
   const made = typeof target.body === "function" ? target.body(newId) : target.body;
   const body = target.url === "/api/message" && !made.message_id ? { ...made, message_id: newId() } : made;
-  const answer = await press(target.url, withShown(body, cards));
+  setBusy(cards, true);
+  let answer;
+  try {
+    answer = await press(target.url, withShown(body, cards));
+  } finally {
+    setBusy(cards, false);
+  }
   status.textContent = "";
   if (answer === null) return;
   // Збій — кнопки цього повідомлення лишаються живими (one-message): не робити їх старими.
@@ -218,10 +239,16 @@ async function pressed(press, target, questionText) {
 /** Натиск «Зроблено» / «Видалити» в рядку картки «Задачі в списку» (row-press): праворуч — що натиснуто,
  *  «Думаю…», POST /api/task/press; поки чекає — другий натиск рядка нічого не шле. */
 function pressRow(row) {
+  // redraw-all: під час запису й розпізнавання рядки не відповідають; натиск зупиняє 🔊 і відкидає
+  // розпізнаний текст, що чекає ➤ (щоб надиктоване «так» не відповіло на питання натиску).
+  if (voice.phase === "recording" || voice.phase === "transcribing") return;
+  stopReading();
+  if (voice.phase === "ready") dispatch({ type: "discard" });
   rowGuard(async () => {
     renderMine(pressLabel(row.press, row.title));
     emit({ type: "request_start" });
     status.textContent = "Думаю…";
+    setBusy(cards, true);
     let answer;
     try {
       const response = await fetch("/api/task/press", {
@@ -234,6 +261,8 @@ function pressRow(row) {
     } catch {
       emit({ type: "offline" });
       answer = null;
+    } finally {
+      setBusy(cards, false);
     }
     emit({ type: "request_end" });
     render();
@@ -264,7 +293,10 @@ function speakButton(text) {
     if (action === "abort") controller?.abort();
     if (action !== "start") return;
     controller = new AbortController();
+    const current = controller;
+    reading(() => current.abort());
     const failed = await speak(fetch, play, text, controller.signal);
+    reading(null);
     if (failed) status.textContent = failed;
     dispatch("finished");
   });
@@ -340,8 +372,10 @@ function render() {
 }
 
 function dispatch(event) {
+  const before = voice.phase;
   const out = on(voice, event);
   voice = out.state;
+  busyOfVoice(before, voice.phase);
   emit({ type: "voice", phase: voice.phase });
   render();
   for (const action of out.actions) {
@@ -355,6 +389,13 @@ function dispatch(event) {
       message(action.text, action.reply_to).then(show);
     }
   }
+}
+
+/** Голос — теж зайнятість (J-2 1h): тиша чи готовий текст → запис — +1; розпізнано, скасовано чи збій — −1. */
+function busyOfVoice(before, after) {
+  if ((before === "silence" || before === "ready") && after === "recording") setBusy(cards, true);
+  if (before === "transcribing" && (after === "ready" || after === "silence")) setBusy(cards, false);
+  if (before === "recording" && after === "silence") setBusy(cards, false);
 }
 
 // ------------------------------------------------------------------ відкриття (S4)

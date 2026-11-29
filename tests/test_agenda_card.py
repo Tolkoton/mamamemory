@@ -7,6 +7,10 @@ Every expected card is written by hand from the contract. `NOW` is Monday 9 Nove
 `null` is question Q1, tested in `test_agenda_card_disputed.py` only: here such a field is read with `.get`.
 Superseded by the sealed contract `.engine/slices/row-press.md` (Seam, server): the «Задачі в списку» card
 carries `source={"kind": "tasks"}` and each of its rows the `task_id` of its task; other cards carry neither.
+Superseded by the sealed contract `.engine/slices/redraw-all.md` (Seam, server): a day or week card carries
+`source={"kind": "agenda", "start", "end", "title"}` — the bounds of the window it showed, ISO in the
+calendar's offset — and each row of an event or a task its id in `row_id` (the «В календарі нічого немає.»
+row none); title, sections, headings, times, texts, notes and order are as before.
 """
 
 import re
@@ -50,6 +54,11 @@ NEXT_WEEK = "які плани на наступний тиждень?"
 WEB = Path(__file__).resolve().parents[1] / "src" / "mamamemory" / "web"
 
 
+def agenda(start: str, end: str, title: str) -> dict[str, str]:
+    """The `source` of a day or week card (redraw-all), written by hand."""
+    return {"kind": "agenda", "start": start, "end": end, "title": title}
+
+
 def vacation_today() -> show_schedule_world.CalEvent:
     """All day on Monday 9 November (Berlin midnights in UTC)."""
     return all_day("Відпустка", utc(2026, 11, 8, 23), utc(2026, 11, 9, 23), date(2026, 11, 9))
@@ -77,6 +86,7 @@ def test_seam1_today_card_has_title_one_untitled_section_in_text_order_and_the_t
             TaskItem("t2", "без дати"),
             dated("t3", "забрати посилку", date(2026, 11, 10)),
         ),
+        ids={"Відпустка": "ev-vac", "Лікар": "ev-doc"},
     )
     reply = show(TODAY, calendar)
     assert lines(reply) == [
@@ -89,9 +99,16 @@ def test_seam1_today_card_has_title_one_untitled_section_in_text_order_and_the_t
     assert reply.card == Card(
         "На сьогодні",
         [
-            CardSection(None, [CardItem("весь день", "Відпустка"), CardItem("14:00", "Лікар")]),
-            CardSection(TASKS_HEADING, [CardItem(None, "оплатити світло")]),
+            CardSection(
+                None,
+                [
+                    CardItem("весь день", "Відпустка", row_id="ev-vac"),
+                    CardItem("14:00", "Лікар", row_id="ev-doc"),
+                ],
+            ),
+            CardSection(TASKS_HEADING, [CardItem(None, "оплатити світло", row_id="t1")]),
         ],
+        source=agenda("2026-11-09T10:07:00+01:00", "2026-11-10T00:00:00+01:00", "На сьогодні"),
     )
 
 
@@ -99,41 +116,66 @@ def test_seam1_tomorrow_card_has_one_section_without_heading() -> None:
     calendar = CardCalendar(
         timed("Ярмарок", utc(2026, 11, 10, 10), utc(2026, 11, 10, 11), date(2026, 11, 10)),
         all_day("Бабусин день", utc(2026, 11, 9, 23), utc(2026, 11, 10, 23), date(2026, 11, 10)),
+        ids={"Ярмарок": "ev-fair", "Бабусин день": "ev-gran"},
     )
     reply = show(TOMORROW, calendar)
     assert reply.card == Card(
         "На завтра",
-        [CardSection(None, [CardItem("11:00", "Ярмарок"), CardItem("весь день", "Бабусин день")])],
+        [
+            CardSection(
+                None,
+                [
+                    CardItem("11:00", "Ярмарок", row_id="ev-fair"),
+                    CardItem("весь день", "Бабусин день", row_id="ev-gran"),
+                ],
+            )
+        ],
+        source=agenda("2026-11-10T00:00:00+01:00", "2026-11-11T00:00:00+01:00", "На завтра"),
     )
 
 
 def test_seam1_week_and_next_week_have_one_section_per_day_with_events_headed_by_the_day() -> None:
-    calendar = CardCalendar(*week_events(), tasks=(dated("t1", "забрати посилку", date(2026, 11, 12)),))
+    calendar = CardCalendar(
+        *week_events(),
+        tasks=(dated("t1", "забрати посилку", date(2026, 11, 12)),),
+        ids={"Ярмарок": "ev-fair", "Аптека": "ev-pharm", "Бабусин день": "ev-gran", "Банк": "ev-bank"},
+    )
     reply = show(WEEK, calendar)
     assert reply.card == Card(
         "На цей тиждень",
         [
             CardSection(
-                "Вівторок, 10 листопада", [CardItem("11:00", "Ярмарок"), CardItem("15:00", "Аптека")]
+                "Вівторок, 10 листопада",
+                [
+                    CardItem("11:00", "Ярмарок", row_id="ev-fair"),
+                    CardItem("15:00", "Аптека", row_id="ev-pharm"),
+                ],
             ),
             CardSection(
-                "Четвер, 12 листопада", [CardItem("весь день", "Бабусин день"), CardItem("12:30", "Банк")]
+                "Четвер, 12 листопада",
+                [
+                    CardItem("весь день", "Бабусин день", row_id="ev-gran"),
+                    CardItem("12:30", "Банк", row_id="ev-bank"),
+                ],
             ),
-            CardSection(TASKS_HEADING, [CardItem(None, "забрати посилку")]),
+            CardSection(TASKS_HEADING, [CardItem(None, "забрати посилку", row_id="t1")]),
         ],
+        source=agenda("2026-11-09T10:07:00+01:00", "2026-11-16T00:00:00+01:00", "На цей тиждень"),
     )
     # Wednesday 25 November, 10:00 Berlin; next week is Monday 30 November – Sunday 6 December.
     calendar = CardCalendar(
         timed("Пошта", utc(2026, 11, 30, 10), utc(2026, 11, 30, 11), date(2026, 11, 30)),
         timed("Ринок", utc(2026, 12, 1, 10), utc(2026, 12, 1, 11), date(2026, 12, 1)),
+        ids={"Пошта": "ev-post", "Ринок": "ev-market"},
     )
     reply = show(NEXT_WEEK, calendar, utc(2026, 11, 25, 9))
     assert reply.card == Card(
         "На наступний тиждень",
         [
-            CardSection("Понеділок, 30 листопада", [CardItem("11:00", "Пошта")]),
-            CardSection("Вівторок, 1 грудня", [CardItem("11:00", "Ринок")]),
+            CardSection("Понеділок, 30 листопада", [CardItem("11:00", "Пошта", row_id="ev-post")]),
+            CardSection("Вівторок, 1 грудня", [CardItem("11:00", "Ринок", row_id="ev-market")]),
         ],
+        source=agenda("2026-11-30T00:00:00+01:00", "2026-12-07T00:00:00+01:00", "На наступний тиждень"),
     )
 
 
@@ -148,14 +190,23 @@ def test_seam1_no_events_with_tasks_gives_the_nothing_row_then_tasks_and_with_no
         [
             CardSection(None, [NOTHING_ROW]),
             CardSection(
-                TASKS_HEADING, [CardItem(None, "оплатити світло"), CardItem(None, "забрати посилку")]
+                TASKS_HEADING,
+                [
+                    CardItem(None, "оплатити світло", row_id="t1"),
+                    CardItem(None, "забрати посилку", row_id="t2"),
+                ],
             ),
         ],
+        source=agenda("2026-11-09T10:07:00+01:00", "2026-11-10T00:00:00+01:00", "На сьогодні"),
     )
     reply = show(WEEK, CardCalendar(tasks=(dated("t3", "пошта", date(2026, 11, 15)),)))
     assert reply.card == Card(
         "На цей тиждень",
-        [CardSection(None, [NOTHING_ROW]), CardSection(TASKS_HEADING, [CardItem(None, "пошта")])],
+        [
+            CardSection(None, [NOTHING_ROW]),
+            CardSection(TASKS_HEADING, [CardItem(None, "пошта", row_id="t3")]),
+        ],
+        source=agenda("2026-11-09T10:07:00+01:00", "2026-11-16T00:00:00+01:00", "На цей тиждень"),
     )
     outside = (TaskItem("t4", "без дати"), dated("t5", "стара", date(2026, 11, 1)))
     expected = {

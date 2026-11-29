@@ -14,7 +14,8 @@ export function initial(replyTo = null) {
 
 /**
  * Події: {type: "mic"} | {type: "send"} | {type: "transcribed", status, body} | {type: "assistant_reply", reply}
- *        | {type: "recording_failed", error} (мікрофон не дали чи він не запустився).
+ *        | {type: "recording_failed", error} (мікрофон не дали чи він не запустився)
+ *        | {type: "discard"} (натиск рядка картки в READY — текст відкинуто, redraw-all).
  * Дії: {do: "start_recording"} | {do: "stop_and_transcribe"} | {do: "send_message", text, reply_to}
  *      | {do: "show_error", error} | {do: "show_draft", text}.
  * Повертає {state, actions}. Запит 1 (`transcribed`) ніколи не змінює `replyTo`.
@@ -29,6 +30,8 @@ export function on(state, event) {
       return onTranscribed(state, event);
     case "recording_failed":
       return onRecordingFailed(state, event);
+    case "discard":
+      return onDiscard(state);
     case "assistant_reply":
       return { state: { ...state, replyTo: event.reply?.question ?? null }, actions: [] };
     default:
@@ -41,6 +44,12 @@ function onMic(state) {
     return { state: { ...state, phase: RECORDING, draft: "" }, actions: [{ do: "start_recording" }] };
   }
   return { state, actions: [] };
+}
+
+/** Натиск рядка картки, поки розпізнаний текст чекає ➤ (redraw-all): текст відкинуто, поле порожнє. */
+function onDiscard(state) {
+  if (state.phase !== READY) return { state, actions: [] };
+  return { state: { ...state, phase: SILENCE, draft: "" }, actions: [{ do: "show_draft", text: "" }] };
 }
 
 function onRecordingFailed(state, event) {

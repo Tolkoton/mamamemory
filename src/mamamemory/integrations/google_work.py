@@ -68,6 +68,11 @@ class GoogleWork:
         self._session, self._call_timeout_s = session, call_timeout_s
         self._deadline, self._now = deadline, now
         self.changes: list[Change] = []
+        self.event_changes: list[Change] = []
+        """Власні записи подій запиту з полями (redraw-all): `insert_event` — `{title, start, end}`,
+        `move_event` — `{start, end}` (ISO з поясом переданого `datetime`), `delete_event` — `{}`."""
+        self.task_inserts: list[Change] = []
+        """Вставлені задачі запиту з назвою (redraw-all): `("insert_task", id, {title})`."""
 
     def timezone(self) -> str:
         return str(self._call("GET", TIMEZONE_URL).json()["value"])
@@ -127,6 +132,8 @@ class GoogleWork:
         response = self._call("POST", EVENTS_URL, json=body, allow=(409,))
         found = event_id if response.status_code == 409 else str(response.json().get("id", event_id))
         self.changes.append(("insert_event", found, {}))
+        times = {"start": start.isoformat(), "end": end.isoformat()}
+        self.event_changes.append(("insert_event", found, {"title": title} | times))
         return found
 
     def list_open_tasks(self) -> list[TaskItem]:
@@ -163,6 +170,7 @@ class GoogleWork:
         body = {"title": title} | ({"due": f"{due.isoformat()}T00:00:00.000Z"} if due else {})
         found = str(self._call("POST", TASKS_URL, json=body).json()["id"])
         self.changes.append(("insert_task", found, {}))
+        self.task_inserts.append(("insert_task", found, {"title": title}))
         return found
 
     def complete_task(self, task_id: str, *, due: str = "") -> bool:
@@ -246,6 +254,8 @@ class GoogleWork:
         moved = response.status_code not in GONE
         if moved:
             self.changes.append(("move_event", event_id, {}))
+            times = {"start": start.isoformat(), "end": end.isoformat()}
+            self.event_changes.append(("move_event", event_id, times))
         return moved
 
     def delete_event(self, event_id: str) -> bool:
@@ -255,6 +265,7 @@ class GoogleWork:
         deleted = response.status_code not in GONE
         if deleted:
             self.changes.append(("delete_event", event_id, {}))
+            self.event_changes.append(("delete_event", event_id, {}))
         return deleted
 
     def _call(self, method: str, url: str, *, allow: tuple[int, ...] = (), **kwargs: Any) -> Any:

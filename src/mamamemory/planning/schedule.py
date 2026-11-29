@@ -3,15 +3,17 @@
 (calm-open). Нічого не записує.
 """
 
+import dataclasses
 import json
 import re
 from datetime import date, datetime, time, timedelta, tzinfo
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from mamamemory.access import Session
 from mamamemory.config import Config
 from mamamemory.errors import LoginExpired, MissingScopes, NotSignedIn
-from mamamemory.integrations.google_work import AgendaItem, GoogleWork, TaskItem
+from mamamemory.integrations.google_work import AgendaItem, Change, GoogleWork, TaskItem
 from mamamemory.replies import Card, CardItem, CardSection, Reply
 
 HEADERS = {
@@ -59,28 +61,51 @@ def show(session: Session, text: str, *, calendar: GoogleWork, now: datetime, co
         failed = {"event": "error", "kind": "CalendarFailed", "error": type(exc).__name__}
         print(json.dumps(failed), flush=True)
         return Reply(CALENDAR_FAILED, state="error")
-    tasks = _due_in(_open_tasks(calendar), start.date(), end.date()) if config.use_tasks else []
-    events = (
-        [f"{HEADERS[kind]}:", *_lines(kind, items, start.date(), tz)]
-        if items
-        else [f"{HEADERS[kind]} в календарі нічого немає."]
+    found = _open_tasks(calendar) if config.use_tasks else []
+    if not items and not _due_in(found, start.date(), end.date()):
+        return Reply(f"{HEADERS[kind]} в календарі нічого немає.", state="empty")
+    source = agenda_source(HEADERS[kind], start, end)
+    card, text = agenda_card(source, now=now, tz=tz, config=config, events=items, tasks=found)
+    return Reply(text, card=card)
+
+
+def agenda_source(title: str, start: datetime, end: datetime) -> dict[str, str]:
+    """`source` картки дня й тижня (redraw-all): межі вікна в поясі календаря і заголовок."""
+    return {"kind": "agenda", "start": start.isoformat(), "end": end.isoformat(), "title": title}
+
+
+KINDS = {title: kind for kind, title in HEADERS.items()}
+
+
+def agenda_card(
+    source: dict[str, str],
+    *,
+    now: datetime,
+    tz: ZoneInfo,
+    config: Config,
+    events: list[AgendaItem],
+    tasks: list[TaskItem],
+) -> tuple[Card, str]:
+    """Картка дня чи тижня і її текст для 🔊 (redraw-all, один будівник з `show`): вікно від `max(start, now)`
+    до `end` у поясі `tz`; події — уже прочитані й накладені; задачі — з терміном у вікні з переданого списку
+    (без `use_tasks` — без задач); порожнє вікно — рядок `NOTHING_ROW`. Google не читає."""
+    title = source["title"]
+    kind = KINDS[title]
+    start = max(datetime.fromisoformat(source["start"]), now).astimezone(tz)
+    end = datetime.fromisoformat(source["end"])
+    first = start.date()
+    due = _due_in(tasks, first, end.astimezone(tz).date()) if config.use_tasks else []
+    lines = (
+        [f"{title}:", *_lines(kind, events, first, tz)] if events else [f"{title} в календарі нічого немає."]
     )
-    listed = [TASKS_HEADER, *(f"• {task.title}" for task in tasks)] if tasks else []
-    card = _schedule_card(kind, items, tasks, start.date(), tz)
-    return Reply("\n".join([*events, *listed]), card=card, state=None if items or tasks else "empty")
-
-
-def _schedule_card(
-    kind: str, items: list[AgendaItem], tasks: list[TaskItem], first: date, tz: ZoneInfo
-) -> Card | None:
-    """Та сама відповідь карткою (agenda-card): розділи днів (тиждень) чи один розділ, далі задачі з датою."""
-    if not items and not tasks:
-        return None
+    listed = [TASKS_HEADER, *(f"• {task.title}" for task in due)] if due else []
     nothing = [CardSection(None, [CardItem(None, NOTHING_ROW)])]
-    sections = _day_sections(kind, items, first, tz) if items else nothing
-    if tasks:
-        sections.append(CardSection(TASKS_HEADER.rstrip(":"), [CardItem(None, task.title) for task in tasks]))
-    return Card(HEADERS[kind], sections)
+    sections = _day_sections(kind, events, first, tz) if events else nothing
+    if due:
+        rows = [CardItem(None, task.title, row_id=task.id) for task in due]
+        sections.append(CardSection(TASKS_HEADER.rstrip(":"), rows))
+    card = Card(title, sections, source=agenda_source(title, start, end))
+    return card, "\n".join([*lines, *listed])
 
 
 def _day_sections(kind: str, items: list[AgendaItem], first: date, tz: ZoneInfo) -> list[CardSection]:
@@ -99,9 +124,10 @@ def _day_sections(kind: str, items: list[AgendaItem], first: date, tz: ZoneInfo)
 
 
 def _card_item(item: AgendaItem, tz: ZoneInfo) -> CardItem:
+    row_id = item.id or None
     if item.all_day or item.start is None:
-        return CardItem("весь день", item.title)
-    return CardItem(f"{item.start.astimezone(tz):%H:%M}", item.title)
+        return CardItem("весь день", item.title, row_id=row_id)
+    return CardItem(f"{item.start.astimezone(tz):%H:%M}", item.title, row_id=row_id)
 
 
 def tasks(*, calendar: GoogleWork, config: Config) -> Reply:
@@ -193,3 +219,139 @@ def _item_line(item: AgendaItem, tz: ZoneInfo) -> str:
     if item.all_day or item.start is None:
         return f"• весь день — {item.title}"
     return f"• {item.start.astimezone(tz):%H:%M} {item.title}"
+
+
+# ------------------------------------------------------------------ redraw-all: накладання власних записів
+
+
+CLOSING = ("delete_task", "complete_task")
+
+
+def overlaid(
+    reread: list[TaskItem], changes: list[Change], task_inserts: list[Change] | None = None
+) -> list[TaskItem]:
+    """Перечитаний список з власними записами запиту (row-press): закрите входження прибрано (той самий `id` з
+    пізнішим терміном — наступна повторювана — лишається); змінені назва й термін — нові; вставлена задача,
+    якої перечитування ще не має, — у кінці (redraw-all)."""
+    closed = {item_id: fields.get("due", "") for op, item_id, fields in changes if op in CLOSING}
+    patched: dict[str, dict[str, str]] = {}
+    for op, item_id, fields in changes:
+        if op == "patch_task":
+            patched[item_id] = patched.get(item_id, {}) | fields
+    found = [_patched(task, patched.get(task.id)) for task in reread if not _closed_occurrence(task, closed)]
+    known = {task.id for task in reread}
+    for _op, item_id, fields in task_inserts or []:
+        if item_id not in known and item_id not in closed:
+            known.add(item_id)
+            found.append(_patched(TaskItem(item_id, fields.get("title", ""), None), patched.get(item_id)))
+    return found
+
+
+def _closed_occurrence(task: TaskItem, closed: dict[str, str]) -> bool:
+    if task.id not in closed:
+        return False
+    written = closed[task.id]
+    return not (written and task.due is not None and task.due > date.fromisoformat(written))
+
+
+def _patched(task: TaskItem, fields: dict[str, str] | None) -> TaskItem:
+    if not fields:
+        return task
+    due = date.fromisoformat(fields["due"]) if fields.get("due") else task.due
+    return dataclasses.replace(task, title=fields.get("title", task.title), due=due)
+
+
+def overlaid_events(
+    reread: list[AgendaItem],
+    event_changes: list[Change],
+    window_start: datetime,
+    window_end: datetime,
+    tz: ZoneInfo,
+) -> list[AgendaItem]:
+    """Перечитані події вікна з власними записами подій запиту: видалена прибрана; перенесена — з новим часом
+    (поза вікном — прибрана); вставлена, якої перечитування ще не має, — додана (у вікні); порядок — за часом,
+    як `list_agenda` (на весь день — перед подіями з часом свого дня); рівний початок — перечитані, далі
+    вставлені."""
+    deleted = {item_id for op, item_id, _ in event_changes if op == "delete_event"}
+    moved = {item_id: fields for op, item_id, fields in event_changes if op == "move_event"}
+    found: list[AgendaItem] = []
+    for item in reread:
+        if item.id in deleted:
+            continue
+        if item.id in moved:
+            item = _moved(item, moved[item.id], tz)
+            if not _in_window(item, window_start, window_end):
+                continue
+        found.append(item)
+    known = {item.id for item in reread}
+    for op, item_id, fields in event_changes:
+        if op != "insert_event" or item_id in known or item_id in deleted:
+            continue
+        known.add(item_id)
+        item = _moved(
+            AgendaItem(fields.get("title", ""), None, window_start.date(), False, item_id), fields, tz
+        )
+        item = _moved(item, moved[item_id], tz) if item_id in moved else item
+        if _in_window(item, window_start, window_end):
+            found.append(item)
+    return sorted(found, key=lambda item: _order(item, tz))
+
+
+def _moved(item: AgendaItem, fields: dict[str, str], tz: ZoneInfo) -> AgendaItem:
+    start = datetime.fromisoformat(fields["start"]).astimezone(UTC_ZONE)
+    end = datetime.fromisoformat(fields["end"]).astimezone(UTC_ZONE) if fields.get("end") else None
+    return dataclasses.replace(item, start=start, end=end, day=start.astimezone(tz).date(), all_day=False)
+
+
+def _in_window(item: AgendaItem, window_start: datetime, window_end: datetime) -> bool:
+    if item.start is None:
+        return True
+    finish = item.end if item.end is not None else item.start
+    return item.start < window_end and (finish > window_start or item.start >= window_start)
+
+
+def _order(item: AgendaItem, tz: ZoneInfo) -> tuple[date, int, datetime]:
+    if item.all_day or item.start is None:
+        return item.day, 0, datetime.min.replace(tzinfo=UTC_ZONE)
+    return item.start.astimezone(tz).date(), 1, item.start
+
+
+UTC_ZONE = ZoneInfo("UTC")
+
+
+def stale_record(
+    card_id: str, source: dict[str, str], changes: list[Change], event_changes: list[Change]
+) -> dict[str, Any] | None:
+    """Запис `redraw` застарілої картки (redraw-all, власник 2026-11-28): вікно не перечитується; закрите,
+    перенесене поза вікно й видалене — `drop`, перейменоване — `patch: {title}`, подія, перенесена в межах
+    того самого дня на картці одного дня, — `patch: {time}`; нічого — `None`. Дні й «HH:MM» — у зсуві
+    `source.start`."""
+    start = datetime.fromisoformat(source["start"])
+    offset = start.tzinfo
+    end = datetime.fromisoformat(source["end"]).astimezone(offset)
+    one_day = KINDS[source["title"]] in ("today", "tomorrow")
+    drop: list[str] = []
+    patch: dict[str, dict[str, str]] = {}
+    for op, item_id, fields in changes:
+        if op in CLOSING:
+            drop.append(item_id)
+        elif op == "patch_task":
+            due = fields.get("due")
+            if due and not start.date() <= date.fromisoformat(due) < end.date():
+                drop.append(item_id)
+            elif fields.get("title"):
+                patch[item_id] = patch.get(item_id, {}) | {"title": fields["title"]}
+    for op, item_id, fields in event_changes:
+        if op == "delete_event":
+            drop.append(item_id)
+        elif op == "move_event":
+            moved = datetime.fromisoformat(fields["start"]).astimezone(offset)
+            if one_day and moved.date() == start.date():
+                patch[item_id] = patch.get(item_id, {}) | {"time": f"{moved:%H:%M}"}
+            else:
+                drop.append(item_id)
+    drop = list(dict.fromkeys(drop))
+    patch = {item_id: fields for item_id, fields in patch.items() if item_id not in drop}
+    if not drop and not patch:
+        return None
+    return {"card_id": card_id, "drop": drop, "patch": patch}

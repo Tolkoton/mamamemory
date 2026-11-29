@@ -16,6 +16,7 @@ from mamamemory import recent
 from mamamemory.http import app as http_app
 from mamamemory.integrations.google_work import TaskItem
 from mamamemory.planning import schedule
+from mamamemory.replies import Card, CardItem, CardSection, Reply
 from tests.agenda_card_world import CardCalendar, show, timed, utc
 from tests.row_press_world import (
     NO_OPEN,
@@ -248,12 +249,24 @@ def test_reply_json_of_the_tasks_card_carries_task_id_and_source() -> None:
 
 
 def test_reply_json_drops_task_id_none_source_none_stale_row_and_redraw_none() -> None:
-    calendar = CardCalendar(timed("Лікар", utc(2026, 11, 9, 13), utc(2026, 11, 9, 14), date(2026, 11, 9)))
+    # Superseded by redraw-all: the day card now carries `source` of kind agenda and `row_id` on its rows.
+    calendar = CardCalendar(
+        timed("Лікар", utc(2026, 11, 9, 13), utc(2026, 11, 9, 14), date(2026, 11, 9)), ids={"Лікар": "e-1"}
+    )
     body = http_app._reply_json(show("які плани на сьогодні?", calendar))
-    assert "source" not in body["card"]
-    for section in body["card"]["sections"]:
-        for item in section["items"]:
-            assert "task_id" not in item, item
+    source = body["card"]["source"]
+    assert source["kind"] == "agenda" and source["title"] == "На сьогодні", source
+    assert isinstance(source["start"], str) and isinstance(source["end"], str), source
+    rows = [item for section in body["card"]["sections"] for item in section["items"]]
+    for item in rows:
+        assert "task_id" not in item, item
+    assert [item.get("row_id") for item in rows] == ["e-1"], rows
+    bare = http_app._reply_json(
+        Reply("Справи.", card=Card("Справи й файли", [CardSection(None, [CardItem(None, "Паспорт")])]))
+    )
+    assert "source" not in bare["card"], bare
+    bare_row = bare["card"]["sections"][0]["items"][0]
+    assert "task_id" not in bare_row and "row_id" not in bare_row, bare_row
     assert "stale_row" not in body
     assert "redraw" not in body
     stale = http_app._reply_json(reply("Вже немає «Лікар».", stale_row=True, redraw=None))

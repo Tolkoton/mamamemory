@@ -11,7 +11,7 @@ from datetime import date, datetime
 from typing import cast
 
 from mamamemory.config import Config
-from mamamemory.integrations.google_work import GoogleWork, TaskItem
+from mamamemory.integrations.google_work import AgendaItem, GoogleWork, TaskItem
 from mamamemory.planning import schedule
 from mamamemory.replies import Card, CardItem, CardSection, Reply
 from tests.show_schedule_world import AgendaCalendar, CalEvent, all_day, bullets, lines, timed, utc
@@ -45,11 +45,24 @@ NOTHING_ROW = CardItem(None, "В календарі нічого немає.")
 
 
 class CardCalendar(AgendaCalendar):
-    """`AgendaCalendar` whose `list_open_tasks` returns the tasks it was given, in that order."""
+    """`AgendaCalendar` whose `list_open_tasks` returns the tasks it was given, in that order. `ids` (title →
+    event id, added by the supersession of redraw-all) gives `list_agenda`'s events their `AgendaItem.id`;
+    without it every event keeps the default id."""
 
-    def __init__(self, *events: CalEvent, tasks: tuple[TaskItem, ...] = (), tz: str = BERLIN) -> None:
+    def __init__(
+        self,
+        *events: CalEvent,
+        tasks: tuple[TaskItem, ...] = (),
+        tz: str = BERLIN,
+        ids: dict[str, str] | None = None,
+    ) -> None:
         super().__init__(tz, *events)
         self.tasks = list(tasks)
+        self.ids = dict(ids or {})
+
+    def list_agenda(self, time_min: datetime, time_max: datetime) -> list[AgendaItem]:
+        found = super().list_agenda(time_min, time_max)
+        return [replace(item, id=self.ids[item.title]) if item.title in self.ids else item for item in found]
 
     def list_open_tasks(self) -> list[TaskItem]:
         self.log.append("list_open_tasks")

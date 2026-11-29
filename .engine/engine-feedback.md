@@ -125,3 +125,9 @@ From: lesson #992a1e9e (overseer, одна, 2026-11-29).
 Before a UNIT claim the slice-builder should walk every 'Seam N' and 'Decision' line of the sealed contract against the tree (one grep or test each). when-exits Seam 7 (move _normal into matching) was a refactor seam with no contract test, so the sealed tests stayed green and the builder missed it; the overseer caught it as BLOCK #10. Refactor seams without a tester's test are the ones that slip.
 
 From: lesson #2d0f9cdb (overseer, виходи, 2026-11-29).
+
+## 2026-11-29 — delete_guard reads a function moved to another module in the same change as a deletion (re
+
+delete_guard reads a function moved to another module in the same change as a deletion (redraw-all: http._overlaid → schedule.overlaid, schedule._schedule_card folded into agenda_card). The guard says 'moving the code within the same change is not a deletion' but only matches the same file. Suggest matching a moved body (same AST or name) in any file of the diff.
+
+From: lesson #c95e605c (gate, redraw-all, 2026-11-29).
