@@ -146,15 +146,20 @@ def test_seam2_unsure_between_note_and_working_on_asks_with_the_phrase() -> None
 
 
 def test_I1_working_on_writes_one_journal_document_per_entry_id_and_nothing_else() -> None:
+    # Superseded by plan-edit-exits: «`reply_to.kind == "plan"` — у точці `PENDING_KINDS` (до циклу й
+    # `route`)». A phrase under the plan is first read by `answer_plan` (one `parse_edit`); read as
+    # `new_command` it returns `None` and goes on with `reply_to = None` to the route, which names
+    # `working_on`. The `parse_edit` is `answer_plan`'s call, not the intent's: the intent still calls the
+    # model for the route only.
     w = Work()
     # A case question and a shown plan made the lawful way, before the intent is measured.
     w.pending_note("a1", SCHMIDT)
     case_question = case_q("a1")
     plan_question = w.plan_question()
+    w.ai.passes_plan()
     cases_before = w.cases_state()
     inserts_before = list(w.calendar.insert_calls)
     w.calendar.log.clear()
-    calls_before = len(w.ai.calls)
 
     phrases = [
         (None, f"  {CONTRACT}  ", "m1", CONTRACT),
@@ -163,16 +168,16 @@ def test_I1_working_on_writes_one_journal_document_per_entry_id_and_nothing_else
         (None, NOTARY, "m4", NOTARY),
         (None, "так", "m5", "так"),
     ]
-    routes = 0
     for reply_to, text, message_id, expected in phrases:
         for _ in range(3):  # the app repeats the same message
+            calls_before = len(w.ai.calls)
             reply = w.working(text, message_id, reply_to)
-            routes += 1
             assert reply.text == recorded(expected), (text, reply)
             assert reply.question is None, (text, reply)
+            pending_plan = reply_to is not None and reply_to.kind == "plan"
+            assert w.ai.calls[calls_before:] == (["parse_edit", "route"] if pending_plan else ["route"]), text
     expected_ids = ["m1", "m2", "m3", "m4", "m5"]
     assert sorted(entry_id for entry_id, _ in w.entries()) == expected_ids
-    assert w.ai.calls[calls_before:] == ["route"] * routes
     assert w.calendar.writes() == []
     assert w.calendar.insert_calls == inserts_before
     assert w.cases_state() == cases_before

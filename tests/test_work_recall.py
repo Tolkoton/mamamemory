@@ -10,6 +10,7 @@ Asia/Tokyo is UTC+9. The form of the weekday and the date in the prompt is quest
 import json
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -247,11 +248,26 @@ def test_AC4_after_two_working_on_the_prompt_about_x_carries_the_x_entry() -> No
 # ------------------------------------------------------------------ invariants
 
 
+def settled(w: Recall) -> dict[str, Any]:
+    """`written_state` without the draft's `passed_at` / `misses`: plan-edit-exits — «`new_command`
+    (питання чи інше прохання: «що в мене завтра?») → чернетка `passed_at = now`, `misses = 0`,
+    повертає `None`» — is `answer_plan`'s mark on the shown plan, not a write of the work question."""
+    state = w.written_state()
+    if isinstance(state["draft"], dict):
+        state["draft"] = {k: v for k, v in state["draft"].items() if k not in ("passed_at", "misses")}
+    return state
+
+
 def test_I1_work_question_writes_nothing() -> None:
+    # Superseded by plan-edit-exits: «`reply_to.kind == "plan"` — у точці `PENDING_KINDS` (до циклу й
+    # `route`)» — a work question under the shown plan goes to `planning.answer_plan` first; its
+    # `parse_edit` reads it as `new_command`, and the phrase goes the path without a question
+    # (`reply_to = None`) to the work answer.
     w = Recall()
     # A case question and a shown plan made the lawful way, before the intent is measured.
     w.pending_note("a1", SCHMIDT)
     reply_tos = [None, w.plan_question(), case_q("a1")]
+    w.ai.passes_plan()
     inserts_before = list(w.calendar.insert_calls)
     w.calendar.log.clear()
     w.ai.work_answer = {"found": True, "answer": MODEL_TEXT}
@@ -259,14 +275,16 @@ def test_I1_work_question_writes_nothing() -> None:
     base = datetime(2026, 11, 12, 8, 0, tzinfo=UTC)
 
     def ask_all(size: str, expected: str) -> None:
-        before = w.written_state()
+        before = settled(w)
+        parses = w.ai.calls.count("parse_edit")
         for r, reply_to in enumerate(reply_tos):
             for q, question in enumerate(questions):
                 for _ in range(2):  # the app repeats the same message
                     reply = w.ask(question, f"{size}-{r}-{q}", reply_to)
                     assert reply.text == expected, (size, reply_to, question, reply)
                     assert reply.question is None, (size, reply_to, question, reply)
-        assert w.written_state() == before, size
+        assert settled(w) == before, size
+        assert w.ai.calls.count("parse_edit") > parses, size  # the plan's phrases went through answer_plan
         assert w.calendar.writes() == [], size
         assert w.calendar.insert_calls == inserts_before, size
 

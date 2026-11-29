@@ -8,6 +8,7 @@ and are tested in `test_case_recall_disputed.py` only: here an entry is checked 
 """
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
@@ -271,24 +272,41 @@ def test_seam2_a_calendar_error_is_raised_and_nothing_is_written() -> None:
 # ------------------------------------------------------------------ invariants
 
 
+def settled(w: CaseRecall) -> dict[str, Any]:
+    """`written_state` without the draft's `passed_at` / `misses`: plan-edit-exits — «`new_command`
+    (питання чи інше прохання: «що в мене завтра?») → чернетка `passed_at = now`, `misses = 0`,
+    повертає `None`» — is `answer_plan`'s mark on the shown plan, not a write of `recall`."""
+    state = w.written_state()
+    if isinstance(state["draft"], dict):
+        state["draft"] = {k: v for k, v in state["draft"].items() if k not in ("passed_at", "misses")}
+    return state
+
+
 def test_I1_recall_writes_nothing() -> None:
+    # Superseded by plan-edit-exits: «`reply_to.kind == "plan"` — у точці `PENDING_KINDS` (до циклу й
+    # `route`)» — a question under the shown plan goes to `planning.answer_plan` first; its `parse_edit`
+    # reads it as `new_command`, and the phrase goes the path without a question (`reply_to = None`)
+    # to `recall`.
     w = CaseRecall()
     # A case question and a shown plan made the lawful way, before the intent is measured.
     w.pending_note("a1", SCHMIDT)
     reply_tos = [None, w.plan_question(), case_q("a1")]
+    w.ai.passes_plan()
     inserts_before = list(w.calendar.insert_calls)
     w.calendar.log.clear()
     questions = [Q_SCHMIDT, Q_GARDEN, "нагадай про пана Коха", "запиши до пані Шмідт: аналізи в нормі"]
 
     def ask_all(size: str, expected: str) -> None:
-        before = w.written_state()
+        before = settled(w)
+        parses = w.ai.calls.count("parse_edit")
         for r, reply_to in enumerate(reply_tos):
             for q, question in enumerate(questions):
                 for _ in range(2):  # the app repeats the same message
                     reply = w.ask_case(question, f"{size}-{r}-{q}", reply_to)
                     assert reply.text == expected, (size, reply_to, question, reply)
                     assert reply.question is None, (size, reply_to, question, reply)
-        assert w.written_state() == before, size
+        assert settled(w) == before, size
+        assert w.ai.calls.count("parse_edit") > parses, size  # the plan's phrases went through answer_plan
         assert w.calendar.writes() == [], size
         assert w.calendar.insert_calls == inserts_before, size
 
