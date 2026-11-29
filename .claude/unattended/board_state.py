@@ -20,6 +20,11 @@ a row made no commit, and what every attempt reported as its cost.
     board_state.py <state-dir> get    <task> <field> [cap]   session | idle | cost | attempts
                                                              | left (cap minus what was spent since
                                                              the last rebudget, two decimals)
+    board_state.py <state-dir> limit-wait <task> <default> <owner-default>
+                                                             after a limit notice: `<seconds> until=<UTC>` —
+                                                             the notice's reset plus a margin —, else
+                                                             `<owner-default> owner-limit` for the limit only
+                                                             the owner lifts, else `<default>` (board 417)
     board_state.py <state-dir> finish <task> <outcome>       done | blocked: close the entry
     board_state.py <state-dir> forget <task>                 the next attempt starts a fresh conversation
     board_state.py <state-dir> hollow <output> <seconds>     why the session in <output> did no work —
@@ -75,12 +80,31 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 JsonObj = dict[str, Any]
 STAMP = "%Y-%m-%dT%H:%M:%SZ"
 # The same notice evals/run_audit_scenarios.py looks for. A session that hit the limit answers
 # with a short notice and does nothing else; a long reply that merely talks about limits is work.
-USAGE_LIMIT = re.compile(r"hit your (?:session|usage|weekly|daily|monthly|\w+) limit|usage limit (?:reached|exceeded)", re.IGNORECASE)
+# Up to two words before «limit» (board 417): «You've hit your monthly spend limit · raise it at … · your 5-hour
+# limit resets 8:10pm (UTC)» stopped task 128 for a night when one word was all the pattern allowed. The real
+# notices of this server are the fixture tests/fixtures/limit-notices.json.
+USAGE_LIMIT = re.compile(r"hit your (?:[\w-]+ ){1,2}limit|usage limit (?:reached|exceeded)", re.IGNORECASE)
+# The limit only the owner lifts (board 605): a spend limit, a credit balance. With a reset time in the notice
+# (the 5-hour or the weekly limit under it) the runner waits for that time; without one it waits OWNER_LIMIT_WAIT
+# and the session watchdog tells the owner once (board 417).
+OWNER_LIMIT = re.compile(r"spend limit|raise it at|credit balance|out of (?:extra usage|credits)", re.IGNORECASE)
+# «resets 8:10pm (UTC)», «resets 5am (UTC)», «resets Dec 1, 5am (UTC)» — the CLI's own words.
+RESET_TEXT = re.compile(
+    r"resets\s+(?:(?P<mon>[A-Z][a-z]{2})\s+(?P<day>\d{1,2}),?\s+(?:at\s+)?)?"
+    r"(?P<hour>\d{1,2})(?::(?P<min>\d{2}))?\s*(?P<ampm>am|pm)\s*(?:\((?P<tz>[^)]+)\))?",
+    re.IGNORECASE)
+MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun",
+                                       "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
+# What the runner adds to a reset time before it starts again, and the longest it believes a notice: a weekly
+# limit resets within seven days.
+RESET_MARGIN_SECONDS = 180
+RESET_MAX_SECONDS = 8 * 24 * 3600
 # What a logged-out claude answers instead of working (premise PR-board-07: the wording is taken
 # from the CLI's messages, not from a live logged-out run). Not the task's fault and not an attempt.
 LOGGED_OUT = re.compile(r"please run /login|invalid api key|not logged in|authentication_error|OAuth token (?:has expired|has been revoked|revoked)",
@@ -136,10 +160,58 @@ def read_output(path: Path) -> tuple[JsonObj | None, str]:
 
 
 def is_limit_notice(payload: JsonObj | None, text: str) -> bool:
+    """The session only answered with the CLI's limit notice. The CLI marks it (`api_error`
+    `usage_limit_reached`); a short reply in the notice's words counts too. A long reply that talks about
+    a limit is work."""
     if payload is None:
         return bool(USAGE_LIMIT.search(text[:2000]))
+    if payload.get("api_error") == "usage_limit_reached":
+        return True
     reply = str(payload.get("result") or "")
     return len(reply) <= NOTICE_MAX_CHARS and bool(USAGE_LIMIT.search(reply))
+
+
+def notice_text(payload: JsonObj | None, text: str) -> str:
+    return str(payload.get("result") or "") if payload is not None else text[:2000]
+
+
+def reset_from_text(text: str, said: datetime) -> float | None:
+    """The moment (epoch seconds) the notice says the limit resets, read against the time it was said."""
+    found = RESET_TEXT.search(text)
+    if not found:
+        return None
+    try:
+        zone = ZoneInfo(found["tz"].strip()) if found["tz"] else ZoneInfo("UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+    hour = int(found["hour"]) % 12 + (12 if found["ampm"].lower() == "pm" else 0)
+    local = said.astimezone(zone)
+    when = local.replace(hour=hour, minute=int(found["min"] or 0), second=0, microsecond=0)
+    if found["mon"]:
+        month = MONTHS.get(found["mon"].lower())
+        if not month:
+            return None
+        when = when.replace(month=month, day=int(found["day"]))
+        if when < local - timedelta(days=1):
+            when = when.replace(year=when.year + 1)
+    elif when <= local:
+        when += timedelta(days=1)
+    return when.timestamp()
+
+
+def limit_wait(found: JsonObj, default: int, owner_default: int, at: datetime | None = None) -> tuple[int, str]:
+    """(seconds to sleep, why) after the task's last attempt, which was a limit notice (board 417): until the
+    reset the notice names plus RESET_MARGIN_SECONDS; else OWNER_LIMIT_WAIT for the limit only the owner lifts
+    (`owner-limit`); else the runner's LIMIT_WAIT."""
+    attempts = found.get("attempts") or [{}]
+    last = attempts[-1] if isinstance(attempts[-1], dict) else {}
+    current = (at or datetime.now(UTC)).timestamp()
+    reset = stamped(last.get("reset_utc"))
+    if reset is not None and 0 < reset.timestamp() - current <= RESET_MAX_SECONDS:
+        return int(reset.timestamp() - current) + RESET_MARGIN_SECONDS, f"until={reset.strftime(STAMP)}"
+    if last.get("owner_limit"):
+        return owner_default, "owner-limit"
+    return default, ""
 
 
 def is_logged_out(payload: JsonObj | None, text: str) -> bool:
@@ -169,6 +241,12 @@ def record(found: JsonObj, output: Path, committed: bool) -> str:
         "reported_usd": float(reported) if isinstance(reported, (int, float)) else 0.0,
         "output": output.name,
     })
+    if limit:   # board 417: when it resets, and whether only the owner lifts it
+        said = notice_text(payload, text)
+        reset = reset_from_text(said, datetime.now(UTC))
+        found["attempts"][-1]["owner_limit"] = bool(OWNER_LIMIT.search(said))
+        if reset is not None:
+            found["attempts"][-1]["reset_utc"] = datetime.fromtimestamp(reset, UTC).strftime(STAMP)
     # No session id in the output (not JSON, or an error before a session existed): the next
     # attempt starts a fresh conversation rather than resuming one that may not exist.
     found["session_id"] = session
@@ -420,6 +498,10 @@ def main(argv: list[str]) -> int:
             print(note)
     elif command == "get" and len(rest) >= 2:
         print(get(found, rest[1], rest[2] if len(rest) > 2 else "0"))
+        return 0
+    elif command == "limit-wait" and len(rest) == 3:
+        seconds, why = limit_wait(found, int(rest[1]), int(rest[2]))
+        print(f"{seconds} {why}".rstrip())
         return 0
     elif command == "finish" and len(rest) == 2:
         found["outcome"], found["finished_utc"] = rest[1], now()

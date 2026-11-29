@@ -52,6 +52,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -395,6 +396,14 @@ def request_text(root: Path, feature: str, service: str, region: str, project: s
              "Що зробити — одна команда, у терміналі оператора (не в сесії агента):", "",
              f"```bash\ncd {shlex.quote(str(root))} && python3 .claude/hooks/journey_e2e.py operator-run {shlex.quote(feature)} "
              f"--service {shlex.quote(service)} --region {shlex.quote(region)}" + (f" --project {shlex.quote(project)}" if project else "") + "\n```", "",
+             ("Прогін іде довше за 30 хв, на які інструмент оператора тримає виклик (board 606): запускай його від'єднано, "
+              "обгорткою — вона пише відповідь `done/<назва цього запиту>.md` за будь-якого виходу (успіх, збій, обрив) "
+              "з кодом виходу й хвостом логу:"), "",
+             f"```bash\ncd {shlex.quote(str(root))} && bash .claude/unattended/operator_long_run.sh --detach "
+             f"<тека done>/<назва цього запиту>.md <тека done>/<назва цього запиту>.log -- python3 .claude/hooks/journey_e2e.py "
+             f"operator-run {shlex.quote(feature)} --service {shlex.quote(service)} --region {shlex.quote(region)}"
+             + (f" --project {shlex.quote(project)}" if project else "") + "\n```", "",
+             f"Дедлайн: {time.strftime('%Y-%m-%dT%H:%MZ', time.gmtime(time.time() + 4 * 3600))}", "",
              "Вона робить по черзі (зупиняється на першій помилці):"]
     lines += [f"{n}. `{shlex.join(argv)}`" for n, (_, argv) in enumerate(steps(root, feature, service, region, project), 1)]
     lines += ["", f"Після Playwright завжди — прибирання тестових записів: `{cleanup or 'E2E_CLEANUP_CMD не задано: команда відмовиться'}`.",

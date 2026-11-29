@@ -99,7 +99,10 @@ answered is taken first after the one in hand, whatever its number (`tasks/.firs
 It moves the task to `doing/` in its own commit and starts
 `claude -p` with `--settings .claude/settings.json --permission-mode auto --output-format json`.
 A session that ends with the task still open is continued (`--resume`); a usage-limit notice
-waits 15 minutes. When the agent has moved the task to `done/` or `blocked/` the runner pushes
+is never an attempt: the runner waits until the reset the notice names plus three minutes (board 417:
+«… · your 5-hour limit resets 8:10pm (UTC)»), else `BOARD_LIMIT_WAIT_SEC` (15 minutes); a spend limit
+with no reset, which only the owner raises, waits `BOARD_OWNER_LIMIT_WAIT_SEC` (an hour) at a time with
+`reason=owner-limit`, and the session watchdog tells the owner once. When the agent has moved the task to `done/` or `blocked/` the runner pushes
 the branch and takes the next one.
 
 One task never stops the board. After three attempts in a row without a commit (an attempt that ended in an API or session error within a minute is not one — up to three of them in a row, board 411), when the task's budget (`BOARD_MAX_USD`) is spent, or when three overseers in a

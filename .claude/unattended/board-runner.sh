@@ -26,7 +26,7 @@
 #                       (only the cleanup task waits for it: not placed, board 723;
 #                       one already in todo/ is not taken, board 838)
 #   while it is open    a session that ended with the task still in doing/ is continued
-#                       (--resume); a usage-limit notice waits 15 minutes and is not an attempt
+#                       (--resume); a usage-limit notice waits until its reset time and is not an attempt
 #   the task is closed  when the agent moved it to done/ or blocked/. Then: the working tree is
 #                       checked (see below), push, next task
 #   a task is stuck     three attempts in a row without a new commit (one that ended in an API or
@@ -182,7 +182,7 @@
 #
 # Every number is an environment variable, so the tests run in seconds:
 #   BOARD_BRANCH (unattended/work)  BOARD_REMOTE (origin)  BOARD_INBOX (~/engine-ops/tasks-inbox)
-#   BOARD_CLAUDE (claude)  BOARD_LIMIT_WAIT_SEC (900)  BOARD_STALL_ATTEMPTS (3)
+#   BOARD_CLAUDE (claude)  BOARD_LIMIT_WAIT_SEC (900)  BOARD_OWNER_LIMIT_WAIT_SEC (3600)  BOARD_STALL_ATTEMPTS (3)
 #   BOARD_PAUSE_SEC (30, between attempts)
 #   BOARD_MINIMUM_TURNS (3): turns back for the minimum, while each one before ran hollow (board 410)
 #   BOARD_HOLLOW_SEC (60): a turn back shorter than this did no work
@@ -211,6 +211,7 @@ REMOTE="${BOARD_REMOTE:-origin}"
 INBOX="${BOARD_INBOX:-$HOME/engine-ops/tasks-inbox}"
 CLAUDE_BIN="${BOARD_CLAUDE:-claude}"
 LIMIT_WAIT="${BOARD_LIMIT_WAIT_SEC:-900}"
+OWNER_LIMIT_WAIT="${BOARD_OWNER_LIMIT_WAIT_SEC:-3600}"
 STALL_ATTEMPTS="${BOARD_STALL_ATTEMPTS:-3}"
 PAUSE="${BOARD_PAUSE_SEC:-30}"
 MAX_USD="${BOARD_MAX_USD:-}"
@@ -860,6 +861,19 @@ attempt() {
   commit_journal "$JOURNAL_OTHERS"
 }
 
+# wait_limit <stem>: the last attempt only answered with a limit notice (board 417). The runner sleeps until
+# the reset the notice names (+ a margin), not a fixed LIMIT_WAIT: «… · your 5-hour limit resets 8:10pm (UTC)».
+# A limit only the owner lifts, with no reset in the notice, waits OWNER_LIMIT_WAIT at a time with the status
+# reason `owner-limit`, which the session watchdog tells the owner once. Never an attempt, never a park.
+wait_limit() {
+  local seconds why
+  read -r seconds why <<< "$(memo limit-wait "$1" "$LIMIT_WAIT" "$OWNER_LIMIT_WAIT")"
+  status waiting-limit "$1" "${why:-}"
+  event "limit-wait $1 ${seconds}s${why:+ $why}"
+  say "usage limit; waiting $seconds s${why:+ ($why)}"
+  sleep "$seconds"
+}
+
 # stop_after_attempt <stem>: the soft stop between attempts (board 035). The task stays in doing/
 # with its conversation, its clock and its count; what the attempts committed is pushed; what is
 # uncommitted stays in the working tree for the next start, which continues the conversation.
@@ -895,9 +909,7 @@ Commit what belongs to this task (through .claude/unattended/commit_checkpoint.s
     fi
     attempt "$stem" "$ask" "$ask"
     [ "$NOTE" = "limit" ] || break
-    status waiting-limit "$stem"
-    say "usage limit; waiting $LIMIT_WAIT s"
-    sleep "$LIMIT_WAIT"
+    wait_limit "$stem"
   done
   board_commit "board: $stem → $OUTCOME (changes under tasks/ left uncommitted by the cleaning turn)" \
     || finish error "$stem" commit "cannot commit the leftover changes under tasks/"
@@ -1006,9 +1018,7 @@ Make what is missing — for a commit of working code with no PASS, get the over
     if [ -n "$MAX_USD" ] && [ "$(memo get "$stem" left "$MAX_USD")" = "0.00" ]; then return 0; fi
     attempt "$stem" "$ask" "$ask"
     [ "$NOTE" = "limit" ] || break
-    status waiting-limit "$stem"
-    say "usage limit; waiting $LIMIT_WAIT s"
-    sleep "$LIMIT_WAIT"
+    wait_limit "$stem"
   done
   id=${request#OVERSEER_REQUEST }
   if [ -n "$request" ] && ! grep -qF "\"request\": \"$id\"" "$PROJECT_ROOT/.claude/state/overseer/verdicts.jsonl" 2>/dev/null; then
@@ -1081,9 +1091,7 @@ run_task() {
     fi
     [ "$(board where "$stem")" != "doing" ] || stop_after_attempt "$stem"   # asked for during the attempt: no wait, no pause
     if [ "$NOTE" = "limit" ] && [ "$(board where "$stem")" = "doing" ]; then
-      status waiting-limit "$stem"
-      say "usage limit; waiting $LIMIT_WAIT s"
-      sleep "$LIMIT_WAIT"
+      wait_limit "$stem"
       continue
     fi
     [ "$(board where "$stem")" = "doing" ] && sleep "$PAUSE"

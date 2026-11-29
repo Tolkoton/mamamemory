@@ -10,8 +10,9 @@
 # 2026-11-20 «Чекаю звіту Сонька про четвертий прогін» the same way: the answer lay in done/, and nothing
 # woke the session.
 #
-# The answer is `<stem>.md` or `<stem>.request.md` in the done folder beside the requests folder (the
-# convention engine.py asked_before reads): OPERATOR_DONE_DIR, else the parent of OPERATOR_REQUESTS_DIR
+# The answer is `<stem>.md` in the done folder beside the requests folder. `<stem>.request.md` there is the
+# request itself, moved by the operator who took it — not an answer (board 606: the run of 2026-11-26 died
+# after it was taken and left only that file). The folder: OPERATOR_DONE_DIR, else the parent of OPERATOR_REQUESTS_DIR
 # (environment, else .claude/project.env) + /done. The request name is taken without its folder and its .md.
 #
 # Prints `ANSWERED <path>` and exits 0 when the answer is there (also when it already was), `TIMEOUT …`
@@ -49,12 +50,10 @@ done_dir="${done_dir/#\~/$HOME}"
 
 deadline=$(( $(date +%s) + TIMEOUT ))
 while :; do
-  for tail in .md .request.md; do
-    if [ -f "$done_dir/$stem$tail" ]; then
-      echo "ANSWERED $done_dir/$stem$tail"
-      exit 0
-    fi
-  done
+  if [ -f "$done_dir/$stem.md" ]; then
+    echo "ANSWERED $done_dir/$stem.md"
+    exit 0
+  fi
   now=$(date +%s)
   if [ "$now" -ge "$deadline" ]; then
     echo "TIMEOUT after ${TIMEOUT} s: no $done_dir/$stem.md yet — the operator has not answered; wait again or tell the owner"

@@ -312,6 +312,7 @@ AFTER_ANSWER_RE = re.compile(
     r"|\b(?:роблю|зроблю|беру|ставлю)\s+паузу\b|\bI(?:'ll|\s+will|'m|\s+am)?\s+paus(?:e|ing)\b",
     re.IGNORECASE,
 )
+_CLAUSE_SPLIT_RE = re.compile(r",\s*(?=(?:а|але|проте|однак|and|but)\b)", re.IGNORECASE)
 _QUOTED_RE = re.compile(r"`[^`\n]*`|«[^»\n]*»|\"[^\"\n]*\"|“[^”\n]*”")
 HALT_NEXT_REFUSED_REASON = (
     "HALT REFUSED — you named the next work yourself: «{phrase}». A question to the owner is not a reason to stop "
@@ -1108,9 +1109,13 @@ def named_next_work(message: str) -> str | None:
         if re.match(_MARKER_PREFIX, line):
             continue
         for sentence in re.split(r"(?<=[.!?;])\s+", _QUOTED_RE.sub(" ", line)):
-            found = NEXT_WORK_RE.search(sentence)
-            if found and not AFTER_ANSWER_RE.search(sentence):
-                return sentence.strip()[:160]
+            # board 2712: the condition is read per clause — «далі беру J-2, а після рішення …» is still independent —
+            # and a condition, once said, governs every clause after it («після відповіді беру J-2, а далі пишу J-3»)
+            conditioned = False
+            for clause in _CLAUSE_SPLIT_RE.split(sentence):
+                conditioned = conditioned or bool(AFTER_ANSWER_RE.search(clause))
+                if NEXT_WORK_RE.search(clause) and not conditioned:
+                    return sentence.strip()[:160]
     return None
 
 

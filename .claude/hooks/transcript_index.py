@@ -38,6 +38,7 @@ import hashlib
 import json
 import os
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -296,6 +297,46 @@ def first_matching(transcript_path: object, pick: Callable[[JsonObj], object]) -
     except OSError:
         return None
     return None
+
+
+# ------------------------------------------------------------------ the records of a time window
+
+
+def _epoch(raw: str) -> float | None:
+    try:
+        return datetime.fromisoformat(raw).timestamp()
+    except ValueError:
+        return None
+
+
+def records_since(transcript_path: object, since: float) -> list[JsonObj]:
+    """Every timestamped record from the first one at or after `since` (epoch seconds) to the end, in order, plus the
+    last one before it; each carries its time as `_t`. Read backwards from the end and stopped at the first record
+    older than `since`: a day of a 400 MB transcript, never the whole file (board 505, the idle report). A line is
+    parsed only when it holds a timestamp; a line still being written does not parse and is skipped. [] when unreadable."""
+    if not transcript_path:
+        return []
+    found: list[JsonObj] = []
+    try:
+        path = Path(str(transcript_path))
+        with path.open("rb") as handle:
+            for _start, line in _lines_backwards(handle, path.stat().st_size):
+                if b'"timestamp"' not in line:
+                    continue
+                record = _parse(line)
+                if not isinstance(record, dict):
+                    continue
+                when = _epoch(str(record.get("timestamp", "")))
+                if when is None:
+                    continue
+                record["_t"] = when
+                found.append(record)
+                if when < since:
+                    break
+    except OSError:
+        return []
+    found.reverse()
+    return found
 
 
 # ------------------------------------------------------------------ every tool call that writes

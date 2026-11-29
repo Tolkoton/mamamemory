@@ -1,0 +1,621 @@
+#!/usr/bin/env python3
+"""The morning idle report: how many hours each session, runner and Сонько stood, and why (board 505).
+
+    python3 .claude/unattended/idle_report.py                       # today's report → ~/engine-ops/idle/<date>.md
+    python3 .claude/unattended/idle_report.py --date 2026-11-28 --print
+    python3 .claude/unattended/idle_report.py --from 2026-11-27T18:00Z --to 2026-11-28T06:00Z --print
+
+Read-only: it reads transcripts, runner journals and the operator's folders and writes one file, the report. Run
+from the operator's cron every morning (docs/session-watchdog.md, «The morning idle report»).
+
+WHY. The owner, 2026-11-28, engine session engine-27: «Міряти результат, а не механізм. Щоранку автоматичний звіт:
+скільки годин кожна сесія, runner і Сонько стояли і з якої причини … Фікс вважається робочим лише тоді, коли
+наступної ночі ці цифри впали.» Fixes 605 and 606 passed their tests and the next night the stalls stayed; the engine
+session counted them by hand.
+
+Two windows, both ending at 06:00 UTC of --date: the night (18:00 the day before → 06:00) and the full day
+(06:00 the day before → 06:00). For each:
+
+- a TUI session — every `--watch NAME=PROJECT` of the watchdog's line in the crontab, and the engine's own project:
+  the project's interactive transcripts (a transcript whose first prompt is the board runner's is not one) merged
+  into one timeline, read through `transcript_index.records_since` (never whole). A pause of at least --min-gap-min
+  (10) minutes is a stall when the conversation's last word before it is the assistant's and no tool was running.
+  When the last word is the owner's interrupt («[Request interrupted by user]») it is owner-notified (the owner
+  stopped it); a message nobody answered is no-reason.
+  Its reason, the first that holds:
+    limit            — the last word is the CLI's limit notice, or one seen earlier in the session resets later
+                       (the session set itself a reminder); only up to the reset — after it nobody woke the session,
+                       and the rest is no-reason;
+    sonko            — a request of this project to the operator was open (asked before the pause, no answer yet)
+                       and the last turn names it or speaks of Сонько / the operator;
+    owner-notified   — the last word waits for the owner (the watchdog's `waits_for_owner`: a halt line, a question,
+                       words that wait for an answer) and the owner was told: a `PushNotification` in that turn, or a
+                       request to the operator to pass it on (`…-session-waits-…`) written during the pause;
+    owner-unnotified — it waits for the owner and nobody told them;
+    no-reason        — anything else (the turn ended and the work could have gone on). A pause that a background
+                       task's notification ended is work, not a stall.
+- a board runner — every project of ~/.config/claude-engine/projects.txt and the engine: its `events.log`. From a
+  `stop waiting-owner` to the next `start` is `runner-waiting-owner` — or `runner-missed-limit` when the last
+  attempt's output is the limit notice (the runner did not recognise it: 27.11, 19:16; board 417 is the fix, and
+  after it the same stall is a `limit-wait`); a `limit-wait` to the next event is `limit`; a
+  `stop error` is `no-reason`. A stop with nothing to do (`idle`) or on the owner's word (`stopped`) is not a stall.
+- Сонько: every request in --operator-dir and its `done/` (`<name>.request.md` the request, `<name>.md` the answer):
+  how long the answer took, the open ones to the window's end.
+
+«Фікси на спостереженні»: a report in `tasks/done/*/report.md` (the engine's and every project's) written in the last
+seven days with a line `Спостерігати: <reason>` (a reason code above or its label) — the hours of that reason over
+every session and runner in the night before the release that carried the task (the first `v*` tag holding its
+commit) and in this night. A fix works only when the second number fell.
+
+Exit 0 when the report was written, 2 on a usage error.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+ENGINE = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(ENGINE / ".claude/hooks"))
+import transcript_index  # the one reader of transcripts (board 320)
+from board_state import is_limit_notice, read_output
+from session_watchdog import (
+    REQUEST_PATH,
+    is_limit,
+    is_owner_limit,
+    reset_of,
+    text_of,
+    tool_names,
+    transcripts_dir,
+    waits_for_owner,
+)
+
+REASONS = {
+    "owner-notified": "чекає власника — сповіщено",
+    "owner-unnotified": "чекає власника — не сповіщено",
+    "sonko": "чекає Сонька",
+    "limit": "ліміт",
+    "runner-waiting-owner": "runner waiting-owner",
+    "runner-missed-limit": "runner waiting-owner через ліміт",
+    "no-reason": "без причини",
+}
+MIN_GAP_MIN = 10.0
+LOOKBACK_S = 12 * 3600       # how far before the window a turn's start is looked for
+RUNNER_PROMPT = "You are working from the task board"
+FORWARDING = re.compile(r"-(?:session|runner)-waits-")
+SPEAKS_OF_OPERATOR = re.compile(r"(?i)сонь|оператор|operator|/requests/")
+WATCH = re.compile(r"--watch[= ](?P<name>[^=\s]+)=(?P<path>\S+)")
+EVENT = re.compile(r"^(?P<ts>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) (?P<event>\S+) ?(?P<rest>.*)$")
+OBSERVE = re.compile(r"^[ \t>*-]*Спостерігати\s*:\s*\**\s*(?P<what>.+?)\s*$", re.MULTILINE)
+Entry = dict[str, Any]
+
+
+@dataclass
+class Stall:
+    who: str
+    start: float
+    end: float
+    reason: str
+    line: str
+    detail: str = ""
+
+    @property
+    def hours(self) -> float:
+        return (self.end - self.start) / 3600
+
+
+@dataclass
+class Request:
+    name: str
+    asked: float
+    answered: float | None
+    forwarding: bool = field(default=False)
+
+
+# ------------------------------------------------------------------ time
+
+
+def stamp(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch, UTC).strftime("%d.%m %H:%M")
+
+
+def parse_when(value: str) -> float:
+    text = value.strip().replace("Z", "+00:00")
+    when = datetime.fromisoformat(text)
+    return (when if when.tzinfo else when.replace(tzinfo=UTC)).timestamp()
+
+
+def windows(day: datetime) -> list[tuple[str, float, float]]:
+    six = day.replace(hour=6, minute=0, second=0, microsecond=0, tzinfo=UTC)
+    return [("Ніч", (six - timedelta(hours=12)).timestamp(), six.timestamp()),
+            ("Доба", (six - timedelta(hours=24)).timestamp(), six.timestamp())]
+
+
+# ------------------------------------------------------------------ the operator's requests
+
+
+def project_of(name: str, projects: list[str]) -> str | None:
+    """The project of `<date>-<project>-<what>`: the longest project name that follows the date."""
+    rest = name[11:] if re.match(r"\d{4}-\d\d-\d\d-", name) else name
+    found = [p for p in projects if rest == p or rest.startswith(p + "-")]
+    return max(found, key=len) if found else None
+
+
+def requests_of(folder: Path | None) -> list[Request]:
+    if folder is None:
+        return []
+    done = folder.parent / "done"
+    found: dict[str, Request] = {}
+    for path in sorted(done.glob("*.request.md")) if done.is_dir() else []:
+        name = path.name[: -len(".request.md")]
+        answer = done / f"{name}.md"
+        found[name] = Request(name, path.stat().st_mtime, answer.stat().st_mtime if answer.exists() else None)
+    for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
+        name = path.name[: -len(".md")]
+        if name.endswith(".request") or name.isupper() or not re.match(r"\d{4}-\d\d-\d\d-", name):
+            continue
+        answer = done / f"{name}.md"
+        found.setdefault(name, Request(name, path.stat().st_mtime, answer.stat().st_mtime if answer.exists() else None))
+    for request in found.values():
+        request.forwarding = bool(FORWARDING.search(request.name))
+    return sorted(found.values(), key=lambda r: r.asked)
+
+
+# ------------------------------------------------------------------ TUI sessions
+
+
+def is_runner_transcript(path: Path) -> bool:
+    first = transcript_index.first_matching(
+        path, lambda r: text_of(r) if r.get("type") == "user" and isinstance((r.get("message") or {}).get("content"), str) else None)
+    return isinstance(first, str) and first.lstrip().startswith(RUNNER_PROMPT)
+
+
+def tui_transcripts(project: Path, start: float) -> list[Path]:
+    """The interactive transcripts written in the window, and the newest one before it (a session idle all night
+    writes nothing, its file is older than the window)."""
+    folder = transcripts_dir(project)
+    files = sorted(folder.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True) if folder.is_dir() else []
+    chosen = []
+    for path in files:
+        if is_runner_transcript(path):
+            continue
+        chosen.append(path)
+        if path.stat().st_mtime < start:
+            break
+    return chosen
+
+
+def is_activity(record: Entry) -> bool:
+    kind = record.get("type")
+    if kind == "assistant":
+        return True
+    if kind == "user":
+        return not (record.get("isCompactSummary") or record.get("isMeta") or record.get("isVisibleInTranscriptOnly"))
+    return kind == "queue-operation" and record.get("operation") == "enqueue"
+
+
+def is_prompt(record: Entry) -> bool:
+    return record.get("type") == "user" and isinstance((record.get("message") or {}).get("content"), str) \
+        and not record.get("isCompactSummary") and not str(text_of(record)).lstrip().startswith("<task-notification>")
+
+
+def runs_tool(record: Entry) -> bool:
+    """A tool was called and its result has not come, or a result came and the model is on it: work is going."""
+    content = (record.get("message") or {}).get("content")
+    parts = content if isinstance(content, list) else []
+    if record.get("type") == "assistant":
+        return any(isinstance(p, dict) and p.get("type") == "tool_use" for p in parts)
+    return record.get("type") == "user" and any(isinstance(p, dict) and p.get("type") == "tool_result" for p in parts)
+
+
+def is_notification(record: Entry | None) -> bool:
+    if record is None:
+        return False
+    text = str(record.get("content") or "") if record.get("type") == "queue-operation" else text_of(record)
+    return text.lstrip().startswith("<task-notification>")
+
+
+def last_line(entry: Entry) -> str:
+    lines = [line.strip() for line in text_of(entry).splitlines() if line.strip()]
+    return (lines[-1] if lines else "")[:200]
+
+
+def named_requests(turn: list[Entry]) -> set[str]:
+    names: set[str] = set()
+    for entry in turn:
+        content = (entry.get("message") or {}).get("content")
+        texts = [text_of(entry)] + [str(p.get("input", "")) for p in content if isinstance(p, dict)] \
+            if isinstance(content, list) else [text_of(entry)]
+        for text in texts:
+            names.update(m.group("name") for m in REQUEST_PATH.finditer(text))
+    return names
+
+
+def classify(project: str, before: Entry, turn: list[Entry], after: Entry | None, start: float, end: float,
+             requests: list[Request], projects: list[str], reset: float | None) -> tuple[str, str, float | None, str] | None:
+    """(reason, detail, until, after-detail) of a pause after `before`, or None when the pause is work. From `until`
+    on (the operator answered, the limit reset) nothing held the session any more: that rest is «без причини»,
+    `after-detail` says why. `reset` is when a limit notice seen earlier in the session resets, if still ahead.
+    The owner comes before Сонько: a turn that asks the owner and also mentions the operator waits for the owner."""
+    if is_limit(before):
+        reset = reset_of(before)
+        owner = "ліміт, який знімає лише власник" if is_owner_limit(before) else ""
+        return "limit", owner, reset, f"ліміт скинувся о {stamp(reset)}, сесію ніхто не розбудив" if reset else ""
+    mine = [r for r in requests if project_of(r.name, projects) == project]
+    if waits_for_owner(before) is not None:
+        if "PushNotification" in tool_names(turn):
+            return "owner-notified", "PushNotification у тому самому turn-і", None, ""
+        told = [r for r in mine if r.forwarding and start <= r.asked <= end]
+        if told:
+            return "owner-notified", f"запит Сонькові на переслання `{told[0].name}` о {stamp(told[0].asked)}", None, ""
+        return "owner-unnotified", "", None, ""
+    open_ = [r for r in requests if not r.forwarding and r.asked <= start + 60 and (r.answered is None or r.answered > start + 60)]
+    named = named_requests(turn)
+    waited = [r for r in open_ if r.name in named]   # named in the turn: whatever project the request is filed under
+    if not waited and any(SPEAKS_OF_OPERATOR.search(text_of(e)) for e in turn if e.get("type") == "assistant"):
+        waited = [r for r in open_ if r in mine][-1:]
+    if waited:
+        r = waited[-1]
+        took = f"відповів {stamp(r.answered)}, за {hours((r.answered - r.asked) / 3600)} год" if r.answered else "не відповів"
+        return "sonko", f"`{r.name}` (запит {stamp(r.asked)}; {took})", r.answered, \
+            f"Сонько відповів о {stamp(r.answered)}, сесію ніхто не розбудив" if r.answered else ""
+    if reset is not None:
+        return "limit", f"чекає скидання ліміту о {stamp(reset)} (повідомлення про ліміт раніше в сесії)", reset, \
+            f"ліміт скинувся о {stamp(reset)}, сесію ніхто не розбудив"
+    if is_notification(after):
+        return None
+    return "no-reason", "", None, ""
+
+
+def pending_reset(activity: list[Entry], upto: int) -> float | None:
+    """The reset of the latest limit notice before `activity[upto]`, when it is still ahead of that moment."""
+    at = activity[upto]["_t"]
+    for entry in reversed(activity[:upto]):
+        if at - entry["_t"] > LOOKBACK_S:
+            return None
+        if is_limit(entry):
+            reset = reset_of(entry)
+            return reset if reset is not None and reset > at else None
+    return None
+
+
+def tui_stalls(who: str, project: Path, start: float, end: float, requests: list[Request], projects: list[str],
+               min_gap: float) -> list[Stall]:
+    records: list[Entry] = []
+    for path in tui_transcripts(project, start):
+        records += [r for r in transcript_index.records_since(path, start - LOOKBACK_S) if r["_t"] <= end]
+    records.sort(key=lambda r: r["_t"])
+    activity = [r for r in records if is_activity(r)]
+    stalls = []
+    for i, before in enumerate(activity):
+        after = activity[i + 1] if i + 1 < len(activity) else None
+        begins, ends = max(before["_t"], start), min(after["_t"] if after else end, end)
+        if ends - begins < min_gap or runs_tool(before) or before.get("type") not in ("assistant", "user"):
+            continue
+        if before.get("type") == "user":   # the last word is a message, not the assistant's
+            said = text_of(before).strip()
+            if said.startswith("[Request interrupted"):
+                stalls.append(Stall(who, begins, ends, "owner-notified", said[:200], "власник сам перервав turn"))
+            elif is_prompt(before) and not is_notification(before):
+                stalls.append(Stall(who, begins, ends, "no-reason", said[:200], "на повідомлення немає відповіді"))
+            continue
+        turn_start = max((j for j in range(i + 1) if is_prompt(activity[j])), default=0)
+        turn = activity[turn_start:i + 1]
+        found = classify(project.name, before, turn, after, before["_t"], ends, requests, projects, pending_reset(activity, i))
+        if not found:
+            continue
+        reason, detail, until, rest = found
+        if until is not None and until < ends:
+            if until - begins >= min_gap:
+                stalls.append(Stall(who, begins, until, reason, last_line(before), detail))
+            reason, detail, begins = "no-reason", rest, max(begins, until)
+        if ends - begins >= min_gap:
+            stalls.append(Stall(who, begins, ends, reason, last_line(before), detail))
+    return stalls
+
+
+# ------------------------------------------------------------------ board runners
+
+
+def events_of(project: Path) -> list[tuple[float, str, str]]:
+    path = project / ".claude/state/board/events.log"
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    found = []
+    for line in lines:
+        m = EVENT.match(line)
+        if m:
+            found.append((parse_when(m.group("ts")), m.group("event"), m.group("rest")))
+    return found
+
+
+def last_attempt_is_limit(project: Path, events: list[tuple[float, str, str]], upto: int) -> str | None:
+    """The limit notice of the last attempt before event `upto`, when that is what it ended with."""
+    for when, event, rest in reversed(events[:upto]):
+        if event == "attempt-end":
+            task, _, number = rest.partition(" ")
+            output = project / ".claude/state/board/logs" / f"{task}-{number.split()[0] if number else ''}.json"
+            payload, text = read_output(output)
+            if is_limit_notice(payload, text):
+                said = str((payload or {}).get("result") or text).strip().splitlines()
+                return said[0][:200] if said else "limit"
+            return None
+    return None
+
+
+def runner_stalls(project: Path, start: float, end: float, requests: list[Request], projects: list[str]) -> list[Stall]:
+    who = f"runner {project.name}"
+    events = events_of(project)
+    stalls: list[Stall] = []
+    opened: tuple[float, str, str, str] | None = None   # (since, reason, line, detail)
+
+    def close(at: float) -> None:
+        nonlocal opened
+        if opened and min(at, end) > max(opened[0], start):
+            detail = opened[3]
+            if opened[1] == "runner-waiting-owner":
+                told = [r for r in requests if r.forwarding and project_of(r.name, projects) == project.name
+                        and opened[0] <= r.asked <= at]
+                detail = f"сповіщено: `{told[0].name}` о {stamp(told[0].asked)}" if told else "не сповіщено"
+            stalls.append(Stall(who, max(opened[0], start), min(at, end), opened[1], opened[2], detail))
+        opened = None
+
+    for i, (when, event, rest) in enumerate(events):
+        if when > end and opened is None:
+            break
+        if opened and (event in ("start", "attempt", "stop", "limit-wait") or opened[3] == "limit-wait"):
+            close(when)
+        if event == "stop":
+            state = rest.partition(" ")[0]
+            line = f"stop {rest}".strip()
+            if state == "waiting-owner":
+                notice = last_attempt_is_limit(project, events, i)
+                if notice:
+                    opened = (when, "runner-missed-limit", notice, "runner не впізнав ліміт і зупинився як waiting-owner")
+                else:
+                    opened = (when, "runner-waiting-owner", line, "")
+            elif state == "waiting-limit":
+                opened = (when, "limit", line, "")
+            elif state == "error":
+                opened = (when, "no-reason", line, "runner зупинився з помилкою")
+        elif event == "limit-wait":
+            opened = (when, "limit", f"limit-wait {rest}", "limit-wait")
+    close(end)
+    return stalls
+
+
+# ------------------------------------------------------------------ the sources
+
+
+def crontab_text(path: Path | None) -> str:
+    if path is not None:
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+    try:
+        return subprocess.run(["crontab", "-l"], capture_output=True, text=True, check=False, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def watches(text: str, extra: list[str]) -> list[tuple[str, Path]]:
+    found = [(m.group("name"), Path(m.group("path")).expanduser()) for line in text.splitlines()
+             if "session_watchdog" in line and not line.lstrip().startswith("#") for m in WATCH.finditer(line)]
+    for item in extra:
+        name, _, path = item.partition("=")
+        found.append((name, Path(path).expanduser()))
+    return found
+
+
+def projects_of(path: Path | None) -> list[Path]:
+    if path is None or not path.exists():
+        return []
+    return [Path(line.strip()).expanduser() for line in path.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")]
+
+
+@dataclass
+class Sources:
+    sessions: list[tuple[str, Path]]
+    runners: list[Path]
+    requests: list[Request]
+    names: list[str]
+
+
+def collect(src: Sources, start: float, end: float, min_gap: float) -> list[Stall]:
+    stalls: list[Stall] = []
+    for who, project in src.sessions:
+        stalls += tui_stalls(who, project, start, end, src.requests, src.names, min_gap)
+    for project in src.runners:
+        stalls += runner_stalls(project, start, end, src.requests, src.names)
+    return stalls
+
+
+def sonko_rows(requests: list[Request], start: float, end: float) -> list[tuple[Request, float]]:
+    """(request, hours of waiting inside the window) for every request the window saw unanswered."""
+    rows = []
+    for r in requests:
+        until = min(r.answered if r.answered is not None else end, end)
+        inside = until - max(r.asked, start)
+        if r.asked <= end and inside > 0:
+            rows.append((r, inside / 3600))
+    return rows
+
+
+# ------------------------------------------------------------------ fixes under observation
+
+
+def git(root: Path, *args: str) -> str:
+    try:
+        return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, check=False, timeout=20).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def reason_code(text: str) -> str | None:
+    bare = text.strip().strip("`*«»\"").lower()
+    for code, label in sorted(REASONS.items(), key=lambda item: -len(item[1])):   # the longest label first
+        if bare.startswith(label.lower()) or bare.split()[:1] == [code]:
+            return code
+    return None
+
+
+def observed(roots: list[Path], now: float) -> list[tuple[str, str, float | None, str]]:
+    """(task, reason code, release time or None, release name or why there is none) of every report of the last
+    seven days that names a reason to observe."""
+    found = []
+    for root in roots:
+        for report in sorted((root / "tasks/done").glob("*/report.md")):
+            if now - report.stat().st_mtime > 7 * 86400:
+                continue
+            m = OBSERVE.search(report.read_text(encoding="utf-8", errors="replace"))
+            code = reason_code(m.group("what")) if m else None
+            if not m:
+                continue
+            commit = git(root, "log", "-1", "--format=%H", "--", str(report.relative_to(root)))
+            tags = [t for t in git(root, "tag", "--contains", commit, "--sort=creatordate").splitlines() if t.startswith("v")] \
+                if commit else []
+            released = float(git(root, "log", "-1", "--format=%ct", tags[0]) or 0) if tags else None
+            label = f"{root.name}/{report.parent.name}"
+            found.append((label, code or f"?{m.group('what')}", released or None, tags[0] if tags else
+                          ("ще не в релізі" if commit else "звіт не закомічено")))
+    return found
+
+
+def night_before(epoch: float) -> tuple[float, float]:
+    """The last night window (18:00 → 06:00 UTC) that ended before `epoch`."""
+    at = datetime.fromtimestamp(epoch, UTC)
+    six = at.replace(hour=6, minute=0, second=0, microsecond=0)
+    if six.timestamp() > epoch:
+        six -= timedelta(days=1)
+    return (six - timedelta(hours=12)).timestamp(), six.timestamp()
+
+
+# ------------------------------------------------------------------ the report
+
+
+def hours(value: float) -> str:
+    return f"{value:.1f}".replace(".", ",")
+
+
+def section(title: str, start: float, end: float, stalls: list[Stall], src: Sources) -> list[str]:
+    out = [f"## {title}: {stamp(start)} → {stamp(end)} UTC", ""]
+    total = sum(s.hours for s in stalls)
+    out.append(f"**Разом простою: {hours(total)} год** (сума по всіх сесіях і runner-ах).")
+    out.append("")
+    whos = [w for w, _ in src.sessions] + [f"runner {p.name}" for p in src.runners]
+    out += ["| Хто | " + " | ".join(REASONS.values()) + " | Разом |", "|---" * (len(REASONS) + 2) + "|"]
+    for who in whos:
+        mine = [s for s in stalls if s.who == who]
+        cells = [hours(sum(s.hours for s in mine if s.reason == code)) if any(s.reason == code for s in mine) else "—"
+                 for code in REASONS]
+        out.append(f"| {who} | " + " | ".join(cells) + f" | {hours(sum(s.hours for s in mine))} |")
+    out.append("")
+    if stalls:
+        out += ["Проміжки (від 10 хв):", ""]
+        for s in sorted(stalls, key=lambda s: (s.who, s.start)):
+            detail = f" — {s.detail}" if s.detail else ""
+            out.append(f"- {s.who}: {stamp(s.start)} → {stamp(s.end)}, {hours(s.hours)} год, **{REASONS[s.reason]}**{detail}. "
+                       f"Останній рядок: «{s.line}»")
+        out.append("")
+    rows = sonko_rows(src.requests, start, end)
+    slow = [(r, h) for r, h in rows if h * 60 >= MIN_GAP_MIN]
+    out.append(f"Сонько: запитів у вікні {len(rows)}, із них чекали відповіді понад 10 хв — {len(slow)}, "
+               f"разом {hours(sum(h for _, h in slow))} год.")
+    for r, h in slow:
+        took = f"відповів {stamp(r.answered)} (за {hours((r.answered - r.asked) / 3600)} год)" if r.answered else "відповіді немає"
+        out.append(f"- `{r.name}`: запит {stamp(r.asked)}, {took}; у вікні {hours(h)} год")
+    out.append("")
+    return out
+
+
+def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[Path], span: tuple[float, float] | None) -> str:
+    out = [f"# Простої {day:%Y-%m-%d}", "",
+           f"Згенеровано {stamp(now)} UTC скриптом `.claude/unattended/idle_report.py` (задача 505). Сесії: "
+           + (", ".join(f"{w} ({p})" for w, p in src.sessions) or "—") + ". Runner-и: "
+           + (", ".join(p.name for p in src.runners) or "—") + ".", ""]
+    spans = [("Вікно", span[0], span[1])] if span else windows(day)
+    night: list[Stall] = []
+    for index, (title, start, end) in enumerate(spans):
+        stalls = collect(src, start, min(end, now), min_gap)
+        night = stalls if index == 0 else night   # the first window is the night the fixes are judged by
+        out += section(title, start, min(end, now), stalls, src)
+    out += ["## Фікси на спостереженні", ""]
+    watched = observed(roots, now)
+    if not watched:
+        out += ["Немає: жоден звіт задачі за 7 днів не має рядка `Спостерігати:`.", ""]
+    for task, code, released, tag in watched:
+        if code.startswith("?"):
+            out.append(f"- {task}: причину «{code[1:]}» не впізнано (коди: {', '.join(REASONS)}).")
+            continue
+        after = sum(s.hours for s in night if s.reason == code)
+        if released is None:
+            out.append(f"- {task} — «{REASONS[code]}»: {tag}; цієї ночі {hours(after)} год.")
+            continue
+        b0, b1 = night_before(released)
+        before = sum(s.hours for s in collect(src, b0, b1, min_gap) if s.reason == code)
+        verdict = "впала — фікс працює" if after < before else "не впала — фікс не працює"
+        out.append(f"- {task} — «{REASONS[code]}», реліз {tag} ({stamp(released)}): ніч до релізу ({stamp(b0)} → {stamp(b1)}) "
+                   f"{hours(before)} год, цієї ночі {hours(after)} год — {verdict}.")
+    out.append("")
+    return "\n".join(out)
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    home = Path.home()
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--date", help="the morning of the report, YYYY-MM-DD (default: today, UTC)")
+    parser.add_argument("--from", dest="since", help="one window instead of the two: its start (ISO, UTC)")
+    parser.add_argument("--to", dest="until", help="its end (ISO, UTC)")
+    parser.add_argument("--now", type=float, help="the current time, epoch seconds (tests)")
+    parser.add_argument("--watch", action="append", default=[], metavar="NAME=PROJECT", help="a TUI session besides the crontab's")
+    parser.add_argument("--crontab", type=Path, help="read the watchdog's line from this file, not `crontab -l`")
+    parser.add_argument("--projects", type=Path, default=home / ".config/claude-engine/projects.txt")
+    parser.add_argument("--engine", type=Path, default=ENGINE, help="the engine's checkout (its session and runner)")
+    parser.add_argument("--operator-dir", type=Path, default=home / "sonko/requests")
+    parser.add_argument("--min-gap-min", type=float, default=MIN_GAP_MIN)
+    parser.add_argument("--out", type=Path, help="default: ~/engine-ops/idle/<date>.md")
+    parser.add_argument("--print", action="store_true", help="print the report instead of writing it")
+    args = parser.parse_args(argv)
+    if bool(args.since) != bool(args.until):
+        parser.error("--from and --to go together")
+    return args
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    now = args.now if args.now is not None else time.time()
+    try:
+        day = datetime.strptime(args.date, "%Y-%m-%d").replace(tzinfo=UTC) if args.date \
+            else datetime.fromtimestamp(now, UTC)
+        span = (parse_when(args.since), parse_when(args.until)) if args.since else None
+    except ValueError as error:
+        print(f"idle_report: {error}", file=sys.stderr)
+        return 2
+    engine = args.engine.resolve()
+    runners = list(dict.fromkeys([*projects_of(args.projects), engine]))
+    sessions = [*watches(crontab_text(args.crontab), args.watch), ("engine", engine)]
+    names = sorted({p.name for p in runners} | {p.name for _, p in sessions} | {"engine"}, key=len, reverse=True)
+    src = Sources(sessions, runners, requests_of(args.operator_dir), names)
+    text = render(day, src, now, args.min_gap_min * 60, runners, span)
+    if args.print:
+        print(text)
+        return 0
+    out = args.out or Path.home() / "engine-ops/idle" / f"{day:%Y-%m-%d}.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"idle_report: wrote {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

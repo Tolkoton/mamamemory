@@ -76,9 +76,9 @@ left in the queue can move. Not reasons: a background task in flight (do non-rac
 something worth reporting (report while continuing), a two-way door you already decided (log it), a natural-feeling pause.
 Address the human only for one of the three, or when three parked items await ratification (`unattended.md`). To stop for
 real, emit an `OVERSEER_` halt marker naming the reason — the Stop hook refuses it while a slice of the DAG can start
-(`slice_queue.py`), and once without a `PushNotification` (one line: what waits, what to answer) sent first. Waiting on
-the operator, never end silently: `bash .claude/unattended/operator_wait.sh <request> <seconds>` in the background wakes
-you. An act the owner approved in words (a seal, `goals.py amend`) goes to the operator with its exact command.
+(`slice_queue.py`), and once without a `PushNotification` (one line: what waits, what to answer) sent first, as any turn
+that waits for the owner. Waiting on the operator: a `Дедлайн:` in the request, a run over 30 min via `operator_long_run.sh
+--detach`, `operator_wait.sh <request> <s>` in the background. An act the owner approved in words: to the operator, its exact command.
 
 ## Attended vs unattended
 `.claude/state/overseer/mode` containing `unattended` means nobody is watching; anything else is

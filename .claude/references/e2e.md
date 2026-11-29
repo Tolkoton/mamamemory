@@ -98,6 +98,11 @@ or its question in `blocked/`. The operator runs one command, `journey_e2e.py op
 
 Refused inside a Claude Code session (`CLAUDECODE` set).
 
+The run takes longer than the 30 minutes the operator's tool holds a call (2026-11-26: it died at test 47 of 141 and
+wrote no answer). The request therefore asks for it detached, through `.claude/unattended/operator_long_run.sh --detach
+<done>/<request>.md <log> -- …`, which writes the answer on any exit, and carries a `Дедлайн:` line: past it with no
+answer, the session watchdog wakes the waiting session (`docs/session-watchdog.md`, board 606).
+
 ## The rule of the architecture
 
 `software-architecture.md` §9.1: for a product with a conversation or an LLM in the loop, «few E2E»
