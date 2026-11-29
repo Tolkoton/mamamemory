@@ -30,6 +30,10 @@ NOW = datetime(2026, 11, 9, 9, 7, 0, tzinfo=UTC)
 TITLE = "подзвонити нотаріусу"
 ASK_DURATION = f"Скільки часу займе «{TITLE}»?"
 WRITTEN = "Записала в календар."
+# plan-edit-exits: «Після запису однієї події: `«Записала в календар: <день тижня>, <дата>,
+# <початок>–<кінець> — <назва>.»` (рядок пропозиції без «Пропоную»)».
+WRITTEN_1015 = f"Записала в календар: понеділок, 9 листопада, 10:15–10:45 — {TITLE}."
+WRITTEN_1200 = f"Записала в календар: понеділок, 9 листопада, 12:00–12:30 — {TITLE}."
 NOT_ACTUAL = "Це питання вже не актуальне."
 NO_FREE_TIME = "Не знайшла вільного часу цього тижня."
 
@@ -256,7 +260,7 @@ def test_answer_to_old_duration_question_is_not_actual_and_keeps_current_draft()
     old = w.start("перша задача").question
     assert old is not None
     plan_id, fingerprint = shown(w.answer(old.id))
-    assert w.confirm(plan_id, fingerprint).text == WRITTEN
+    assert w.confirm(plan_id, fingerprint).text == WRITTEN_1015
     new = w.start("друга задача").question
     assert new is not None and new.id != old.id
     stale = w.answer(old.id)
@@ -296,7 +300,7 @@ def test_confirm_with_shown_fingerprint_writes_one_event_at_shown_time() -> None
     w = world()
     plan_id, fingerprint = shown(w.start())
     reply = w.confirm(plan_id, fingerprint)
-    assert reply.text == WRITTEN
+    assert reply.text == WRITTEN_1015
     assert reply.plan is None
     assert len(w.calendar.created) == 1
     event = w.calendar.created[0]
@@ -331,7 +335,8 @@ def test_confirm_after_calendar_changed_shows_new_plan_and_writes_nothing() -> N
     # The busy event ends at 11:00 UTC: the earliest free start.
     assert instant(reply.plan.start) == datetime(2026, 11, 9, 11, 0, tzinfo=UTC)
     written = w.confirm(reply.plan.plan_id, reply.plan.fingerprint)
-    assert written.text == WRITTEN
+    # 11:00 UTC is 12:00 in Berlin.
+    assert written.text == WRITTEN_1200
     assert [(e.start, e.end) for e in w.calendar.created] == [
         (datetime(2026, 11, 9, 11, 0, tzinfo=UTC), datetime(2026, 11, 9, 11, 30, tzinfo=UTC))
     ]

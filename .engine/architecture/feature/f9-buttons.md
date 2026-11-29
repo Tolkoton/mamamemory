@@ -179,7 +179,8 @@
   `shown`. `card_id` дає сторінка —
   кожній намальованій картці свій (`"c<N>"` у межах сторінки). Сторінка в кожному запиті, що може щось змінити
   (`/api/message`, `/api/action/answer`, `/api/task/press`, `/api/plan/confirm`), шле `shown: [{card_id, source}]`;
-  `Reply.redraw: [{card_id, card, text} | {card_id, failed: true}]` — `text` — текстова версія для 🔊 картки
+  `Reply.redraw: [{card_id, card, text} | {card_id, failed: true} | {card_id, drop, patch}]` (третя форма — застаріла
+  картка дня, redraw-all, власник 2026-11-28) — `text` — текстова версія для 🔊 картки
   (`_task_line`); порожній список — та сама картка з одним рядком («Відкритих задач немає.», для дня й тижня —
   `NOTHING_ROW`), не `None`. Сигнали: запис у Google за цей запит (обгортка `GoogleWork` запиту в `_api_call` рахує
   записи — одне місце для всіх маршрутів) і `Reply.stale_row` (натиск знайшов рядок, якого вже немає чи вже

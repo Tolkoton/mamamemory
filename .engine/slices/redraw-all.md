@@ -50,8 +50,8 @@ row-press, built `8452b45`). Gates route to the feature orchestrator. Frame — 
   - `GoogleWork.event_changes: list[tuple[str, str, dict[str, str]]]` — окремий від `changes` (запечатані тести
     row-press тримають `changes` подій з `{}`): кожен успішний `insert_event` (і 409 — подія вже є, як `changes`) — `("insert_event", id, {title, start,
     end})`, `move_event` — `("move_event", id, {start, end})`, `delete_event` — `("delete_event", id, {})`; `start` /
-    `end` — ISO, нормалізовані до поясу календаря під час запису (`astimezone(tz)`; не відповідь Google; 409 — ті
-    самі поля).
+    `end` — ISO з поясом переданого `datetime`, без нового виклику Google (споживачі переводять у пояс календаря:
+    `overlaid_events(…, tz)`, застаріла гілка — зсув `source.start`); не відповідь Google; 409 — ті самі поля.
   - `schedule.overlaid_events(reread: list[AgendaItem], event_changes, window_start, window_end, tz) ->
     list[AgendaItem]` — видалений `id` прибрано; переміщений — з новим часом (поза вікном — прибрано); вставлений, якого
     перечитування ще не має, — доданий (у вікні); порядок — за часом, як `list_agenda` (подія на весь день — за її
@@ -64,10 +64,11 @@ row-press, built `8452b45`). Gates route to the feature orchestrator. Frame — 
   - `schedule.overlaid(reread: list[TaskItem], changes: list[Change], task_inserts) -> list[TaskItem]` — накладання row-press
     (`http._overlaid`, `_closed_occurrence`, `_patched`), перенесене в `schedule` без змін поведінки; `http` кличе його
     (так `schedule` не імпортує `http`).
-  - `schedule.agenda_card(calendar: GoogleWork, source: dict[str, str], *, now: datetime, tz: ZoneInfo, config:
+  - `schedule.agenda_card(source: dict[str, str], *, now: datetime, tz: ZoneInfo, config:
     Config, events: list[AgendaItem], tasks: list[TaskItem]) -> tuple[Card, str]` (події — уже прочитані
     `_redraw` для цього вікна й накладені `overlaid_events`; задачі — уже накладені `overlaid`; сама `agenda_card` Google не
-    читає, `show` кличе її з `list_agenda` без накладання — один будівник) (пояс — переданий, не з ISO-рядка `start`: тиждень може
+    читає; `show` кличе її з `list_agenda` без накладання, лише коли подій чи задач у вікні є, — порожнє вікно в `show`
+    лишається текстом без картки, як було; один будівник) (пояс — переданий, не з ISO-рядка `start`: тиждень може
     перетнути перехід часу) — та сама картка й текст, що дав би `show` для цього вікна від
     `max(start, now)` до `end`, з переданими подіями і задачами з терміном у вікні з переданого `tasks` (уже
     накладений список — одне `list_open_tasks` на запит, спільне з карткою задач; без `config.use_tasks` — без
@@ -139,6 +140,9 @@ row-press, built `8452b45`). Gates route to the feature orchestrator. Frame — 
   10 хвилин; застаріла гілка не перечитує, тож `failed` дає лише картка з тривалим днем.
 
 ## Decisions (with WHY)
+- Q0: запис `redraw` для застарілої картки — третя форма `{card_id, drop, patch}` поруч з `{card_id, card, text}` і
+  `{card_id, failed}` контракту фічі (f9 S2 → S3); дописано в артефакт фічі. Маршрути без перемальовування —
+  `/api/clarify`, `/api/case/confirm`, `/api/upload`, `/api/open` — не пишуть у Google, тож і не зайнятість.
 - Q1: одна функція `agenda_card` для показу й перемальовування — бо картка після перемальовування мусить бути тією
   самою, що показ («як є тепер»). Rejected: накладати записи на старі рядки агенди на сторінці — друга логіка
   картки, і вона б розійшлася з показом.

@@ -7,6 +7,11 @@ the only source of `account_id` for `/api/transcribe` (S2), `/api/message` and `
 (S3), and for the Google credentials the calendar is built from. Unlike the contract tests, the
 sessions here are not hand-made cookies: each browser signs in through `/auth/login` and
 `/auth/callback`.
+
+Superseded in part by the sealed contract `.engine/slices/plan-edit-exits.md`: «Після запису однієї
+події: `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»` (рядок пропозиції
+без «Пропоную»), AC-3» — the reply after a write names the event; what each test is about
+(whose calendar) stays.
 """
 
 from datetime import UTC, datetime
@@ -24,7 +29,7 @@ from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_auth import Claims, GoogleAuth, Tokens
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import Decide, InMemoryStore, document_path
-from tests.test_one_task_planning import NOW, TITLE, WRITTEN, FakeAI, FakeCalendar, make_config
+from tests.test_one_task_planning import NOW, TITLE, FakeAI, FakeCalendar, make_config
 from tests.test_voice_speech import SAID, Gemini
 
 SUB_A = "1000000000000000001"
@@ -33,6 +38,12 @@ MAMA = "mama@example.com"
 STRANGER = "stranger.person@gmail.com"
 B_TITLE = "купити хліб"
 NOT_ACTUAL = "Це питання вже не актуальне."
+# After a write the report carries the event row (superseded by plan-edit-exits,
+# `.engine/slices/plan-edit-exits.md`: «Після запису однієї події: `«Записала в календар: <день тижня>,
+# <дата>, <початок>–<кінець> — <назва>.»` (рядок пропозиції без «Пропоную»), AC-3»).
+# Monday 9 November 2026, 10:07 Berlin: the first free 30 minutes, 10:15–10:45.
+WRITTEN_A = "Записала в календар: понеділок, 9 листопада, 10:15–10:45 — подзвонити нотаріусу."
+WRITTEN_B = "Записала в календар: понеділок, 9 листопада, 10:15–10:45 — купити хліб."
 
 
 class Clock:
@@ -207,7 +218,7 @@ def test_two_accounts_signed_in_through_google_each_sees_and_writes_only_its_own
     mark = len(pair.store.touched)
     done = confirm(a, plan)
     assert done.status_code == 200, done.text
-    assert done.json()["text"] == WRITTEN
+    assert done.json()["text"] == WRITTEN_A
     assert [e.title for e in pair.calendars[SUB_A].created] == [TITLE]
     assert pair.calendars[SUB_B].created == []
     assert outside(SUB_A, pair.store.touched[mark:]) == []
@@ -248,8 +259,8 @@ def test_a_new_task_of_one_account_leaves_the_open_question_of_the_other_actual(
     assert outside(SUB_A, pair.store.touched[mark:]) == []
 
     # Each "yes" goes into its own calendar only.
-    assert confirm(b, reply_b.json()["plan"]).json()["text"] == WRITTEN
-    assert confirm(a, reply_a.json()["plan"]).json()["text"] == WRITTEN
+    assert confirm(b, reply_b.json()["plan"]).json()["text"] == WRITTEN_B
+    assert confirm(a, reply_a.json()["plan"]).json()["text"] == WRITTEN_A
     assert [e.title for e in pair.calendars[SUB_B].created] == [B_TITLE]
     assert [e.title for e in pair.calendars[SUB_A].created] == [TITLE]
 

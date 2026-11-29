@@ -20,7 +20,7 @@ from mamamemory.integrations.google_auth import Claims, GoogleAuth, Tokens
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import InMemoryStore
 from tests.test_one_task_google_work import Transport
-from tests.test_one_task_planning import NOW, TITLE, FakeAI, FakeCalendar, instant, make_config
+from tests.test_one_task_planning import NOW, TITLE, WRITTEN_1015, FakeAI, FakeCalendar, instant, make_config
 
 MAMA = "mama@example.com"
 SUB = "1000000000000000001"
@@ -162,7 +162,7 @@ def test_confirm_route_writes_event_and_says_so() -> None:
     )
     assert resp.status_code == 200, resp.text
     reply = resp.json()
-    assert reply["text"] == "Записала в календар."
+    assert reply["text"] == WRITTEN_1015
     assert reply["plan"] is None
     assert len(app.calendar.created) == 1
 
@@ -196,5 +196,5 @@ def test_calendar_error_gives_failed_reply_and_plan_unchanged() -> None:
         now=NOW + timedelta(seconds=45),
         config=app.config,
     )
-    assert later.text == "Записала в календар."
+    assert later.text == WRITTEN_1015
     assert len(working.created) == 1

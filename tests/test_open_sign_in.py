@@ -5,6 +5,11 @@ signatures only, without the code. Seam 1 (a foreign account), I1 (no valid sess
 session never reads or writes B's documents), the session check without a list, and the end of `NotAllowed`.
 The store records every document path it is asked for (through the public `document_path`), so a read
 and a write of another account are both visible.
+
+Superseded in part by the sealed contract `.engine/slices/plan-edit-exits.md`: «Після запису однієї
+події: `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»` (рядок пропозиції
+без «Пропоную»), AC-3» — the reply after a write names the event; what each test is about
+(whose calendar, whose documents) stays.
 """
 
 from datetime import datetime, timedelta
@@ -21,7 +26,7 @@ from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_auth import Claims, GoogleAuth, Tokens
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import Decide, InMemoryStore, document_path
-from tests.test_one_task_planning import NOW, TITLE, WRITTEN, FakeAI, FakeCalendar
+from tests.test_one_task_planning import NOW, TITLE, FakeAI, FakeCalendar
 
 KEY = "session-key-for-tests"
 WEEK_S = 7 * 24 * 3600
@@ -32,6 +37,12 @@ STRANGER = "stranger.person@gmail.com"
 B_TITLE = "купити хліб"
 FORBIDDEN_TEXT = "Цей акаунт не має доступу."
 TASK_TEXT = "у четвер подзвонити нотаріусу"
+# After a write the report carries the event row (superseded by plan-edit-exits,
+# `.engine/slices/plan-edit-exits.md`: «Після запису однієї події: `«Записала в календар: <день тижня>,
+# <дата>, <початок>–<кінець> — <назва>.»` (рядок пропозиції без «Пропоную»), AC-3»).
+# Monday 9 November 2026, 10:07 Berlin: the first free 30 minutes, 10:15–10:45.
+WRITTEN_A = "Записала в календар: понеділок, 9 листопада, 10:15–10:45 — подзвонити нотаріусу."
+WRITTEN_B = "Записала в календар: понеділок, 9 листопада, 10:15–10:45 — купити хліб."
 
 
 def make_config() -> Config:
@@ -235,7 +246,7 @@ def test_seam1_account_b_with_plan_id_of_a_writes_nothing_and_leaves_a_draft_int
     mark = len(two.store.touched)
     done = confirm(a, plan["plan_id"], plan["fingerprint"])
     assert done.status_code == 200, done.text
-    assert done.json()["text"] == WRITTEN
+    assert done.json()["text"] == WRITTEN_A
     assert [e.title for e in two.calendars[SUB_A].created] == [TITLE]
     assert two.calendars[SUB_B].created == []
     assert under(SUB_A, two.paths_since(mark)) == []
@@ -294,7 +305,7 @@ def test_I1_request_without_a_valid_session_gets_no_shell_and_no_account_data() 
 
     # A lawful request after the refused ones: A's own "yes" still writes A's plan once.
     done = confirm(a, plan["plan_id"], plan["fingerprint"])
-    assert done.json()["text"] == WRITTEN
+    assert done.json()["text"] == WRITTEN_A
     assert [e.title for e in two.calendars[SUB_A].created] == [TITLE]
 
 
@@ -363,7 +374,7 @@ def test_I2_session_of_one_account_never_reads_or_writes_a_document_of_another()
         own = two.start(sub_b, "купити хліб")["plan"]
         assert own is not None and own["title"] == B_TITLE, case
         written = confirm(b, own["plan_id"], own["fingerprint"])
-        assert written.json()["text"] == WRITTEN, case
+        assert written.json()["text"] == WRITTEN_B, case
         assert under(sub_b, two.paths_since(mark)) == [], case
         assert [e.title for e in two.calendars[sub_b].created] == [B_TITLE], case
         assert two.calendars[sub_a].created == [], case
@@ -371,7 +382,7 @@ def test_I2_session_of_one_account_never_reads_or_writes_a_document_of_another()
         # And A's plan is still A's: A's "yes" writes it into A's calendar, once.
         mark = len(two.store.touched)
         done = confirm(a, plan["plan_id"], plan["fingerprint"])
-        assert done.json()["text"] == WRITTEN, case
+        assert done.json()["text"] == WRITTEN_A, case
         assert under(sub_a, two.paths_since(mark)) == [], case
         assert [e.title for e in two.calendars[sub_a].created] == [TITLE], case
         assert [e.title for e in two.calendars[sub_b].created] == [B_TITLE], case

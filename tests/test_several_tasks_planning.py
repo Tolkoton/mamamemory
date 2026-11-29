@@ -2,6 +2,10 @@
 
 Seam 2 (writing several), Seam 3 (adding to a draft), I1, I2, I3, and the shown plan of three groups.
 Written by the slice tester from the sealed contract `.engine/slices/several-tasks.md`, without the code.
+The answer after a write is superseded by `.engine/slices/plan-edit-exits.md`:
+«Після запису однієї події: `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»`
+(рядок пропозиції без «Пропоную»), AC-3; кілька — рядок на кожну через «; », як рядки пропозиції J-5 S3.»
+The order of the rows is not fixed here.
 Times are written by hand in UTC; `NOW` is Monday 9 November 2026, 10:07 in Berlin (CET, UTC+1), so the
 first free step is 10:15 Berlin = 09:15 UTC.
 """
@@ -62,6 +66,32 @@ def crash_on(w: Several, n: int) -> tuple[str, str]:
     with contextlib.suppress(Exception):
         w.confirm(plan_id, fingerprint)
     return plan_id, fingerprint
+
+
+ROWS = {
+    NOTARY: "понеділок, 9 листопада, 10:15–10:45 — подзвонити нотаріусу",
+    MEDICINE: "понеділок, 9 листопада, 10:45–11:15 — купити ліки",
+    SISTER: "понеділок, 9 листопада, 11:15–11:45 — зателефонувати сестрі",
+}
+"""The rows of 30-minute tasks written in turn from 10:15 Berlin on Monday 9 November, by hand."""
+
+REPORTED = "Записала в календар: "
+
+
+def written_rows(text: str) -> set[str]:
+    """The event rows of the answer after a write (plan-edit-exits), the «Tasks later» line left out."""
+    assert text.startswith(REPORTED), f"not a report of a write: {text!r}"
+    body = text[len(REPORTED) :].replace(TASKS_LATER, "").strip()
+    assert body.endswith("."), f"the report ends with a full stop: {text!r}"
+    rows = body[:-1].split("; ")
+    assert len(rows) == len(set(rows)), f"a row is repeated: {text!r}"
+    return set(rows)
+
+
+def only_written(text: str) -> set[str]:
+    """`written_rows`, for a plan without untimed or not-fitted tasks: no «Tasks later» line."""
+    assert TASKS_LATER not in text, text
+    return written_rows(text)
 
 
 SLOTS = {
@@ -264,14 +294,14 @@ def test_seam3_task_added_to_shown_plan_is_shown_anew_with_same_horizon() -> Non
         w.confirm(old_id, old_fp, now=NOW + timedelta(minutes=2))
     assert w.calendar.insert_calls == []
     replied = w.confirm(new_id, new_fp, now=NOW + timedelta(minutes=2))
-    assert replied.text == WRITTEN
+    assert only_written(replied.text) == {ROWS[NOTARY], "понеділок, 9 листопада, 10:45–11:45 — купити ліки"}
     assert w.calendar.titles() == {NOTARY: 1, MEDICINE: 1}
 
 
 def test_seam3_after_written_a_new_message_starts_a_new_draft() -> None:
     w = several(task(NOTARY))
     plan_id, fingerprint = shown(w.start())
-    assert w.confirm(plan_id, fingerprint).text == WRITTEN
+    assert w.confirm(plan_id, fingerprint).text == f"{REPORTED}{ROWS[NOTARY]}."
     w.ai.says(task(MEDICINE))
     reply = w.start("купити ліки", now=NOW + timedelta(minutes=5))
     new_id, _ = shown(reply)
@@ -290,7 +320,7 @@ def test_start_during_fresh_writing_answers_writing_now_and_keeps_draft() -> Non
         replies.append(w.start("ще зателефонувати сестрі", now=NOW + timedelta(seconds=2)))
 
     w.calendar.on_insert = message_while_writing
-    assert w.confirm(plan_id, fingerprint).text == WRITTEN
+    assert only_written(w.confirm(plan_id, fingerprint).text) == {ROWS[NOTARY], ROWS[MEDICINE]}
     assert [r.text for r in replies] == [WRITING_NOW]
     assert replies[0].plan is None
     assert {t["title"] for t in w.tasks()} == {NOTARY, MEDICINE}
@@ -304,7 +334,7 @@ def test_seam2_yes_writes_each_timed_task_once_with_its_own_event_id() -> None:
     w = several(task(NOTARY), task(SEEDS, needs_time=False, duration_min=None), task(MEDICINE))
     plan_id, fingerprint = shown(w.start())
     reply = w.confirm(plan_id, fingerprint)
-    assert reply.text.startswith(WRITTEN)
+    assert written_rows(reply.text) == {ROWS[NOTARY], ROWS[MEDICINE]}
     assert TASKS_LATER in reply.text
     assert reply.plan is None
     assert sorted((e.title, e.start, e.end) for e in w.calendar.created) == sorted(
@@ -319,7 +349,7 @@ def test_seam2_yes_writes_each_timed_task_once_with_its_own_event_id() -> None:
 def test_seam2_yes_without_untimed_tasks_answers_only_written() -> None:
     w = several(task(NOTARY), task(MEDICINE))
     plan_id, fingerprint = shown(w.start())
-    assert w.confirm(plan_id, fingerprint).text == WRITTEN
+    assert only_written(w.confirm(plan_id, fingerprint).text) == {ROWS[NOTARY], ROWS[MEDICINE]}
     assert w.calendar.titles() == {NOTARY: 1, MEDICINE: 1}
 
 
@@ -349,7 +379,7 @@ def test_seam2_crash_after_second_create_old_yes_shows_the_rest_and_writes_nothi
     assert at(rest, left) == SLOTS[left]
     # "yes" with the new fingerprint writes only what is left; the second is found by step 0.
     done = w.confirm(rest_id, rest_fp, now=LATER + timedelta(seconds=5))
-    assert done.text == WRITTEN
+    assert done.text == f"{REPORTED}{ROWS[left]}.", "the rest is one event: its row"
     assert w.calendar.titles() == {NOTARY: 1, MEDICINE: 1, SISTER: 1}
     assert len({e.id for e in w.calendar.created}) == 3
     assert written <= set(w.calendar.titles())
