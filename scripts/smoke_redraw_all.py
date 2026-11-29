@@ -4,8 +4,9 @@
         uv run python scripts/smoke_redraw_all.py
 
 Steps (contract `.engine/slices/redraw-all.md`, «Exit criterion»):
-1. «додай задачу перевірка карток <sha7> сьогодні» — a task due today (inside «На цей тиждень»): the day
-   without an hour is answered «не знаю» until «Записати в список задач до …, без години?», then «так»;
+1. «додай задачу подзвонити в банк <sha7>-<run>» (a matter that asks «Коли…?»; `<run>` — new each run, so
+   leftovers of an earlier run give no second row) → «сьогодні» → «О котрій годині…?» → «не знаю» until
+   «Записати в список задач до …, без години?» → «так»: a task due today, inside «На цей тиждень»;
 2. «що в мене на цей тиждень?» — a card with `source.kind == "agenda"` and the task's row with a `row_id`;
 3. «які в мене задачі?» — «Задачі в списку» with the task's `task_id`;
 4. «Видалити» in its row with `shown` of both cards → «так» → `redraw` has both cards, the task in neither.
@@ -52,15 +53,19 @@ def _rows(card: dict[str, Any] | None) -> list[dict[str, Any]]:
 
 
 def _add_due_today(smoke: Smoke, title: str) -> None:
-    answer = smoke.say(f"додай задачу {title} сьогодні")
-    for _ in range(5):
-        plan, question = answer.get("plan"), answer.get("question")
+    """The when-exits path to a task due today: «Коли…?» → «сьогодні», the hour question → «не знаю»,
+    the offer → «так»."""
+    answer = smoke.say(f"додай задачу {title}")
+    for _ in range(6):
+        plan, question, text = answer.get("plan"), answer.get("question"), str(answer.get("text"))
         if plan:
             answer = smoke.post(
                 "/api/plan/confirm", {"plan_id": plan["plan_id"], "fingerprint": plan["fingerprint"]}
             )
+        elif question and answer.get("choices") == ["так", "ні"]:
+            answer = smoke.say("так", question)
         elif question:
-            answer = smoke.say("так" if answer.get("choices") == ["так", "ні"] else "не знаю", question)
+            answer = smoke.say("сьогодні" if text.startswith("Коли «") else "не знаю", question)
         else:
             return
 
@@ -72,14 +77,17 @@ def _card_with(smoke: Smoke, said: str, title: str, field: str) -> dict[str, Any
     if not card or not card.get("source"):
         return None
     smoke.shown.append({"card_id": f"c{len(smoke.shown) + 1}", "source": card["source"]})
-    return next((row for row in _rows(card) if title in str(row.get("text")) and row.get(field)), None)
+    wanted = title.casefold()
+    return next(
+        (row for row in _rows(card) if wanted in str(row.get("text")).casefold() and row.get(field)), None
+    )
 
 
 def main() -> int:
     sha7 = os.environ["SHA7"]
     smoke = Smoke(os.environ["BASE_URL"], os.environ["WALKER_TOKEN"])
     print(f"conversation {smoke.conversation}")
-    title = f"перевірка карток {sha7}"
+    title = f"подзвонити в банк {sha7}-{uuid.uuid4().hex[:4]}"
     _add_due_today(smoke, title)
     week = _card_with(smoke, "що в мене на цей тиждень?", title, "row_id")
     smoke.check(
@@ -104,7 +112,7 @@ def main() -> int:
         if any(
             listed["task_id"] in (row.get("task_id"), row.get("row_id")) for row in _rows(entry.get("card"))
         )
-        or title in str(entry.get("text"))
+        or title.casefold() in str(entry.get("text")).casefold()
     ]
     smoke.check(not left, f"the deleted task is in no redrawn card {left}")
     if smoke.failures:
