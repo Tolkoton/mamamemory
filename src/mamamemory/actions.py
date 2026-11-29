@@ -166,7 +166,7 @@ def _answer_claimed(
     """Відповідь на захоплену пропозицію (action-ui): усі записи — через `_Guarded`."""
     if proposal["kind"] in EDIT_KINDS:
         return _answer_edit(session, proposal, said, store=store, calendar=calendar, now=now, ai=ai)
-    words = _normal(said)
+    words = matching.normal(said)
     if words in REPEAT:
         return _question(proposal)
     if words not in YES and words not in NO:
@@ -306,11 +306,6 @@ def _element_id(proposal: dict[str, Any]) -> str:
     return f"{proposal['id']}:{proposal['index']}"
 
 
-def _normal(said: str) -> str:
-    """Регістр, пунктуація, пробіли: «Так, видали!» → «так видали»."""
-    return " ".join(re.sub(r"[^\w\s'ʼ’]", " ", said.casefold()).split())
-
-
 def event_when(start: datetime | None, zone: str) -> str:
     """«вівторок, 14:00» у зоні календаря; подія на весь день — лише день тижня."""
     if start is None:
@@ -383,7 +378,7 @@ def _answer_edit(
     ai: Any,
 ) -> Reply | None:
     zone = calendar.timezone()
-    words = _normal(said)
+    words = matching.normal(said)
     if words in NO:
         return _end(session, store)
     if words in REPEAT:

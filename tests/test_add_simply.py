@@ -33,6 +33,14 @@ from tests.test_one_task_planning import NOW, instant, shown
 AT_TUESDAY_TEN = "2026-11-10T10:00"
 
 
+WHEN_EXAMPLE = "Скажіть день і годину, наприклад «у п'ятницю о десятій»."
+
+
+def _without_misses(item: dict[str, Any]) -> dict[str, Any]:
+    """A draft task without the when-exits miss counter `when_misses` it may now carry."""
+    return {key: value for key, value in item.items() if key != "when_misses"}
+
+
 def placed(reply: Reply | None, title: str) -> tuple[Any, Any]:
     assert reply is not None, "expected a plan, got None"
     found = items(reply)
@@ -121,9 +129,12 @@ def test_seam2_an_answer_without_day_or_time_asks_the_same_question_and_keeps_th
     question = when_question(w.add(task(SISTER, duration_min=None)), w)
     before = w.tasks()
     reply = w.answer_when(question.id, when(), "будь-коли")
+    # Superseded by when-exits: the first answer without day or time is miss 1 — the question
+    # with the example.
     assert when_question(reply, w) == question
-    assert reply is not None and ask_when(SISTER) in reply.text, reply
-    assert w.tasks() == before
+    assert reply is not None and WHEN_EXAMPLE in reply.text, reply
+    assert [_without_misses(t) for t in w.tasks()] == [_without_misses(t) for t in before]
+    assert w.calendar.log == [], w.calendar.log
 
 
 def test_seam2_not_an_answer_gives_none_and_keeps_the_draft() -> None:
@@ -238,7 +249,11 @@ def test_seam3_the_request_alone_asks_which_task_and_keeps_no_draft() -> None:
         w = add_simply()
         reply = w.add(task(title, duration_min=None), text=title)
         assert reply.text == ASK_WHAT_TO_ADD, (title, reply)
-        assert reply.question is None and reply.plan is None, (title, reply)
+        # Superseded by when-exits: the reply carries a `which_task` question and the Cancel button.
+        assert reply.question is not None and reply.question.kind == "which_task", (title, reply)
+        assert reply.question.fingerprint is None, (title, reply)
+        assert reply.choices == ["Скасувати"], (title, reply)
+        assert reply.plan is None, (title, reply)
         assert w.draft() is None, title
 
 

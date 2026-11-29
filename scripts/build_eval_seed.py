@@ -160,7 +160,8 @@ def when() -> list[dict[str, Any]]:
         " пропозиції, щоб подаватися на Upwork."
     )
     notary = draft("seed-owner-notary", ("подзвонити нотаріусу",), None, ANSWERED_AT)
-    first_at = {"times": {"t1": _row(TODAY, f"{TODAY}T12:30", None)}}
+    # 12:35 Berlin: «12:30» today is already past — when-exits step 5 asks again, the task keeps no time.
+    first_at = {"times": {"t1": _row(None, None, None)}}
     tomorrow = {"times": {"t1": _row("2026-11-21", "2026-11-21T09:00", None)}}
     no = {"not_answer": True}
     rows = [
@@ -182,6 +183,18 @@ def when() -> list[dict[str, Any]]:
                 f"probe-hours-{n}", phrase, probe, PROBED_AT, {"times": {"t2": _row(start[:10], start, None)}}
             )
         )
+    # The clock path on a bare hour still ahead: the same «12:30», an hour earlier (11:35 Berlin).
+    early = PROBED_AT - timedelta(hours=1, minutes=1, seconds=24)
+    before = draft("seed-probe-clock", ("Підготувати листи з думками на вакансії",), TODAY, early)
+    rows.append(
+        _when(
+            "probe-clock-twelve-thirty",
+            "12:30",
+            before,
+            early,
+            {"times": {"t1": _row(TODAY, f"{TODAY}T12:30", None)}},
+        )
+    )
     return rows
 
 

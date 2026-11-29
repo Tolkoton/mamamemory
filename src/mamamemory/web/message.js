@@ -21,7 +21,23 @@ export function noButton(reply, conversation) {
   return { label: "ні", url: "/api/message", body: { text: "ні", reply_to: nextReplyTo(reply), conversation } };
 }
 
-export function clarifyButtons(reply, conversation) {
+export function clarifyButtons(reply, conversation, newId) {
+  const asked = reply && reply.question;
+  if (asked && (asked.kind === "when" || asked.kind === "which_task") && Array.isArray(reply.choices)) {
+    // when-exits: кнопка — фраза з її підпису («Скасувати» → «скасувати») з `reply_to` цього питання; тіло —
+    // фабрика, яку натиск кличе в ту мить: новий `message_id` на кожен натиск.
+    const replyTo = nextReplyTo(reply);
+    return reply.choices.map((label) => ({
+      label,
+      url: "/api/message",
+      body: (makeId = newId) => ({
+        text: label === "Скасувати" ? "скасувати" : label,
+        reply_to: replyTo,
+        message_id: makeId ? makeId() : undefined,
+        conversation,
+      }),
+    }));
+  }
   if (reply.question && reply.question.kind === "action" && Array.isArray(reply.choices)) {
     // Питання дії (F6 S3a): «так» / «ні» → POST /api/action/answer.
     return reply.choices.map((label) => ({

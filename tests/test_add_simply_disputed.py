@@ -26,10 +26,16 @@ def test_Q1_the_when_prompt_carries_now_the_zone_the_title_and_the_known_day() -
 
 
 def test_Q2_a_past_start_local_says_the_time_is_outside_as_a_named_time() -> None:
-    """Q2: «`start_local` у минулому — далі як для названого часу поза горизонтом (`NAMED_OUTSIDE`,
-    як було)» — for a single task the reply's text carries `NAMED_OUTSIDE`."""
+    """Q2, superseded by when-exits (step 5): a past time today is caught before `_advance` — the task is
+    left without a time and asked again: «8:00 сьогодні вже минула. На коли «<назва>»?» (the hour
+    without a leading zero, as the when-exits answer to its Q1 fixed) with the `when` question and the
+    Cancel button; nothing is written."""
     w = add_simply()
     question = when_question(w.add(task(SISTER, duration_min=None)), w)
     past = when(day="2026-11-09", start_local="2026-11-09T08:00")
     reply = w.answer_when(question.id, past, "сьогодні о восьмій")
-    assert reply is not None and NAMED_OUTSIDE in reply.text, reply
+    assert when_question(reply, w) == question
+    assert reply is not None and f"8:00 сьогодні вже минула. На коли «{SISTER}»?" in reply.text, reply
+    assert NAMED_OUTSIDE not in reply.text, reply
+    assert reply.choices == ["Скасувати"], reply
+    assert w.calendar.log == [], w.calendar.log

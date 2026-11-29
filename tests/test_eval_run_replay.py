@@ -382,20 +382,22 @@ def test_the_route_asks_generate_json_with_the_route_prompt_and_schema_of_its_qu
 # ------------------------------------------------------------------ Seam 4: when, to the draft after the step
 
 
-def test_seam4_twelve_thirty_takes_its_time_by_the_clock_with_no_model_call() -> None:
+def test_seam4_twelve_thirty_already_past_is_read_by_the_clock_with_no_model_call() -> None:
+    # when-exits step 5: the seed's now is 12:35 Europe/Berlin, so «12:30» today has passed —
+    # the asked task is left without a time and without today's day, and the reply asks again.
     case = seed_when("owner-twelve-thirty")
     ai, client = watching(scripted(AssertionError("no model call on the clock's path")))
     seen = replay(case, ai, SERVED)
     assert seen.error is None, seen
     assert seen.got == {
         "times": {
-            "t1": row("2026-11-20", "2026-11-20T12:30", None),
+            "t1": row(None, None, None),
             "t2": row("2026-11-20", None, None),
             "t3": row("2026-11-20", None, None),
         }
     }
+    assert seen.said == "12:30 сьогодні вже минула. На коли «Пропрацювати зустріч з Люцом»?", seen
     assert client.models.sent == []
-    assert right(case, seen) is True
 
 
 def test_seam4_a_new_request_is_not_an_answer_with_no_model_call() -> None:

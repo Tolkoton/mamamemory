@@ -9,6 +9,13 @@
 import os
 import re
 
+
+def normal(said: str) -> str:
+    """Ціла фраза без регістру, пунктуації й зайвих пробілів: «Так, видали!» → «так видали» (одна для
+    `actions` і `planning`, when-exits Seam 7)."""
+    return " ".join(re.sub(r"[^\w\s'ʼ’]", " ", said.casefold()).split())
+
+
 SERVICE_WORDS = frozenset(
     "таск таска таски тасок таску задача задачу задачі задач подія подію події подій нагадування "
     "завдання завдань".split()

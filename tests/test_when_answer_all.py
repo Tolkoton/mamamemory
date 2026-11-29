@@ -14,6 +14,7 @@ from mamamemory import planning
 from mamamemory.config import DEFAULT_MODELS, ModelChoice
 from mamamemory.replies import Question, Reply
 from tests.add_simply_world import ask_hour, ask_when, local, utc, when, when_question
+from tests.guide_world import plain
 from tests.several_tasks_world import task
 from tests.test_one_task_planning import shown
 from tests.when_answer_all_world import (
@@ -44,6 +45,13 @@ from tests.when_answer_all_world import (
 SAT_TEN = "2026-11-21T10:00"
 WHEN_ALL_FIELDS = {"is_answer", "day", "start_local", "end_local", "from_now", "others"}
 ROW_FIELDS = {"task_id", "day", "start_local", "end_local", "from_now"}
+EXAMPLE = "Скажіть день і годину, наприклад «у п'ятницю о десятій»."
+"""when-exits, Seam step 3: the first answer with no time."""
+
+
+def past_today(hhmm: str, title: str) -> str:
+    """when-exits, Seam step 5: a time today that is already past."""
+    return f"{hhmm} сьогодні вже минула. На коли «{title}»?"
 
 
 def asked_about(w: AnswerAll, *spoken: dict[str, Any], title: str, now: datetime = NOW) -> Question:
@@ -314,7 +322,14 @@ def test_seam2_not_an_answer_gives_none_and_keeps_the_draft_whatever_others_say(
     assert w.draft() == before
 
 
-def test_seam2_an_answer_with_no_time_anywhere_asks_the_same_question() -> None:
+def without_misses(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The tasks without the miss counter that when-exits keeps on the asked task."""
+    return [{k: v for k, v in t.items() if k != "when_misses"} for t in tasks]
+
+
+def test_seam2_an_answer_with_no_time_anywhere_asks_again_with_the_example() -> None:
+    # Superseded by when-exits (`.engine/slices/when-exits.md`, Seam step 3): the first answer with no time is
+    # the question with the example, under the same `Question("when", …)`; no task gets a time.
     for others in (
         [],
         [row("REPORT")],
@@ -323,11 +338,11 @@ def test_seam2_an_answer_with_no_time_anywhere_asks_the_same_question() -> None:
         w = answer_all()
         question = asked_about(w, task(LUZ, duration_min=None), task(REPORT, duration_min=None), title=LUZ)
         rows = [row(w.task_id(REPORT)) if r["task_id"] == "REPORT" else r for r in others]
-        before = w.tasks()
+        before = without_misses(w.tasks())
         reply = w.answer_at(question.id, answer(others=rows), "не знаю")
         assert when_question(reply, w) == question
-        assert reply is not None and ask_when(LUZ) in reply.text, reply
-        assert w.tasks() == before, others
+        assert reply is not None and EXAMPLE in plain(reply.text), reply
+        assert without_misses(w.tasks()) == before, others
 
 
 def test_seam2_an_answer_that_times_only_another_task_keeps_it_and_asks_the_asked_again() -> None:
@@ -428,14 +443,20 @@ def test_seam2_from_now_or_the_current_minute_marks_the_task_and_it_starts_at_th
     }
 
 
-def test_seam2_a_bare_hour_already_past_is_a_named_time_outside() -> None:
+def test_seam2_a_bare_hour_already_past_today_asks_again_and_writes_nothing() -> None:
+    # Superseded by when-exits (`.engine/slices/when-exits.md`, Seam step 5): a past time today from
+    # `_clock_answer` is «<HH:MM> сьогодні вже минула. На коли «<назва>»?» under `Question("when", …)`.
     at_twelve_thirty_seven = datetime(2026, 11, 20, 11, 37, 5, tzinfo=UTC)
     w = answer_all()
     question = asked_about(w, task(LUZ, day=TODAY, duration_min=None), title=LUZ, now=at_twelve_thirty_seven)
     calls = w.model_calls()
     reply = w.try_when(question.id, "12:30", now=at_twelve_thirty_seven)
     assert w.model_calls() == calls, w.ai.calls
-    assert reply is not None and NAMED_OUTSIDE in reply.text, reply
+    assert reply is not None and past_today("12:30", LUZ) in reply.text, reply
+    assert when_question(reply, w) == question
+    assert reply.choices == ["Скасувати"], reply
+    assert w.calendar.created == [], w.calendar.created
+    assert w.find(LUZ).get("start_local") is None, w.find(LUZ)
 
 
 def test_seam2_a_bare_hour_to_a_stale_foreign_or_shown_draft_is_answered_as_before() -> None:

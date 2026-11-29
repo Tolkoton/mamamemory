@@ -841,7 +841,7 @@
 - Прогін Сонька: запит `~/sonko/requests/2026-11-26-mamamemory-e2e-seam-2-run.md` (J-1, J-2, J-4 на `e2e-<sha7>`);
   до відповіді `src/` і `e2e/` не змінюються.
 
-## Slice одна точка розбору під пропозицією, правка кінця, виходи — plan-edit-exits (CODE COMPLETE — SMOKE PENDING)
+## Slice одна точка розбору під пропозицією, правка кінця, виходи — plan-edit-exits (DONE 2026-11-29)
 
 - Фіча f10-add-proposal, S1, TRACER BULLET. Контракт `.engine/slices/plan-edit-exits.md`: три кола критика (PASS у
   третьому), троє свіжих читачів — по ваді кожен, усі виправлено; `stage.py route REVISE REVISE REVISE` → park, картка
@@ -861,14 +861,35 @@
   «викинь 12-ту годину» без часу рядків); виправлено: перенос з названим кінцем бере й кінець, підказка — 24-годинний
   кінець і час у рядках пропозиції; повторний прогін 63/63. Тести будівника `tests/test_plan_answer_eval.py`; supersede
   `trace-candidates` (вид eval). 2106 pytest, 165 node.
-- Smoke: чекає — прогін eval і викладка Сонька.
+- Smoke 2026-11-29 (Сонько, `~/sonko/done/2026-11-29-mamamemory-plan-edit-exits-deploy.md`): eval exit 0 без
+  регресій (`plan_answer` 22/22, `when` 12/12, `route` 20/20, `loop` 47/48 — один збій моделі ServerError); робочий
+  сервіс — ревізія `mamamemory-00070-vc4` на 100%; `scripts/smoke_plan_edit_exits.py` на тегу `edit-c4ccbcc` — SMOKE
+  PASSED; у трасах під пропозицією крок `pending`, без `route`; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` на
+  робочому — 0.
 
-## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (SEALED 2026-11-28)
+## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (IN PROGRESS)
 
 - Фіча f10-add-proposal, S3. Контракт `.engine/slices/when-exits.md`: чотири кола критика, кожне — нова технічна вада
   (змішана чернетка й I4, умова запису `_all_untimed`, застаріле питання, кнопка під `which_task`), усі виправлено;
   запобіжник четвертого кола → park, картка 1711; власник 2026-11-28 «б» — четверо свіжих читачів (REVISE ×3,
   кожна вада закрита агентом, PASS), печатка.
+- Тести контракту — незалежний тестувальник, 36 (Q1–Q4 відповіли з контракту), запечатані, коміт `a92fb4c`.
+- Код 2026-11-29: `try_answer_when` — відмова («ні», «скасувати», «не треба»…) без моделі знімає чернетку
+  (застаріле питання — без видалення чужої); «так» під «Записати без часу» — `_untimed_yes` (одна задача — запис у
+  Tasks одразу, з днем — термін `due`; у змішаній — звичайний крок, подія лише після пропозиції); перепитування без
+  моделі; відповідь без часу — промах (`when_misses`: приклад, далі пропозиція без часу, третього «Коли…?» немає);
+  час сьогодні, що минув, — «<H:MM> сьогодні вже минула. На коли «…»?» (`_past_task` у `_advance`, задача перша в
+  `_missing_when`); одне місце показу питання `_question_reply` з `choices`; «Яку задачу додати?» —
+  `Question("which_task")` і `answer_which_task`; `GoogleWork.insert_task(title, due)`; поля задачі
+  `when_misses` / `untimed_offered` / `ask_first` / `due_day` у `_normalized`; пояс календаря — одне читання на хід.
+  Сторінка: кнопки під питаннями `when` / `which_task`.
+- Supersede (тестувальник): add-simply 3, when-answer-all 2, eval-cases 2+2 (два кола), eval-run 1; objection — зайвий
+  `cast` у `when_exits_world.py`. Посів eval: власний випадок «12:30» о 12:35 тепер чекає питання про минулий час,
+  новий `probe-clock-twelve-thirty` (11:35) тримає шлях годинника (`scripts/build_eval_seed.py`).
+- Аудит 1 — BLOCK #10: Seam 7 не збудовано (дві копії нормалізації фрази). Виправлено: `matching.normal` — одна,
+  `actions` і `planning` імпортують її; тест будівника `tests/test_one_normal.py` (AST: жодної копії поза
+  `matching`; на `HEAD` знаходить `actions.py:311`).
+- Перевірка: 2143 pytest, 169 node, ruff, mypy чисті. Smoke: `scripts/smoke_when_exits.py` — чекає викладки Сонька.
 
 ## Slice кнопки «Видалити» і «Зроблено» в рядку картки — row-press (DONE 2026-11-28)
 

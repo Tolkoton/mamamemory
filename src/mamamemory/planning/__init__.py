@@ -16,7 +16,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
-from mamamemory import trace
+from mamamemory import matching, trace
 from mamamemory.access import Session
 from mamamemory.config import Config
 from mamamemory.errors import LoginExpired, MissingScopes
@@ -74,6 +74,16 @@ PLAN_YES = frozenset({"так", "да", "записуй", "так записуй
 PLAN_NO = frozenset({"ні", "не треба", "не", "стоп", "ні не треба", "нічого", "скасуй", "відміни"})
 """Слова відмови під пропозицією; «ні» — ще й текст кнопки «ні» сторінки (`message.js` `noButton`)."""
 PLAN_REPEAT = frozenset({"що", "повтори", "ще раз", "не почула"})
+WHEN_NO = frozenset({"не треба", "ні", "нічого", "скасуй", "відміни", "скасувати", "стоп"})
+"""Відмова під «Коли…?» і «Яку задачу додати?» (when-exits); «скасувати» — і кнопка «Скасувати»."""
+WHEN_YES = frozenset({"так"})
+WHEN_REPEAT = frozenset({"що", "повтори", "яку саме", "зачекай", "ще раз"})
+WHEN_EXAMPLE = "Скажіть день і годину, наприклад «у п'ятницю о десятій»."
+OFFER_UNTIMED = "Записати без часу, у список задач?"
+OFFER_DAY = "Записати в список задач до {}, без години?"
+PAST_TODAY = "{} сьогодні вже минула. На коли «{}»?"
+CANCEL_CHOICES = ["Скасувати"]
+YES_NO_CHOICES = ["так", "ні"]
 PLAN_EMPTY = "План порожній — нічого записувати."
 EDIT_KINDS = ("move", "not_before", "remove", "untimed", "end", "duration")
 
@@ -215,6 +225,7 @@ class Deps:
     now: datetime
     config: Config
     account_id: str
+    zones: dict[str, ZoneInfo] = field(default_factory=dict, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -247,7 +258,9 @@ def start(
         return Reply(WRITING_NOW)
     drafts = _parse_tasks(ai, text, now, _zone(deps))
     if week is False and drafts and all(_is_add_request(d["title"]) for d in drafts):
-        return Reply(ASK_WHICH_TASK)
+        return Reply(
+            ASK_WHICH_TASK, Question("which_task", uuid.uuid4().hex, None), choices=list(CANCEL_CHOICES)
+        )
     if week:
         drafts = [d for d in drafts if not _is_plan_request(d["title"])]
     if not drafts and week is not True:
@@ -404,12 +417,30 @@ def try_answer_when(
 ) -> Reply | None:
     """Відповідь на «Коли «X»?» режиму «додай задачу» (add-simply, when-answer-all): дата й час — задачам, які
     вона називає (однозначна гола година з відомим днем — без моделі); лише день — питання години; нічого — те
-    саме питання; не відповідь — `None` (чернетка без змін)."""
+    саме питання; не відповідь — `None` (чернетка без змін). when-exits: відмова, «так» на «Записати без
+    часу» і
+    перепитування — словами, без моделі; відповідь без часу — промах (приклад, далі «Записати без часу»); час
+    сьогодні, що минув, — питання ще раз."""
+    deps = Deps(calendar, store, now, config, session.account_id)
+    draft = store.get(session.account_id, DRAFT_PATH)
+    words = matching.normal(text)
+    current = draft is not None and draft.get("plan_id") == plan_id and draft.get("state") == plan.ASKING
+    if words in WHEN_NO:
+        if current and draft is not None:
+            _drop_asking(deps, draft)
+        trace.step("short", None, "when")
+        return Reply(DECLINED_TEXT)
+    if current and draft is not None and _missing_when(draft):
+        asked_now = _missing_when(draft)[0]
+        if words in WHEN_YES and asked_now.get("untimed_offered"):
+            trace.step("short", None, "when")
+            return _untimed_yes(deps, draft, asked_now)
+        if words in WHEN_REPEAT:
+            trace.step("short", None, "when")
+            return _question_reply(deps, draft)
     if new_request(text):
         trace.step("short", None, "when")
         return None
-    deps = Deps(calendar, store, now, config, session.account_id)
-    draft = store.get(session.account_id, DRAFT_PATH)
     if draft is not None and _too_old_to_answer(draft, now):
         trace.step("short", None, "when")
         return None
@@ -432,8 +463,86 @@ def try_answer_when(
             return None
         updated = _when_updates(asked, missing, answer, now, tz)
     if not updated:
-        return _question_reply(deps, draft)
-    return _advance(deps, _with_tasks(draft, [updated.get(t["task_id"], t) for t in tasks_of(draft)]))
+        return _missed_when(deps, draft, asked)
+    fresh = {k: _answered_when(v) for k, v in updated.items()}
+    return _advance(deps, _with_tasks(draft, [fresh.get(t["task_id"], t) for t in tasks_of(draft)]))
+
+
+def _answered_when(task: dict[str, Any]) -> dict[str, Any]:
+    """Відповідь з днем чи годиною скидає лічильник промахів і пропозицію «без часу» цієї задачі."""
+    return {k: v for k, v in task.items() if k not in ("when_misses", "untimed_offered")}
+
+
+def _missed_when(deps: Deps, draft: dict[str, Any], asked: dict[str, Any]) -> Reply:
+    """Відповідь без дня й часу: перший промах — питання з прикладом, другий і далі — «Записати без
+    часу…?»."""
+    misses = int(asked.get("when_misses") or 0) + 1
+    marked = asked | {"when_misses": misses} | ({"untimed_offered": True} if misses >= 2 else {})
+    draft = _with_tasks(draft, [marked if t["task_id"] == asked["task_id"] else t for t in tasks_of(draft)])
+    deps.store.set(deps.account_id, DRAFT_PATH, draft)
+    return _question_reply(deps, draft)
+
+
+def _untimed_yes(deps: Deps, draft: dict[str, Any], asked: dict[str, Any]) -> Reply:
+    """«так» на «Записати без часу»: задача без часу (з днем — термін у Tasks); коли в чернетці більше нічого
+    з
+    часом — запис одразу (J-5 S5), інакше звичайний наступний крок (I4: подія — лише після показаної
+    пропозиції)."""
+    day = asked["constraints"].get("day")
+    untimed = {k: v for k, v in asked.items() if k not in ("untimed_offered", "when_misses")} | {
+        "needs_time": False
+    }
+    untimed = untimed | ({"due_day": day} if day else {})
+    draft = _with_tasks(draft, [untimed if t["task_id"] == asked["task_id"] else t for t in tasks_of(draft)])
+    if any(t["needs_time"] for t in _open_tasks(draft)):
+        return _advance(deps, draft)
+    draft = draft | {"asked_at": deps.now.isoformat(), "t0": deps.now.isoformat()}
+    if "horizon_end" not in draft:
+        draft = draft | {"horizon_end": (deps.now + HORIZON).isoformat()}
+    found = _refresh(deps, draft)
+    if isinstance(found, Reply):
+        return found
+    shown = _without_shown(draft) | found.fields | {"state": plan.SHOWN}
+    deps.store.set(deps.account_id, DRAFT_PATH, shown)
+    return _write(deps, shown, found)
+
+
+def _drop_asking(deps: Deps, draft: dict[str, Any]) -> None:
+    """Відмова під «Коли…?»: чернетка знята з усіма задачами; де вже щось записано — не видалена, а
+    покинута."""
+    if any(_written(t) for t in tasks_of(draft)):
+        deps.store.set(deps.account_id, DRAFT_PATH, draft | {"asked_at": "1970-01-01T00:00:00+00:00"})
+    else:
+        deps.store.delete(deps.account_id, DRAFT_PATH)
+
+
+def _past_task(deps: Deps, draft: dict[str, Any]) -> dict[str, Any] | None:
+    """Задача з годиною сьогодні, раніше за поточну хвилину в поясі календаря (when-exits I3)."""
+    tz = _zone(deps)
+    local = deps.now.astimezone(tz).replace(tzinfo=None, second=0, microsecond=0)
+    for task in _open_tasks(draft):
+        start = task.get("start_local")
+        if task["needs_time"] and start and not task.get("from_now"):
+            moment = datetime.fromisoformat(start)
+            if moment.date() == local.date() and moment < local:
+                return task
+    return None
+
+
+def _past_reply(deps: Deps, draft: dict[str, Any], past: dict[str, Any]) -> Reply:
+    """Минулий час сьогодні: задача без часу й дня, перша в питаннях «коли?»; «<H:MM> сьогодні вже
+    минула…»."""
+    moment = datetime.fromisoformat(past["start_local"])
+    cleared = {k: v for k, v in past.items() if k not in ("start_local", "end_local", "when_set")} | {
+        "start_local": None,
+        "ask_first": True,
+        "constraints": past["constraints"] | {"day": None},
+    }
+    draft = _with_tasks(draft, [cleared if t["task_id"] == past["task_id"] else t for t in tasks_of(draft)])
+    draft = _without_shown(draft) | {"state": plan.ASKING, "asked_at": deps.now.isoformat()}
+    deps.store.set(deps.account_id, DRAFT_PATH, draft)
+    text = PAST_TODAY.format(f"{moment.hour}:{moment:%M}", past["title"])
+    return Reply(text, Question("when", draft["plan_id"], None), choices=list(CANCEL_CHOICES))
 
 
 def _clock_answer(
@@ -641,7 +750,7 @@ def answer_plan(
     draft = store.get(session.account_id, DRAFT_PATH) or draft
     if draft.get("state") != plan.SHOWN:
         return _current_reply(deps, draft)
-    words = plan_words(text)
+    words = matching.normal(text)
     if words in PLAN_YES:
         if not fingerprint:
             return Reply(NOT_ACTUAL)
@@ -654,9 +763,10 @@ def answer_plan(
     return _answered(deps, draft, answer)
 
 
-def plan_words(text: str) -> str:
-    """Ціла фраза без регістру, пунктуації й зайвих пробілів («Так.» → «так»), як `actions`."""
-    return " ".join(re.sub(r"[^\w\s'ʼ’]", " ", text.casefold()).split())
+def answer_which_task(session: Session, text: str) -> Reply | None:
+    """«Яку задачу додати?» (when-exits): слово відмови — «Добре, нічого не записую.»; інше — `None` (фраза
+    йде шляхом без питання — як нова справа)."""
+    return Reply(DECLINED_TEXT) if matching.normal(text) in WHEN_NO else None
 
 
 def _answered(deps: Deps, draft: dict[str, Any], answer: dict[str, Any]) -> Reply | None:
@@ -949,6 +1059,9 @@ def _advance(deps: Deps, draft: dict[str, Any]) -> Reply:
     """Наступне коротке питання чи показ плану; горизонт — від першого показу, T0 — від «зараз»; `asked_at` —
     час цієї зміни, яку спричинила мама (порядок незакритих питань, F3 S3)."""
     draft = draft | {"asked_at": deps.now.isoformat()}
+    past = _past_task(deps, draft) if draft.get("mode") == "add" else None
+    if past is not None:
+        return _past_reply(deps, draft, past)
     if _asked(deps.config, draft) is not None:
         deps.store.set(deps.account_id, DRAFT_PATH, _without_shown(draft) | {"state": plan.ASKING})
         return _question_reply(deps, draft)
@@ -977,9 +1090,13 @@ def _question_reply(deps: Deps, draft: dict[str, Any]) -> Reply:
         return Reply(text, question)
     if question.kind == "when":
         task = _missing_when(draft)[0]
-        if task["constraints"].get("day"):
-            return Reply(f"О котрій годині «{task['title']}»?", question)
-        return Reply(f"Коли «{task['title']}»? Скажіть день і годину.", question)
+        day = task["constraints"].get("day")
+        if task.get("untimed_offered"):
+            offer = OFFER_DAY.format(_day_words(day)) if day else OFFER_UNTIMED
+            return Reply(offer, question, choices=list(YES_NO_CHOICES))
+        asked = f"О котрій годині «{task['title']}»?" if day else f"Коли «{task['title']}»?"
+        tail = WHEN_EXAMPLE if task.get("when_misses") == 1 else ("" if day else "Скажіть день і годину.")
+        return Reply(f"{asked} {tail}".strip(), question, choices=list(CANCEL_CHOICES))
     missing = _missing_duration(tasks_of(draft))
     text = f"Скільки часу займе «{missing[0]['title']}»?"
     return Reply(text, question)
@@ -996,11 +1113,12 @@ def _current_reply(deps: Deps, draft: dict[str, Any]) -> Reply:
 
 def _missing_when(draft: dict[str, Any]) -> list[dict[str, Any]]:
     """Задачі «додай» на час без названого часу й без правки часу (add-simply) — у порядку `order`."""
-    return [
+    found = [
         t
         for t in _open_tasks(draft)
         if t["needs_time"] and not t.get("start_local") and not t.get("when_set") and not _in_tasks(t)
     ]
+    return sorted(found, key=lambda t: not t.get("ask_first"))  # минулий час — першим (when-exits)
 
 
 def _missing_duration(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1067,7 +1185,10 @@ def _found_own(deps: Deps, draft: dict[str, Any]) -> dict[str, Any]:
 
 
 def _zone(deps: Deps) -> ZoneInfo:
-    return ZoneInfo(deps.calendar.timezone())
+    """Пояс календаря — одне читання на хід (перевірка минулого часу не додає виклику)."""
+    if "zone" not in deps.zones:
+        deps.zones["zone"] = ZoneInfo(deps.calendar.timezone())
+    return deps.zones["zone"]
 
 
 def _store_shown(deps: Deps, draft: dict[str, Any], shown: Shown, *, t0: datetime) -> Reply:
@@ -1213,7 +1334,12 @@ def _write_tasks(deps: Deps, draft: dict[str, Any], shown: Shown, started: str) 
     inserted = False
     for task in to_tasks:
         if task["source"] == "speech" and not task["written"]["tasks_id"]:
-            new_id = deps.calendar.insert_task(task["title"])
+            due = task.get("due_day")
+            new_id = (
+                deps.calendar.insert_task(task["title"], due=date.fromisoformat(due))
+                if due
+                else deps.calendar.insert_task(task["title"])
+            )
             _transact(
                 deps, "task_mark", plan_id=plan_id, task_id=task["task_id"], fields={"tasks_id": new_id},
                 started=started,
@@ -1369,6 +1495,9 @@ def _decide_task_written(snapshot: dict[str, Any] | None, details: dict[str, Any
 # ------------------------------------------------------------------ tasks
 
 
+WHEN_EXIT_FIELDS = ("when_misses", "untimed_offered", "ask_first", "due_day")
+
+
 def _normalized(task: dict[str, Any]) -> dict[str, Any]:
     """Задача у форматі F2; поля, яких немає в документі S3, — за замовчуванням (на час, без дня)."""
     return (
@@ -1388,6 +1517,7 @@ def _normalized(task: dict[str, Any]) -> dict[str, Any]:
         | ({"when_set": True} if task.get("when_set") else {})
         | ({"from_now": True} if task.get("from_now") else {})
         | ({"end_local": task["end_local"]} if task.get("end_local") else {})
+        | {key: task[key] for key in WHEN_EXIT_FIELDS if task.get(key)}
     )
 
 
@@ -1806,3 +1936,9 @@ def _answer_prompt(draft: dict[str, Any], text: str, now: datetime, tz: ZoneInfo
         "сьогоднішній теж.\n"
         f"Мама: {text}"
     )
+
+
+def _day_words(day: str) -> str:
+    """«21 листопада» — день для «Записати в список задач до …»."""
+    when = date.fromisoformat(day)
+    return f"{when.day} {MONTHS[when.month - 1]}"

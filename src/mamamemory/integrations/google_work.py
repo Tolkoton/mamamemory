@@ -158,9 +158,10 @@ class GoogleWork:
             return "completed"
         return TaskItem(task_id, str(item.get("title") or "").strip(), _due(item.get("due")))
 
-    def insert_task(self, title: str) -> str:
-        """Нова задача в `@default` лише з назвою (ADR-0002); без повторів."""
-        found = str(self._call("POST", TASKS_URL, json={"title": title}).json()["id"])
+    def insert_task(self, title: str, due: date | None = None) -> str:
+        """Нова задача в `@default` з назвою й, коли названо, терміном (лише дата; ADR-0002); без повторів."""
+        body = {"title": title} | ({"due": f"{due.isoformat()}T00:00:00.000Z"} if due else {})
+        found = str(self._call("POST", TASKS_URL, json=body).json()["id"])
         self.changes.append(("insert_task", found, {}))
         return found
 

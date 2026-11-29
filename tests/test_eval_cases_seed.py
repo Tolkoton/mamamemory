@@ -16,6 +16,7 @@ import sys
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from google.oauth2.credentials import Credentials
 
@@ -112,12 +113,15 @@ def test_when_seed_owner_answer_gives_all_three_tasks_their_times() -> None:
     )
 
 
-def test_when_seed_bare_clock_gives_the_first_task_12_30_without_an_end() -> None:
+def test_when_seed_bare_clock_12_30_already_past_leaves_the_first_task_without_a_time() -> None:
+    # Superseded by when-exits (step 5, «час сьогодні, що вже минув … з `_clock_answer` …: задача без часу
+    # (`start_local: None`, день — сьогодні знято)»): the owner's `now` is 12:35 Europe/Berlin, so 12:30 today
+    # has passed and the first task is expected with no day, no start and no end.
     case = the_when_case("12:30", LUZ, LETTERS, UNREAL)
     assert instant(case.input["now"]) == instant(ANSWERED_AT)
     assert case.expect is not None
     first = task_ids(case)[LUZ.casefold()]
-    assert row_of(case.expect["times"], first) == expected("2026-11-20", "2026-11-20T12:30", None)
+    assert row_of(case.expect["times"], first) == expected(None, None, None)
 
 
 def test_when_seed_tomorrow_at_nine_on_a_task_with_no_day() -> None:
@@ -222,7 +226,15 @@ def test_every_when_of_the_seed_but_add_reaches_parse_when_and_12_30_its_times_b
             continue
         calls, tasks = replay(case)
         if case.phrase == "12:30":
+            # The clock takes a bare «12:30» without the model. Superseded by when-exits (step 5): when the
+            # case's `now` in its zone is already past 12:30 on the task's day, the task is left without a
+            # time and without today's day; an hour still ahead goes on to its `times` by the clock below.
             assert calls == [], f"«12:30» called the model: {calls}"
+            local = instant(str(case.input["now"])).astimezone(ZoneInfo(str(case.input["zone"])))
+            if local.strftime("%H:%M") > "12:30":
+                past = {k: v for k, v in parsed_fields(tasks.get("t1", {})).items() if k != "from_now"}
+                assert past == {"day": None, "start": None, "end": None}, (case.id, past)
+                continue
         if "parse_when" in calls:
             continue
         times = (case.expect or {}).get("times")

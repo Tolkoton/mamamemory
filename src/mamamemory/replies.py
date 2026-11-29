@@ -17,6 +17,7 @@ QuestionKind = Literal[
     "action",
     "document_choose",
     "document_case",
+    "which_task",
 ]
 
 

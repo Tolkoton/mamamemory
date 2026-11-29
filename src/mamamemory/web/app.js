@@ -171,7 +171,7 @@ function show(reply) {
   if (button) targets.push({ label: "так", url: button.url, body: button.body });
   const no = noButton(reply, conversationId);
   if (no) targets.push(no);
-  for (const choice of clarifyButtons(reply, conversationId)) targets.push(choice);
+  for (const choice of clarifyButtons(reply, conversationId, () => crypto.randomUUID())) targets.push(choice);
   if (rows.length === 0) for (const choice of documentButtons(reply)) targets.push(choice);
   const elements = targets.map((target) => {
     const element = document.createElement("button");
@@ -200,7 +200,9 @@ async function pressed(press, target, questionText) {
   // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
   if (target.label === "так") status.textContent = pendingText(questionText || "");
   // Кнопка-фраза («ні» під пропозицією) — новий `message_id` у мить натиску, як у кожного повідомлення.
-  const body = target.url === "/api/message" ? { ...target.body, message_id: crypto.randomUUID() } : target.body;
+  const newId = () => crypto.randomUUID();
+  const made = typeof target.body === "function" ? target.body(newId) : target.body;
+  const body = target.url === "/api/message" && !made.message_id ? { ...made, message_id: newId() } : made;
   const answer = await press(target.url, withShown(body, cards));
   status.textContent = "";
   if (answer === null) return;

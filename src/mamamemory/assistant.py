@@ -170,6 +170,8 @@ def answer_pending(
 ) -> Reply | None:
     """Крок 1 порядку маршрутизації (F6): відповідь на питання дії — `actions.answer`; на питання документів —
     `documents.answer` (show-document); `None` — не відповідь (питання знято, фраза йде далі)."""
+    if reply_to.kind == "which_task":
+        return planning.answer_which_task(session, text)
     if reply_to.kind == "plan":
         if ai is None or config is None:
             return None
@@ -185,7 +187,7 @@ def answer_pending(
 
 
 DOCUMENT_KINDS = ("document_choose", "document_case")
-PENDING_KINDS = ("action", "plan", *DOCUMENT_KINDS)
+PENDING_KINDS = ("action", "plan", "which_task", *DOCUMENT_KINDS)
 TOOLS_RULE = (
     "викликай інструмент, коли фраза просить одне з того, що вміють інструменти; "
     "коли фраза двозначна чи ні про що з цього — нічого не відповідай"

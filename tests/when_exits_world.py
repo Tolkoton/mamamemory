@@ -13,7 +13,7 @@ such call in `ai.when_types`; a phrase the contract answers without the model mu
 import copy
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
-from typing import Any, cast
+from typing import Any
 
 from mamamemory import planning
 from mamamemory.replies import Question, QuestionKind, Reply
@@ -53,7 +53,7 @@ def past_today(hhmm: str, title: str) -> str:
 
 def which_task_kind() -> QuestionKind:
     """The kind the slice adds to `QuestionKind`."""
-    return cast(QuestionKind, "which_task")
+    return "which_task"
 
 
 class DueCalendar(TasksCalendar):
