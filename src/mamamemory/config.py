@@ -22,6 +22,7 @@ class ModelChoice:
 
 
 DEFAULT_MODELS: Mapping[str, ModelChoice] = {
+    # зміна — спершу eval `parse_task` з фраз `poc/spike_proposal_content.py` (proposal-content, Deferred)
     "parse_task": ModelChoice("gemini-3.5-flash-lite"),
     "parse_duration": ModelChoice("gemini-3.5-flash-lite"),
     "parse_when": ModelChoice("gemini-3.8-flash", "low"),  # точний кінець «до 15 по 1:00» (when-answer-all)

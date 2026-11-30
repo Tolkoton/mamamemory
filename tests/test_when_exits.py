@@ -188,8 +188,10 @@ def test_seam2_google_work_insert_task_sends_the_due_date_at_midnight_utc() -> N
 
 
 def test_seam2a_a_named_task_that_did_not_fit_goes_to_tasks_without_due() -> None:
+    # Superseded by proposal-content (I2): a «додай» task at any future date is now placed at its hour, so the
+    # named task that does not fit is one on a day already past (Thursday 19 November, «минулий день»).
     w = exits()
-    late = task(BREAD, start_local="2026-11-30T10:00", day="2026-11-30", duration_min=30)
+    late = task(BREAD, start_local="2026-11-19T10:00", day="2026-11-19", duration_min=30)
     reply = w.first(doctor_tomorrow(), late)
     assert reply.plan is not None and [u["title"] for u in reply.plan.unplaced] == [BREAD], reply
     plan_id, fingerprint = shown(reply)

@@ -6,6 +6,8 @@ The answer after a write is superseded by `.engine/slices/plan-edit-exits.md`:
 «Після запису однієї події: `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»`
 (рядок пропозиції без «Пропоную»), AC-3; кілька — рядок на кожну через «; », як рядки пропозиції J-5 S3.»
 The order of the rows is not fixed here.
+The «Tasks later» line is superseded by `.engine/slices/proposal-content.md`:
+«`TASKS_LATER = "Ці задачі запишу в список задач пізніше."`» (see `tests/several_tasks_world.py`).
 Times are written by hand in UTC; `NOW` is Monday 9 November 2026, 10:07 in Berlin (CET, UTC+1), so the
 first free step is 10:15 Berlin = 09:15 UTC.
 """

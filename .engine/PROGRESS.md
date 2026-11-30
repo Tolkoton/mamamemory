@@ -964,10 +964,18 @@
   FAIL — вади смоуків (S1 чекав «ні» без питання; S2 питав «в неділю?» у неділю зранку), виправлено `fb711d8`; повтор —
   обидва SMOKE PASSED; робочий — `mamamemory-00073-h7b` на 100%; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
 
-## Slice дальня дата, зайнятий час, «у списку задач» — proposal-content (SEALED 2026-11-30)
+## Slice дальня дата, зайнятий час, «у списку задач» — proposal-content (CODE COMPLETE — SMOKE PENDING)
 
 - Фіча f10-add-proposal, S4. Контракт `.engine/slices/proposal-content.md`: фази 2–5 — 7, 6, 3 і 5 кіл критика (кожне —
   нова технічна вада, усі закрито, AUTONOMOUS у escalations); свіжий читач 1 — перевірка засновку (вихід спайку
   перезаписався — повторено в обох режимах, окремі файли), читач 2 — PASS; печатка `REVISE PASS`.
 - P-ANY-DATE verified: спайк `poc/spike_proposal_content.py` — 27/30 з доданим реченням і без нього: підказки не міняються.
-- Далі: точка (a) тестування.
+- Тести контракту — незалежний тестувальник, 33 (питань немає), запечатані, коміт `3df3379`.
+- Код 2026-11-30: `TaskSpec.far`, `place_many(…, named_end=)` — дальнє вікно лише для названої години задачі «додай»;
+  `from_add` на задачах `start(…, week=False)` (і в `_normalized`); `_window_end`; `_events_for` — головне читання до
+  горизонту і вузьке над часом кожної задачі, що кінчається за ним, без повторів; `_clashes` і рядок «У цей час уже є
+  «…».» у `_plan_text`; `Event.title` (з `summary`, `UNTITLED`); `TO_TASKS` з назвами (`_in_tasks_names` з чернетки після
+  вставок), `TASKS_LATER` — «у список задач». Коментар-тригер біля `_task_prompt` і `DEFAULT_MODELS["parse_task"]`.
+- Supersede: google-tasks 6, several-tasks 2, when-exits 1 (той — через I2: дальня дата тепер ставиться). Eval: `when` —
+  «15 грудня о 10-й», «5 січня»; `plan_answer` — «перенеси на 15 грудня о 10-й»; локально 3/3 кожен.
+- Перевірка: 2288 pytest, 191 node, ruff, mypy чисті. Smoke: `scripts/smoke_proposal_content.py` — після аудиту, Сонько.

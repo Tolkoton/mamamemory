@@ -172,6 +172,11 @@ def when() -> list[dict[str, Any]]:
         }}),
         _when("owner-twelve-thirty", "12:30", owners, ANSWERED_AT, first_at),
         _when("owner-tomorrow-at-nine", "завтра о дев'ятій", notary, ANSWERED_AT, tomorrow),
+        # proposal-content (f10 S4, P-ANY-DATE): a date beyond the 8 listed days, the spike's phrases (3/3).
+        _when("s4-far-date-hour", "15 грудня о 10-й", notary, ANSWERED_AT,
+              {"times": {"t1": _row("2026-12-15", "2026-12-15T10:00", None)}}),
+        _when("s4-far-date-next-year", "5 січня", notary, ANSWERED_AT,
+              {"times": {"t1": _row("2027-01-05", None, None)}}),
         _when("owner-not-an-answer-question", "які в мене задачі?", owners, ANSWERED_AT, no),
         _when("owner-not-an-answer-new-task", "додай задачу купити хліб", owners, ANSWERED_AT, no),
     ]  # fmt: skip

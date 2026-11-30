@@ -28,6 +28,8 @@ class TaskSpec:
     """Названий день без часу (F2): лише в цей день, у поясі календаря."""
     not_before_local: time | None = None
     """Правка «не раніше …» (voice-edits F2): у кожному дні не раніше цього місцевого часу."""
+    far: bool = False
+    """Задача «додай» (proposal-content): її названа година — у вікні до `named_end`, не лише до горизонту."""
 
 
 @dataclass(frozen=True)
@@ -111,6 +113,7 @@ def place_many(
     horizon_end: datetime,
     t0: datetime | None,
     limits: Limits | None = None,
+    named_end: datetime | None = None,
 ) -> Placement:
     """Кілька задач (F2): спершу названий час (як `place`, стає зайнятістю), далі решта по черзі."""
     taken = list(busy)
@@ -119,9 +122,9 @@ def place_many(
     named = [t for t in tasks if t.start_local is not None]
     for task in named + [t for t in tasks if t.start_local is None]:
         result: Placed | NotFit = NotFit("no window")
-        for window_end, bound in _windows(
-            task, now=now, tz=tz, horizon_end=horizon_end, t0=t0, limits=limits
-        ):
+        far_named = named_end is not None and task.far and task.start_local is not None
+        end = max(horizon_end, named_end) if far_named and named_end is not None else horizon_end
+        for window_end, bound in _windows(task, now=now, tz=tz, horizon_end=end, t0=t0, limits=limits):
             result = place(task, taken, now=now, tz=tz, step_min=step_min, horizon_end=window_end, t0=bound)
             if isinstance(result, Placed):
                 break

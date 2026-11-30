@@ -25,7 +25,9 @@ from tests.time_limits_world import RecordingStore
 
 BILLS = "оплатити світло"
 PARCEL = "забрати посилку"
-TO_TASKS = "Задачі без часу — у Tasks."
+TO_TASKS = "Задачі без часу — у списку задач:"
+"""The start of the Tasks line, superseded by `.engine/slices/proposal-content.md`: «Звіт про задачі:
+`TO_TASKS = \"Задачі без часу — у списку задач: {}.\"`» (the names follow it)."""
 CHOOSE_TIMED = "Назвіть і ті, що поставити на час."
 PLAN_WRITTEN = "План записано."
 

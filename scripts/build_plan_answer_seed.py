@@ -205,6 +205,13 @@ CASES: list[tuple[str, str, dict[str, Any], dict[str, Any] | None, str]] = [
         },
         "spike",
     ),
+    (
+        "s4-move-far-date",
+        "перенеси на 15 грудня о 10-й",
+        HANNA,
+        {"kind": "edit", "applied": {"t1": {"start": "2026-12-15T10:00", "minutes": 60}}},
+        "spike",
+    ),
     ("unclear-mmm", "ммм ну то таке", ONE, {"kind": "unclear"}, "seed"),
     ("unclear-whatever", "ну воно якось так", ONE, {"kind": "unclear"}, "seed"),
     ("unclear-sounds-like-task", "оте саме з тим", ONE, {"kind": "unclear"}, "seed"),

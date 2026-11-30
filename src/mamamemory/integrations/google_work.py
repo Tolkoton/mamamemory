@@ -26,6 +26,8 @@ class Event:
     id: str
     start: datetime
     end: datetime
+    title: str = ""
+    """Назва події (proposal-content: рядок «У цей час уже є …»); порожня в Google — `UNTITLED`."""
 
 
 @dataclass(frozen=True)
@@ -287,7 +289,8 @@ def _is_busy(item: dict[str, Any]) -> bool:
 
 
 def _event(item: dict[str, Any]) -> Event:
-    return Event(str(item["id"]), _moment(item.get("start", {})), _moment(item.get("end", {})))
+    title = str(item.get("summary") or UNTITLED)
+    return Event(str(item["id"]), _moment(item.get("start", {})), _moment(item.get("end", {})), title)
 
 
 def _agenda_item(item: dict[str, Any], zone: str | None) -> AgendaItem:

@@ -12,7 +12,7 @@ import unicodedata
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
@@ -21,7 +21,7 @@ from mamamemory.access import Session
 from mamamemory.config import Config
 from mamamemory.errors import LoginExpired, MissingScopes
 from mamamemory.integrations.ai import AI
-from mamamemory.integrations.google_work import GoogleWork, event_id
+from mamamemory.integrations.google_work import Event, GoogleWork, event_id
 from mamamemory.integrations.store import Store
 from mamamemory.planning import plan
 from mamamemory.planning import schedule as schedule  # показ запланованого — `planning.schedule`
@@ -38,7 +38,7 @@ REQUEST_VERBS = ("додай", "додати", "додайте", "додавай
 
 ASK_DURATION = "Скільки часу це займе?"
 WRITTEN_TEXT = "Записала в календар."
-TASKS_LATER = "Ці задачі запишу в Tasks пізніше."
+TASKS_LATER = "Ці задачі запишу в список задач пізніше."
 PARTLY_WRITTEN = "Записано не повністю — ось решта:"
 NOT_UNDERSTOOD = "Не зрозуміла задачу, скажіть ще раз."
 NOT_ACTUAL = "Це питання вже не актуальне."
@@ -50,7 +50,8 @@ SIGN_IN_AGAIN = "Щоб показати план, увійди знову."
 PLAN_SHOWN = "План уже показано — натисніть «так» під ним."
 ASK_PRIORITIES = "Що з цього найважливіше?"
 CHOOSE_TIMED = "Назвіть і ті, що поставити на час."
-TO_TASKS = "Задачі без часу — у Tasks."
+TO_TASKS = "Задачі без часу — у списку задач: {}."
+BUSY_AT = "У цей час уже є {}."
 PLAN_WRITTEN = "План записано."
 NO_WEEK_TASKS = "Задач на тиждень немає — скажіть, що треба зробити."
 ASK_WHICH_TASK = "Яку задачу додати?"
@@ -270,6 +271,8 @@ class Shown:
 
     placement: Placement
     fields: dict[str, Any]
+    clashes: dict[str, list[str]] = field(default_factory=dict)
+    """Задача з названою годиною → назви чужих подій, що перетинають її час (proposal-content)."""
 
 
 def start(
@@ -314,7 +317,8 @@ def start(
         and current.get("state") in (plan.ASKING, plan.SHOWN, plan.WRITING)
     ):
         _transact(deps, "release_stale", plan_id=current["plan_id"])
-        draft = _with_tasks(current, tasks_of(current) + _new_tasks(drafts, _next_order(current)))
+        added = _new_tasks(drafts, _next_order(current), from_add=week is False)
+        draft = _with_tasks(current, tasks_of(current) + added)
         if week and current.get("mode") == "add":
             draft = _with_week_tasks(deps, draft | {"mode": "week"})
         if len(_open_tasks(draft)) >= 2:
@@ -322,7 +326,7 @@ def start(
     else:
         draft = {
             "plan_id": uuid.uuid4().hex,
-            "tasks": _new_tasks(drafts, 0),
+            "tasks": _new_tasks(drafts, 0, from_add=week is False),
             "mode": "add" if week is False else "week",
         }
         if week is not False:
@@ -1197,8 +1201,8 @@ def _refresh(deps: Deps, draft: dict[str, Any]) -> Shown | Reply:
     """Крок (1): розстановка незаписаних задач на час за теперішнім календарем і відбиток."""
     tz = _zone(deps)
     horizon_end = datetime.fromisoformat(draft["horizon_end"])
-    events = deps.calendar.list_events(deps.now, horizon_end)
     timed = [t for t in _open_tasks(draft) if t["needs_time"] and not _in_tasks(t)]
+    events = _events_for(deps, horizon_end, timed, tz)
     t0 = datetime.fromisoformat(draft["t0"])
     bound = _ceil_step(max(t0, deps.now + timedelta(seconds=1)), deps.config.step_min)
     placement = place_many(
@@ -1210,11 +1214,62 @@ def _refresh(deps: Deps, draft: dict[str, Any]) -> Shown | Reply:
         horizon_end=horizon_end,
         t0=t0,
         limits=_saved_limits(deps) if deps.config.ask_limits else None,
+        named_end=_window_end(draft, tz),
     )
     alone = len([t for t in tasks_of(draft) if not _removed(t)]) == 1 and len(timed) == 1
     if alone and placement.unplaced:
         return Reply(NAMED_OUTSIDE if timed[0].get("start_local") else NO_FREE_TIME)
-    return Shown(placement, _shown_fields(draft, placement, tz))
+    return Shown(placement, _shown_fields(draft, placement, tz), _clashes(draft, placement, events))
+
+
+def _task_span(task: dict[str, Any], tz: ZoneInfo) -> tuple[datetime, datetime]:
+    """Названий час задачі в UTC: початок і кінець (без тривалості — `ADD_DEFAULT_MIN`)."""
+    start = datetime.fromisoformat(task["start_local"]).replace(tzinfo=tz, fold=0).astimezone(UTC)
+    return start, start + timedelta(minutes=int(task.get("duration_min") or ADD_DEFAULT_MIN))
+
+
+def _window_end(draft: dict[str, Any], tz: ZoneInfo) -> datetime:
+    """Кінець вікна названої години (proposal-content): горизонт чернетки чи кінець найпізнішої задачі
+    «додай»."""
+    ends = [
+        _task_span(t, tz)[1]
+        for t in _open_tasks(draft)
+        if t.get("start_local") and t.get("from_add") and t["needs_time"] and not _in_tasks(t)
+    ]
+    return max([datetime.fromisoformat(draft["horizon_end"]), *ends])
+
+
+def _events_for(deps: Deps, horizon_end: datetime, timed: list[dict[str, Any]], tz: ZoneInfo) -> list[Event]:
+    """Події до горизонту, як сьогодні, і по одному вузькому читанню над часом кожної задачі з названою
+    годиною, що кінчається після горизонту; без повторів за `id`: спершу головне читання, далі вузькі."""
+    events = list(deps.calendar.list_events(deps.now, horizon_end))
+    seen = {e.id for e in events}
+    for task in timed:
+        if not task.get("start_local"):
+            continue
+        start, end = _task_span(task, tz)
+        if end <= horizon_end:
+            continue
+        for event in deps.calendar.list_events(start, end):
+            if event.id not in seen:
+                seen.add(event.id)
+                events.append(event)
+    return events
+
+
+def _clashes(draft: dict[str, Any], placement: Placement, events: list[Event]) -> dict[str, list[str]]:
+    """Розставлена задача з названою годиною → назви чужих подій, що перетинають її час (межі — не
+    перетин)."""
+    own = {event_id(draft["plan_id"], t["task_id"]) for t in tasks_of(draft)}
+    named = {t["task_id"] for t in tasks_of(draft) if t.get("start_local")}
+    found: dict[str, list[str]] = {}
+    for task_id, start, end in placement.placed:
+        if task_id not in named:
+            continue
+        titles = [e.title for e in events if e.id not in own and e.start < end and start < e.end]
+        if titles:
+            found[task_id] = titles
+    return found
 
 
 def _found_own(deps: Deps, draft: dict[str, Any]) -> dict[str, Any]:
@@ -1286,9 +1341,8 @@ def _plan_reply(draft: dict[str, Any], shown: Shown) -> Reply:
     view = PlanView(
         draft["plan_id"], first["title"], first["start"], first["end"], fingerprint, items, untimed, unplaced
     )
-    return Reply(
-        _plan_text(draft, items, untimed, unplaced), Question("plan", view.plan_id, fingerprint), view
-    )
+    text = _plan_text(draft, items, untimed, unplaced, shown.clashes)
+    return Reply(text, Question("plan", view.plan_id, fingerprint), view)
 
 
 def _plan_text(
@@ -1296,18 +1350,30 @@ def _plan_text(
     items: list[dict[str, str]],
     untimed: list[dict[str, str]],
     unplaced: list[dict[str, str]],
+    clashes: dict[str, list[str]] | None = None,
 ) -> str:
+    busy = clashes or {}
     lines = [PARTLY_WRITTEN] if any(_written(t) for t in tasks_of(draft)) else []
     if len(items) == 1 and not untimed and not unplaced and not lines:
+        if items[0]["task_id"] in busy:
+            return f"Пропоную: {_when(items[0])}.\n{_busy_line(busy[items[0]['task_id']])}\nЗаписати?"
         return f"Пропоную: {_when(items[0])}. Записати?"
     lines.append("Пропоную:")
-    lines += [_when(item) for item in items]
+    for item in items:
+        lines.append(_when(item))
+        if item["task_id"] in busy:
+            lines.append(_busy_line(busy[item["task_id"]]))
     if untimed:
         lines.append("Без часу: " + ", ".join(t["title"] for t in untimed))
     if unplaced:
         lines.append("Не вмістилось: " + ", ".join(t["title"] for t in unplaced))
     lines.append("Записати?")
     return "\n".join(lines)
+
+
+def _busy_line(titles: list[str]) -> str:
+    """«У цей час уже є «A», «B».» (J-5 S3, AC-28)."""
+    return BUSY_AT.format(", ".join(f"«{title}»" for title in titles))
 
 
 def _when(item: dict[str, str]) -> str:
@@ -1353,14 +1419,18 @@ def _write(deps: Deps, draft: dict[str, Any], shown: Shown, *, events: bool = Fa
             if deps.calendar.get_event(own) is None:
                 deps.calendar.insert_event(own, titles[task_id], start_at, end_at)
             _transact(deps, "task_written", plan_id=plan_id, started=started, task_id=task_id, event_id=own)
-        inserted = _write_tasks(deps, draft, shown, started) if deps.config.use_tasks else False
+        if deps.config.use_tasks:
+            _write_tasks(deps, draft, shown, started)
     except Exception:
         _transact(deps, "interrupted", plan_id=plan_id, started=started)
         raise
+    names = (
+        _in_tasks_names(deps.store.get(deps.account_id, DRAFT_PATH) or draft) if deps.config.use_tasks else []
+    )
     _transact(deps, "written", plan_id=plan_id, started=started)
     written = _written_rows(shown, titles)
     if deps.config.use_tasks:
-        return Reply(_tasks_text(events or bool(shown.placement.placed), inserted, written))
+        return Reply(_tasks_text(events or bool(shown.placement.placed), names, written))
     return Reply(_written_text(draft, shown.placement.unplaced, written))
 
 
@@ -1410,16 +1480,27 @@ def _write_tasks(deps: Deps, draft: dict[str, Any], shown: Shown, started: str) 
     return inserted
 
 
-def _tasks_text(events: bool, inserted: bool, written: str = WRITTEN_TEXT) -> str:
-    parts = ([written] if events else []) + ([TO_TASKS] if inserted else [])
+def _tasks_text(events: bool, names: list[str], written: str = WRITTEN_TEXT) -> str:
+    """Звіт запису: «Записала в календар: …» і «Задачі без часу — у списку задач: <назви>.» (J-5 S4, AC-9)."""
+    parts = ([written] if events else []) + ([TO_TASKS.format(", ".join(names))] if names else [])
     return " ".join(parts) if parts else PLAN_WRITTEN
+
+
+def _in_tasks_names(draft: dict[str, Any]) -> list[str]:
+    """Надиктовані задачі пропозиції, що запис поклав у Tasks (цим разом чи до обриву), не прибрані правкою —
+    у порядку чернетки (proposal-content I3)."""
+    return [
+        t["title"]
+        for t in tasks_of(draft)
+        if t["source"] == "speech" and t["written"]["tasks_id"] and not _removed(t)
+    ]
 
 
 def _found_text(deps: Deps, draft: dict[str, Any]) -> str:
     """Відповідь, коли крок 0 довів запис до кінця."""
     if not deps.config.use_tasks:
         return _written_text(draft)
-    return _tasks_text(any(_written(t) for t in tasks_of(draft)), False)
+    return _tasks_text(any(_written(t) for t in tasks_of(draft)), _in_tasks_names(draft))
 
 
 def _written_text(
@@ -1557,7 +1638,7 @@ def _decide_task_written(snapshot: dict[str, Any] | None, details: dict[str, Any
 # ------------------------------------------------------------------ tasks
 
 
-WHEN_EXIT_FIELDS = ("when_misses", "untimed_offered", "ask_first", "due_day")
+WHEN_EXIT_FIELDS = ("when_misses", "untimed_offered", "ask_first", "due_day", "from_add")
 
 
 def _normalized(task: dict[str, Any]) -> dict[str, Any]:
@@ -1642,9 +1723,12 @@ def _removed(task: dict[str, Any]) -> bool:
     return bool(task["constraints"].get("removed"))
 
 
-def _new_tasks(drafts: list[dict[str, Any]], already: int) -> list[dict[str, Any]]:
+def _new_tasks(drafts: list[dict[str, Any]], already: int, *, from_add: bool = False) -> list[dict[str, Any]]:
+    """Нові задачі чернетки; задачі «додай» (`start(…, week=False)`) несуть `from_add` — їхня названа година
+    може бути будь-коли (proposal-content)."""
+    mark = {"from_add": True} if from_add else {}
     return [
-        _normalized(d | {"task_id": f"t{already + n + 1}", "order": already + n})
+        _normalized(d | {"task_id": f"t{already + n + 1}", "order": already + n} | mark)
         for n, d in enumerate(drafts)
     ]
 
@@ -1671,6 +1755,7 @@ def _task_spec(task: dict[str, Any], bound: datetime | None = None) -> TaskSpec:
         start_local,
         date.fromisoformat(day) if day else None,
         _hhmm(not_before) if not_before else None,
+        far=bool(task.get("from_add")),
     )
 
 
@@ -1735,7 +1820,11 @@ def _day(value: Any) -> str | None:
         return None
 
 
-def _task_prompt(text: str, now: datetime, tz: ZoneInfo) -> str:
+def _task_prompt(
+    text: str, now: datetime, tz: ZoneInfo
+) -> (
+    str
+):  # зміна — спершу eval `parse_task` з фраз `poc/spike_proposal_content.py` (proposal-content, Deferred)
     """Підказка розбору: дні тижня в поясі календаря (модель погано їх рахує) і правила полів."""
     now = now.astimezone(tz)
     days = "; ".join(

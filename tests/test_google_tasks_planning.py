@@ -8,10 +8,15 @@ The answer after a write is superseded by `.engine/slices/plan-edit-exits.md`:
 «Після запису однієї події: `«Записала в календар: <день тижня>, <дата>, <початок>–<кінець> — <назва>.»`
 (рядок пропозиції без «Пропоную»), AC-3; кілька — рядок на кожну через «; », як рядки пропозиції J-5 S3.»
 The rows are written by hand in Berlin time; their order is not fixed here.
+The Tasks lines are superseded by `.engine/slices/proposal-content.md`: «Звіт про задачі:
+`TO_TASKS = "Задачі без часу — у списку задач: {}."` з назвами всіх задач цієї пропозиції, що після цього
+запису є в Tasks (`source == "speech"`, …) через «, », у порядку задач чернетки» and
+«`TASKS_LATER = "Ці задачі запишу в список задач пізніше."`».
 """
 
 import contextlib
 import copy
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
@@ -46,7 +51,6 @@ from tests.several_tasks_world import (
     PARTLY_WRITTEN,
     SEEDS,
     SISTER,
-    TASKS_LATER,
     ask_named,
     items,
     task,
@@ -64,6 +68,8 @@ ROW_BILLS = "понеділок, 9 листопада, 11:15–12:15 — опл�
 
 LATER = NOW + timedelta(seconds=45)
 """Past REQUEST_TIMEOUT_S (30 s): a write left in «записується» is stale."""
+TASKS_LATER = "Ці задачі запишу в список задач пізніше."
+"""proposal-content: «`TASKS_LATER = "Ці задачі запишу в список задач пізніше."`»."""
 TK_BILLS = TaskItem("tk-1", BILLS)
 TK_PARCEL = TaskItem("tk-2", PARCEL)
 
@@ -79,10 +85,16 @@ def at(reply: Reply, title: str) -> tuple[datetime, datetime]:
     return instant(start), instant(end)
 
 
+def to_tasks(*titles: str) -> str:
+    """The Tasks line of proposal-content with these names, given in the draft's order."""
+    return f"{TO_TASKS} {', '.join(titles)}."
+
+
 def written_rows(text: str) -> set[str]:
     """The event rows of the answer after a write (plan-edit-exits), the Tasks lines left out."""
     assert text.startswith(REPORTED), f"not a report of a write: {text!r}"
-    body = text[len(REPORTED) :].replace(TASKS_LATER, "").replace(TO_TASKS, "").strip()
+    body = text[len(REPORTED) :].replace(TASKS_LATER, "")
+    body = re.sub(re.escape(TO_TASKS) + r" [^.]*\.", "", body).strip()
     assert body.endswith("."), f"the report ends with a full stop: {text!r}"
     rows = body[:-1].split("; ")
     assert len(rows) == len(set(rows)), f"a row is repeated: {text!r}"
@@ -303,7 +315,7 @@ def test_yes_writes_all_events_then_closings_then_new_tasks() -> None:
     assert w.tc.inserted == [SEEDS]
     assert w.find(SEEDS)["written"]["tasks_id"] == "new-1"
     assert written_rows(done.text) == {ROW_NOTARY, ROW_MEDICINE, ROW_BILLS}
-    assert TO_TASKS in done.text
+    assert to_tasks(SEEDS) in done.text
     assert TASKS_LATER not in done.text
     assert done.plan is None
 
@@ -316,7 +328,7 @@ def test_untimed_spoken_tasks_go_to_tasks_and_the_answer_is_only_the_tasks_line(
     )
     plan_id, fingerprint = shown(w.start())
     done = w.confirm(plan_id, fingerprint)
-    assert done.text == TO_TASKS
+    assert done.text == to_tasks(SEEDS, GARDEN)
     assert sorted(w.tc.inserted) == sorted([SEEDS, GARDEN])
     assert w.tc.created == []
     for title in (SEEDS, GARDEN):
@@ -331,7 +343,7 @@ def test_spoken_task_that_did_not_fit_goes_to_tasks_on_yes() -> None:
         [NOTARY, MEDICINE]
     )
     done = w.confirm(*shown(reply))
-    assert done.text == TO_TASKS
+    assert done.text == to_tasks(NOTARY, MEDICINE)
     assert sorted(w.tc.inserted) == sorted([NOTARY, MEDICINE])
     assert w.tc.created == []
 
@@ -423,7 +435,7 @@ def test_seam2_failure_on_the_second_new_task_next_yes_adds_only_the_rest() -> N
     assert reply.plan is None
     assert sorted(w.tc.inserted) == sorted([SEEDS, GARDEN])
     assert w.tc.event_titles() == [NOTARY]
-    assert TO_TASKS in reply.text
+    assert to_tasks(SEEDS, GARDEN) in reply.text
 
 
 def test_spoken_task_already_in_tasks_is_not_placed_again() -> None:
@@ -503,7 +515,7 @@ def test_tasks_error_gives_the_failed_reply_and_the_next_yes_finishes() -> None:
     assert later.plan is None
     assert w.tc.inserted == [SEEDS]
     assert w.tc.event_titles() == [NOTARY]
-    assert TO_TASKS in later.text
+    assert to_tasks(SEEDS) in later.text
 
 
 # ------------------------------------------------------------------ invariants
