@@ -18,6 +18,16 @@ report     writes the owner's document `.engine/maintain/<date>.md` and, when th
              - the open debts of urgent fixes; the lesson queue and whether memory is due a clean-up —
                when it is (over 14 days, or over 30 candidates), the report and the printed line say
                this maintenance does the clean-up itself (board 420), not a proposal;
+             - «Цифри тижня» (board 506): the week's five numbers and the debt trend — closed tasks and
+               the share without rework, dollars and the owner's minutes a closed task, todo → done,
+               reverts and urgent fixes, the owner's interventions; lines of code, tests and records,
+               the full suite's time against the previous report (`weekly_metrics.py`);
+             - «Компоненти за 30 днів» (board 507), once a month — the first report of a month: every
+               hook, gate check and engine agent with its runs, hours, dollars, what it caught and the
+               price of a catch; nothing caught in 30 days; repeated blocks (`component_metrics.py`);
+             - «Невдалі запуски тижня» and «Прогнози» (board 421): the week's failed runs grouped by the place that
+               made them, and the journal of forecasts with its checks a week and two weeks after the release; a
+               forecast both weeks failed is put into tasks/proposed/ as «відкотити або переробити» (`failures.py`);
              - task proposals: everything worth work. Apart from that clean-up, maintenance removes
                and tidies nothing.
 question   prints the question that ends the maintenance — «Оновити ці N залежностей?», the list
@@ -50,9 +60,12 @@ from typing import Any
 
 import baseline
 import complexity_budget as budget
+import component_metrics
+import failures
 import hotfix
 import lesson_queue
 import simplify_signals
+import weekly_metrics
 
 MAINTAIN_REL = Path(".engine/maintain")
 UPDATES_REL = MAINTAIN_REL / "updates.json"
@@ -295,6 +308,59 @@ def proposals(deps: list[Dep], hot: list[tuple[str, int, int]], calls: list[str]
     return out   # a clean-up that is due is not a proposal: the maintenance does it itself (board 420)
 
 
+def week_numbers(root: Path, today: str, before: dict[str, Any]) -> dict[str, Any]:
+    """«Цифри тижня»: the seven days that end with `today` (board 506). Never costs the report its other sections."""
+    until = datetime.combine(date.fromisoformat(today), datetime.min.time(), UTC).timestamp() + 86400
+    was = before.get("suite_s") if isinstance(before.get("suite_s"), (int, float)) else None
+    try:
+        numbers = weekly_metrics.measure(root, until - 7 * 86400, until)
+    except (OSError, ValueError) as error:
+        return {"lines": [f"Не пораховано: {error}."], "suite_s": None}
+    return {"lines": weekly_metrics.section(numbers, was), "suite_s": numbers["suite_s"]}
+
+
+def components_due(root: Path, today: str) -> bool:
+    """Once a month (board 507): no earlier report of this month carries the components' section."""
+    month = today[:7]
+    return not any(component_metrics.SECTION in hotfix.read(p) for p in (root / MAINTAIN_REL).glob(f"{month}-*.md")
+                   if (m := REPORT_NAME.match(p.name)) and m.group(1) < today)
+
+
+def components(root: Path, today: str) -> tuple[list[str], bool]:
+    """«Компоненти за 30 днів»: the 30 days that end with `today`; [] when this month's report already has it. The flag:
+    a candidate or a repeat to put to the owner as one item in `tasks/proposed/`."""
+    if not components_due(root, today):
+        return [], False
+    until = datetime.combine(date.fromisoformat(today), datetime.min.time(), UTC).timestamp() + 86400
+    try:
+        found = component_metrics.measure(root, until - 30 * 86400, until)
+    except (OSError, ValueError) as error:
+        return [component_metrics.SECTION, "", f"Не пораховано: {error}.", ""], False
+    lines = component_metrics.section(found, until - 30 * 86400, until)
+    return [component_metrics.SECTION, "", *lines, ""], bool(component_metrics.candidates(found) or found.repeats)
+
+
+def failed_runs(root: Path, today: str) -> tuple[list[str], list[str]]:
+    """«Невдалі запуски тижня» and «Прогнози» (board 421), and their task proposals. Writes the «відкотити або переробити»
+    proposals itself (`failures.propose`, keyed — a second report adds none). Never costs the report its other sections."""
+    until = failures.day_end(today)
+    try:
+        groups = failures.collect(root, until - failures.WEEK, until)
+        entries, unreadable = failures.journal(root, until)
+        failures.propose(root, entries)
+    except (OSError, ValueError) as error:
+        return [failures.SECTION, "", f"Не пораховано: {error}.", ""], []
+    tasks = []
+    if groups:
+        tasks.append("Три найбільші групи «Невдалих запусків тижня» — по пункту в `tasks/proposed/` з прогнозом числом і командою, "
+                     "що його друкує (крок 1 `/maintain`): " + "; ".join(f"{g.place} ({len(g.cases)})" for g in groups[:failures.TOP]) + ".")
+    tasks += [f"Відкотити або переробити {e.forecast.task}: прогноз не справдився двічі — пункт уже в `tasks/proposed/`."
+              for e in entries if e.failed_twice]
+    if unreadable:
+        tasks.append("Переписати рядки `Прогноз:` у формі `<команда> <було> → <стане>`: " + ", ".join(t for t, _r, _s in unreadable) + ".")
+    return [*failures.section(groups, until - failures.WEEK, until), *failures.forecasts_section(entries, unreadable)], tasks
+
+
 def report(root: Path, today: str) -> Path:
     env = budget.project_env(root)
     was_date, before = previous_report(root, today)
@@ -304,7 +370,14 @@ def report(root: Path, today: str) -> Path:
     snapshot_lines, left = snapshot(root, before)
     debt_lines, late = debts(root, date.fromisoformat(today))
     lesson_lines = lessons(root)
+    week = week_numbers(root, today, before)
     tasks = proposals(deps, hot, calls, left, late)
+    component_lines, to_owner = components(root, today)
+    failure_lines, failure_tasks = failed_runs(root, today)
+    tasks += failure_tasks
+    if to_owner:
+        tasks.append("Кандидати лічильника компонентів і повторні блоки — одним пунктом у `tasks/proposed/`: текст друкує "
+                     "`python3 .claude/hooks/component_metrics.py proposal`; нічого не вимикати, вирішує власник.")
     ready = sum(d["kind"] in UPDATABLE for d in deps)
     text = "\n".join([
         f"# Догляд {today}", "",
@@ -319,11 +392,14 @@ def report(root: Path, today: str) -> Path:
         "## Знімок «як було»", "", *snapshot_lines, "",
         "## Борги термінових виправлень", "", *debt_lines, "",
         "## Черга уроків", "", *lesson_lines, "",
+        "## Цифри тижня", "", *week["lines"], "",
+        *component_lines,
+        *failure_lines,
         "## Пропозиції задач", "", *([f"{i}. {line}" for i, line in enumerate(tasks, 1)] or ["Немає."]), "",
         "## Питання до власника", "",
         (f"Оновити ці {ready} залежностей? Питання з переліком і рядком дії — `python3 .claude/hooks/maintain.py question`; "
          f"перелік — `{UPDATES_REL}`." if ready else "Немає: оновлювати нічого."), "",
-        f"<!-- maintain-totals: {json.dumps({'totals': totals, 'baseline': left}, ensure_ascii=False)} -->", ""])
+        f"<!-- maintain-totals: {json.dumps({'totals': totals, 'baseline': left, 'suite_s': week['suite_s']}, ensure_ascii=False)} -->", ""])
     path = root / MAINTAIN_REL / f"{today}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")

@@ -13,7 +13,9 @@ Called by session_watchdog.py once per run, after the named reasons (604–607).
 - **When did it last move?** A commit that is not the runner's bookkeeping (`board:`, `journal`); a line of the
   runner's events.log that is not the end of a failed attempt or what follows it (the attempt line of a failed
   attempt, a park, a stop, a push, a bookkeeping commit); a new entry in any transcript of the project, subagents'
-  included, other than a line the watchdog typed. A process, a tmux session or a card in doing/ is not movement.
+  included, other than a line the watchdog typed. A process, a tmux session or a card in doing/ is not movement —
+  but an open attempt's processes using the CPU are (board 426, live runs only: `live_attempt`); a request for an open
+  attempt whose runner is alive asks for the state and never restarts it.
 
 Silent while a named reason covers the stall (the session's limit before its reset, the owner-only limit, the
 runner's limit-wait and outage-wait (board 424), a runner waiting-owner the watchdog already told the owner of, an open request to the operator
@@ -67,6 +69,12 @@ STALL_WAKE = ("Сторож: у {project} є робота, яку можна р�
               "командою і рядком Дедлайн:. Це технічне: власника не питай.")
 TRANSCRIPT_AGE_HOURS = 24.0
 HEAD_BYTES = 4096
+# Board 426: an open attempt whose processes use the CPU is movement. The session's own `claude` is left out — idle, it
+# still burns ~0.1–0.6 s a minute (measured on this server's idle sessions); a waiter loop (`until …; sleep 30`) burns
+# ~0.03 s a minute. A command at work — an audit's `claude -p` children, a test run — burns far more.
+PROC = Path("/proc")
+LIVE_SECONDS = 600.0      # `now` this close to the clock: a live run, /proc tells the truth; further — a replay
+MIN_CPU_PER_MIN = 0.2     # CPU seconds per minute of the attempt's processes that count as work
 
 
 @dataclass
@@ -77,6 +85,8 @@ class Work:
     cover: float      # until when a named reason covers it (0 — nothing)
     cover_why: str = ""
     session: str = ""  # the conversation's id (kind session)
+    attempt: str = ""  # «<task> <n>» — an attempt the runner began and did not end (kind doing)
+    procs: dict[int, tuple[float, str]] | None = None  # live: the attempt's processes, pid → (CPU s, command); None — unknown
 
 
 def utc(epoch: float) -> str:
@@ -171,6 +181,119 @@ def launch_parked(log: list[tuple[float, str, str, str]], blocked: set[str]) -> 
         elif kind in ("attempt",) and task in parked:
             parked.pop(task)
     return sorted(t for t, cheap in parked.items() if cheap and t in blocked)
+
+
+# --- the open attempt and its processes (board 426) ----------------------------------------------------------------
+
+def wall_clock() -> float:
+    return time.time()
+
+
+def open_attempt(log: list[tuple[float, str, str, str]]) -> tuple[str, str] | None:
+    """(task, n) of the attempt the runner began and has not ended; a stop or a new start after it ends it too."""
+    for _when, kind, task, rest in reversed(log):
+        if kind == "attempt":
+            return task, (rest.split() or ["?"])[0]
+        if kind in ("attempt-end", "stop", "start"):
+            return None
+    return None
+
+
+def runner_pid(log: list[tuple[float, str, str, str]]) -> int | None:
+    for _when, kind, task, rest in reversed(log):
+        if kind == "start":
+            found = re.search(r"\bpid=(\d+)", f"{task} {rest}")
+            return int(found.group(1)) if found else None
+    return None
+
+
+def proc_table() -> dict[int, tuple[int, float, list[str], str]]:
+    """pid → (ppid, CPU seconds with reaped children, argv, CLAUDE_PID of its environment) of every readable process."""
+    tick = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+    out: dict[int, tuple[int, float, list[str], str]] = {}
+    for folder in PROC.iterdir() if PROC.is_dir() else []:
+        if not folder.name.isdigit():
+            continue
+        try:
+            stat = (folder / "stat").read_text(encoding="utf-8", errors="replace")
+            fields = stat[stat.rfind(")") + 2:].split()
+            cpu = sum(int(fields[i]) for i in (11, 12, 13, 14)) / tick  # utime stime cutime cstime
+            argv = [a.decode("utf-8", "replace") for a in (folder / "cmdline").read_bytes().split(b"\0") if a]
+        except (OSError, ValueError, IndexError):
+            continue
+        try:
+            env = (folder / "environ").read_bytes()
+            found = re.search(rb"(?:^|\0)CLAUDE_PID=(\d+)", env)
+            claude = found.group(1).decode() if found else ""
+        except OSError:
+            claude = ""
+        out[int(folder.name)] = (int(fields[1]), cpu, argv, claude)
+    return out
+
+
+def is_claude(argv: list[str]) -> bool:
+    return bool(argv) and Path(argv[0]).name in ("claude", "claude.exe")
+
+
+def attempt_processes(table: dict[int, tuple[int, float, list[str], str]], runner: int) -> dict[int, tuple[float, str]]:
+    """The attempt's processes under the runner, its own `claude` session left out: the runner's descendants, and what a
+    session's command started detached (`nohup … &`, adopted by init) — it keeps the session's CLAUDE_PID."""
+    children: dict[int, list[int]] = {}
+    for pid, (ppid, _cpu, _argv, _env) in table.items():
+        children.setdefault(ppid, []).append(pid)
+
+    def below(roots: list[int]) -> set[int]:
+        seen: set[int] = set()
+        stack = [c for r in roots for c in children.get(r, [])]
+        while stack:
+            pid = stack.pop()
+            if pid not in seen:
+                seen.add(pid)
+                stack.extend(children.get(pid, []))
+        return seen
+
+    tree = below([runner])
+    sessions, stack = set(), list(children.get(runner, []))
+    while stack:  # the first `claude` on each path down from the runner is a session; what is under it is its work
+        pid = stack.pop()
+        if is_claude(table[pid][2]):
+            sessions.add(pid)
+        else:
+            stack.extend(children.get(pid, []))
+    ids = {str(pid) for pid in sessions}
+    adopted = {pid for pid, (_p, _c, _a, env) in table.items() if env in ids and pid not in tree and pid != runner}
+    members = (tree | adopted | below(sorted(adopted))) - sessions
+    return {pid: (table[pid][1], " ".join(table[pid][2])[:160]) for pid in members if pid in table}
+
+
+def live_attempt(project: Path, log: list[tuple[float, str, str, str]], now: float,
+                 state: dict[str, Any]) -> tuple[float, dict[int, tuple[float, str]] | None, bool]:
+    """(the last time the open attempt's processes worked, those processes, the runner is gone). Live only: a replay
+    cannot see /proc — (0, None, False). The runner gone — (0, None, True). The CPU is compared with the previous run's sample in the state
+    (`alive:<project>`); the first sample of an attempt proves nothing."""
+    key = f"alive:{project.resolve()}"
+    attempt, pid = open_attempt(log), runner_pid(log)
+    if abs(wall_clock() - now) > LIVE_SECONDS or attempt is None:
+        if attempt is None:
+            state.pop(key, None)
+        return 0.0, None, False
+    if pid is None or not (PROC / str(pid)).is_dir():
+        state.pop(key, None)
+        return 0.0, None, True
+    procs = attempt_processes(proc_table(), pid)
+    tag = f"{attempt[0]} {attempt[1]} pid={pid}"
+    before = state.get(key) if isinstance(state.get(key), dict) else None
+    moved = 0.0
+    if before and before.get("attempt") == tag:
+        then = at(str(before.get("at", ""))) or now
+        grown = sum(max(0.0, cpu - float(before.get("cpu", {}).get(str(p), 0.0))) for p, (cpu, _c) in procs.items())
+        if then < now and grown / ((now - then) / 60) >= MIN_CPU_PER_MIN:
+            moved = now
+        else:
+            moved = at(str(before.get("moved", ""))) or 0.0
+    state[key] = {"attempt": tag, "at": utc(now), "moved": utc(moved) if moved else "",
+                  "cpu": {str(p): round(cpu, 2) for p, (cpu, _c) in procs.items()}}
+    return moved, procs, False
 
 
 # --- the board in git ------------------------------------------------------------------------------------------
@@ -373,7 +496,8 @@ def movable(args: argparse.Namespace, project: Path, now: float, state: dict[str
     """(the work that can move, its newest movement) at `now`."""
     log = events(project, now)
     moved_talk, talk = transcripts(project, now)
-    moved = max(event_movement(log), commit_movement(project, now), moved_talk)
+    alive, procs, gone = live_attempt(project, log, now, state)
+    moved = max(event_movement(log), commit_movement(project, now), moved_talk, alive)
     commit = board_commit(project, now)
     cols = columns(project, commit) if commit else {"todo": [], "doing": [], "blocked": [], "done": []}
     limit_end, limit_why = runner_cover(log, now)
@@ -383,6 +507,10 @@ def movable(args: argparse.Namespace, project: Path, now: float, state: dict[str
         stem = doing[0].removesuffix(".md")
         tries = [r for _, k, t, r in log if k == "attempt" and t == stem]
         work = Work(f"doing:{stem}:{len(tries)}", "doing", f"задача {stem} у doing/", limit_end, limit_why)
+        attempt = open_attempt(log)
+        if attempt is not None and not gone:  # board 426: open, and its runner is there (or a replay cannot tell)
+            work.attempt, work.procs = f"{attempt[0]} {attempt[1]}", procs
+            work.what += f", спроба {attempt[1]} відкрита" + (", runner живий" if procs is not None else "")
     else:
         parked = launch_parked(log, {n.removesuffix(".md") for n in cols["blocked"]})
         if parked:
@@ -449,15 +577,30 @@ def operator_request(args: argparse.Namespace, project: Path, work: Work, quiet:
                 "(`claude remote-control`) або в полі вводу лежить текст. Команда продовжує ту саму розмову з її "
                 "transcript-а і сама пише відповідь у done/ під цією назвою; bridge не чіпати.")
         success = f"у transcript-і `{work.session}` з'явилась нова відповідь асистента протягом 10 хв після запуску."
+    elif work.attempt:
+        # board 426: the attempt is open and its process is there (or a replay cannot tell) — never a restart
+        command = (f"cd {project} && bash .claude/unattended/board-runner.sh --status; "
+                   f"tmux capture-pane -p -t {slug}-board | tail -20; pstree -apl $(cat .claude/state/board/lock)")
+        what = (f"НЕ перезапускати й не вбивати runner чи сесію: {work.what}, а руху немає — ні нового запису в "
+                "transcript-і, ні commit-а" + (", ні роботи процесів спроби (їхній CPU не росте)" if work.procs is not None
+                                              else "") + ". Лише надіслати у відповіді "
+                "стан: вивід команди нижче і на яку команду чекає сесія (її рядок у дереві процесів).")
+        success = ("у відповіді — `--status`, останні 20 рядків pane, дерево процесів runner-а і команда, на яку чекає "
+                   "сесія; runner і сесію не чіпали.")
     else:
         what = (f"перезапустити board runner проєкту `{project}`: {work.what}, а руху немає. Спершу "
                 f"`cd {project} && bash .claude/unattended/board-runner.sh --status`; якщо tmux-сесія runner-а вже є — "
                 "не вбивати її, а надіслати у відповіді її `--status` і останні 20 рядків `tmux capture-pane -p`.")
         success = (f"у `{project}/.claude/state/board/events.log` після запуску — `start` і `attempt`, і через три хвилини "
                    "немає `attempt-end … failed`; у відповіді — останні десять рядків events.log і `tmux ls`.")
+    seen = ""
+    if work.procs:
+        top = sorted(work.procs.items(), key=lambda item: -item[1][0])[:8]
+        seen = "\n\nПроцеси спроби, як їх бачить сторож (pid, CPU с від старту, команда):\n" + "".join(
+            f"- {pid}, {cpu:.1f} с: `{cmd}`\n" for pid, (cpu, cmd) in top)
     text = (f"# {project.name} — є робота, яку можна рухати, і її ніхто не рухає {int(quiet // 60)} хв\n\n"
             f"Дедлайн: {utc(now + args.stall_owner_min * 60)}\n\n"
-            f"## Що сталося\n{work.what}; останній рух — {utc(last) if last else 'немає за добу'}. Уже пробували: {tried}.\n\n"
+            f"## Що сталося\n{work.what}; останній рух — {utc(last) if last else 'немає за добу'}. Уже пробували: {tried}.{seen}\n\n"
             f"## Що зробити\n{what}\n\n    {command}\n\n"
             f"## Що вважати успіхом\n{success}\n\n"
             f"## На яких словах власника стоїть\nЗапит написав `{Path(__file__).resolve()}` о {utc(now)} (задача 423). "
@@ -468,7 +611,8 @@ def operator_request(args: argparse.Namespace, project: Path, work: Work, quiet:
 def owner_line(args: argparse.Namespace, project: Path, work: Work, quiet: float, tried: str, now: float) -> str:
     slug = re.sub(r"[^A-Za-z0-9-]+", "-", project.name).strip("-") or "project"
     name = f"{time.strftime('%Y-%m-%d', time.gmtime(now))}-watchdog-{slug}-stall-owner-{time.strftime('%H%M', time.gmtime(now))}"
-    line = f"{project.name} стоїть {quiet / 3600:.1f} год: {work.what}; уже пробували: {tried}."
+    idle = ", але нічого не робить: ні transcript-а, ні commit-а, ні роботи процесів" if work.attempt else ""
+    line = f"{project.name} стоїть {quiet / 3600:.1f} год: {work.what}{idle}; уже пробували: {tried}."
     text = (f"# Переслати власникові: {project.name} стоїть, і сторож не зміг його зрушити\n\n"
             f"Що зробити: одним повідомленням переслати власникові — «{line}»\n\n"
             f"За чим: `{Path(__file__).resolve()}` (задача 423) о {utc(now)}.\n\n"
@@ -501,7 +645,10 @@ def stall_side(args: argparse.Namespace, watches: dict[Path, str], now: float, s
     failed = False
     for project in project_list(args):
         key = f"stall:{project.resolve()}"
+        alive_before = state.get(f"alive:{project.resolve()}")
         work, moved = movable(args, project, now, state)
+        if state.get(f"alive:{project.resolve()}") != alive_before and keeps_ladder(args):
+            sw.save_state(args.state, state)  # board 426: the next run compares the CPU with this sample
         ladder = state.get(key)
         tag = f"stall {project.name}"
         if work is None:
@@ -553,7 +700,8 @@ def stall_side(args: argparse.Namespace, watches: dict[Path, str], now: float, s
                 tried = f"сесія {name or '—'} {why}"
         if rung == "b":
             if args.dry_run or args.operator_dir is None:
-                print(f"{tag}: would ask the operator to restart ({work.what}; quiet {quiet / 60:.0f} min)"
+                ask = "for the state, no restart" if work.attempt else "to restart"
+                print(f"{tag}: would ask the operator {ask} ({work.what}; quiet {quiet / 60:.0f} min)"
                       + ("" if args.dry_run else " — no --operator-dir, nothing written"))
                 done_rung, note = ("b", f"{tried}; запит Сонькові о {utc(now)}") if args.dry_run else (None, "")
             else:

@@ -639,8 +639,8 @@ reviewed_guard() {
 
 # operator_requests: in the engine's own repository only — after a release, one request to the owner's operator
 # per listed project still on an older version (engine.py update-requests, board 409); before it, the request a
-# release task left in .engine/release/<v>/, once per untagged version (engine.py release-deliveries, board 2702).
-# Never stops the board.
+# release task left in .engine/release/<v>/, once per untagged version (engine.py release-deliveries, board 2702);
+# between them, what the operator answered without a tag (engine.py release-refusals, board 425). Never stops the board.
 operator_requests() {
   [ -f "$PROJECT_ROOT/engine.py" ] || return 0
   local out
@@ -648,6 +648,15 @@ operator_requests() {
     event "release-deliveries-failed $(head -1 <<< "$out")"
   elif grep -q '^  delivered ' <<< "$out"; then
     event "release-deliveries $(grep -c '^  delivered ' <<< "$out")"
+  fi
+  # board 425: a delivered release request answered without a tag (or unanswered past its `Дедлайн:` line) is an event, a line of
+  # --status, once a message to the owner through the operator and, for a refusal the release printed, a proposal
+  if ! out=$(python3 "$PROJECT_ROOT/engine.py" release-refusals 2>&1); then
+    event "release-refusals-failed $(head -1 <<< "$out")"
+  else
+    while IFS= read -r line; do event "release-refused ${line#  told    }"; done < <(grep '^  told ' <<< "$out")
+    grep -q '^  told ' <<< "$out" && { board_commit "board: release refused — a proposal in tasks/proposed/ (engine.py release-refusals)" \
+      || event "release-refusals-commit-failed"; }
   fi
   if ! out=$(python3 "$PROJECT_ROOT/engine.py" update-requests 2>&1); then
     event "update-requests-failed $(head -1 <<< "$out")"

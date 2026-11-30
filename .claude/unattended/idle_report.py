@@ -55,6 +55,10 @@ names one, as /plan-slice's per-phase loop does), else «без шляху». Me
 critic_rounds.py's ledger: the result, whichever way the rounds were run. The November base: journey-critic a median of
 14.5 rounds a draft, at most 63; the fix works when that median stays ≤ 3.
 
+The first line under the heading (board 506): the week's numbers of every project — closed tasks, the share closed
+without rework, dollars a closed task, the owner's interventions (`.claude/hooks/weekly_metrics.py`, the full
+section is «Цифри тижня» of `/maintain`'s report).
+
 «Вирішено без власника» (board 213): for the full day (or the one window), the AUTONOMOUS entries of
 `.engine/overseer/escalations.md` — the engine's and every project's — whose time falls in it: what was decided, the
 cost to reverse, how to roll it back. The owner reads it selectively; everything in it can be rolled back.
@@ -82,6 +86,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ENGINE / ".claude/hooks"))
 import cap_exit  # the AUTONOMOUS entries (board 213)
 import transcript_index  # the one reader of transcripts (board 320)
+import weekly_metrics  # the week's numbers, one line (board 506)
 from board_state import is_limit_notice, no_tokens, read_output
 from session_watchdog import (
     REQUEST_PATH,
@@ -683,11 +688,20 @@ def section(title: str, start: float, end: float, stalls: list[Stall], src: Sour
     return out
 
 
+def week_line(roots: list[Path], now: float) -> str:
+    """The week's numbers of every project in one line (board 506); a failure there never costs the idle report."""
+    try:
+        return weekly_metrics.morning_line(roots, now)
+    except (OSError, ValueError, KeyError, TypeError) as error:  # the line is an extra; the report must still be written
+        return f"Цифри тижня: не пораховано ({type(error).__name__}: {error})."
+
+
 def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[Path], span: tuple[float, float] | None) -> str:
     out = [f"# Простої {day:%Y-%m-%d}", "",
            f"Згенеровано {stamp(now)} UTC скриптом `.claude/unattended/idle_report.py` (задача 505). Сесії: "
            + (", ".join(f"{w} ({p})" for w, p in src.sessions) or "—") + ". Runner-и: "
            + (", ".join(p.name for p in src.runners) or "—") + ".", ""]
+    out += [week_line(roots, now), ""]
     spans = [("Вікно", span[0], span[1])] if span else windows(day)
     night: list[Stall] = []
     for index, (title, start, end) in enumerate(spans):

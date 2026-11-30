@@ -34,6 +34,43 @@ judged:
 - **The snapshot "as it was"** — how many old failures and findings are left, how many went.
 - **The open debts of urgent fixes**, the overdue ones marked.
 - **The lesson queue**, and whether the memory is due a clean-up.
+- **«Цифри тижня»** (board 506) — the last seven days: tasks closed and the share closed without
+  rework, dollars and the owner's minutes a closed task, todo → done and the wait in `blocked/`,
+  reverts and urgent fixes, the owner's interventions; lines of code, tests and `.engine/` records
+  against the week's start, the full suite's time against the previous report. The same numbers
+  for any window: `python3 .claude/hooks/weekly_metrics.py week --date <day>`. Report them as
+  they are; the share of green gates is left out on purpose.
+- **«Компоненти за 30 днів»** (board 507) — in the first report of a month only: every hook, gate
+  check and engine agent with its runs, hours, dollars, what it caught (an artifact changed after
+  its block or finding, not only an explanation) and the price of one catch; the list of what
+  caught nothing in 30 days; the repeated blocks (one hook or check 3+ times in a row in one
+  session) with their message. Switch nothing off and remove nothing (Article 7). When the report
+  has a candidate or a repeat, put them to the owner as ONE item:
+  `python3 .claude/unattended/board.py open-item --to proposed --title "Лічильник компонентів: кандидати <місяць>" --what "<the text component_metrics.py proposal prints>" --do "Власник вирішує по кожному: лишити, полегшити, вилучити; для повтору — новий текст повідомлення, що каже, що зробити."`.
+  The perimeter (block-dangerous.sh, protected paths, permissions) is in the table and never a
+  candidate. Any window: `python3 .claude/hooks/component_metrics.py table --from <day> --to <day>`.
+- **«Невдалі запуски тижня»** (board 421) — the week's failed runs of this project grouped by the place
+  that made them: cards in `blocked/` not for the product (gate escalations, the fuse, process
+  questions), three overseer BLOCKs in a row, runner attempts without a commit, `gate-allow`
+  markers added, tasks that left `done/`, stalls of the morning idle report (not the ones the owner
+  was told of), repeated blocks. Largest first; `python3 .claude/hooks/failures.py collect`. A week
+  without one says so in one line, and then there is nothing to propose. Otherwise read the **three
+  largest groups** — open the cases they name — and put ONE item on each into `tasks/proposed/`:
+  `python3 .claude/unattended/board.py open-item --to proposed --key failures-<date>-<n> --title "…"
+  --what "<the group, its cases, the cause you read in them>" --do "<what to change>" --forecast
+  "<command> <was> → <will be>"` — the number this cause has a week now, the number after the change,
+  and a command (`python3 .claude/…py`, taking `--from`/`--to`, printing one number, `—` and exit 3
+  when the data is too thin) that prints it; `failures.py metric` has four. A forecast the journal
+  cannot read is refused. The item carries it as a line `Прогноз: …`, and so does the task the owner makes of it.
+  The means, in this order: a deterministic check whose message says how to fix it → a script → the
+  text of a rule, only when nothing else can. You change nothing yourself — not a rule, not a hook,
+  not an agent (Article 7): the owner puts the item into work.
+- **«Прогнози»** (board 421) — the journal: every `Прогноз:` line of a task in `tasks/done/` (and
+  the older ones in `.engine/forecasts.md`), its release (the first `v*` tag holding the task) and
+  two checks, a week and two weeks after it: kept, not kept, or «не з'ясовано» (too little data).
+  Both weeks not kept → the report has already put «відкотити або переробити» with both numbers
+  into `tasks/proposed/` (`failures.py propose`, keyed: never twice). A `Прогноз:` line not in the
+  form `<command> <was> → <will be>` is listed and never run.
 - **Task proposals** — everything above that is worth work, one line each.
 
 Read the report. Add proposals of your own under «Пропозиції задач» only where a number in the

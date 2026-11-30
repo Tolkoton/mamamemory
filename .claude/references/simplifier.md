@@ -28,6 +28,14 @@ there against that growth; what it saves is a side effect. Three parts, strictly
    lies in `doing/` (the owner's attended one included, board 723), not more than once a day (`board.py cleanup-task`; `CLEANUP_EVERY_DAYS` in `.claude/project.env`, `0` —
    never), and that task runs this command and one pass of the simplifier when it is called.
 
+5. **Redundant tests** (board 217) — `python3 .claude/hooks/redundant_tests.py candidates` finds them
+   without a model (a duplicate body, the same checks, no check, a check that cannot fail, a symbol the
+   code lost, no coverage of its own); `measure` gives what the tests cost (lines against code, seconds).
+   Lens `tests`: the request carries the candidates only. A finding about a test is never above
+   `confirm` and never removes anything: `route` puts all of them into one item of `tasks/proposed/`,
+   and a test of a sealed contract is `flag_only`, listed there as a reference — «запечатаний, змінює
+   тільки власник».
+
 No signal, no simplifier: it is never part of an ordinary turn. The nightly cleanup may also
 look at the standing instructions (lens `instructions`: CLAUDE.md, rules, skills, agents, commands, and the
 goals document `.engine/goals.md` — it has no size limit, so this lens is what keeps it short). A finding about

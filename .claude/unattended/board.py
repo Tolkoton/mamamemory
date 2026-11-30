@@ -1155,17 +1155,20 @@ def rule_question(board: Board, ident: str, rule: str, why: str, origin: str, ad
 
 
 def open_item(board: Board, column: str, title: str, what: str, question: str = "", do: str = "",
-              key: str = "", source: str = "", reason: str = "") -> Path | None:
+              key: str = "", source: str = "", reason: str = "", forecast: str = "") -> Path | None:
     """Something open as a task of the board (board 037): a question in blocked/, work as a proposal
     in proposed/ (`column` "proposed", or its old name "todo": only the owner puts work into todo/ —
     A PROPOSAL), or — settled already — a directory in done/ whose report is `do`. None when the
     project has no board or a question is asked without its text; the task that already carries
     `key` when one is still in proposed/, todo/, doing/ or blocked/. A question in blocked/ names its `reason`, one of
-    owner_question.ENGINE_REASONS (board 419: the three, or the engine's own `fuse`); without one nothing is written — the command line says why (`card_refusal`)."""
+    owner_question.ENGINE_REASONS (board 419: the three, or the engine's own `fuse`); without one nothing is written — the command line says why (`card_refusal`).
+    A `forecast` (`<command> <was> → <will be>`, board 421) stands as its own line `Прогноз: …` under «Готово, коли», where the
+    journal of forecasts (`failures.py`) reads it once the task is done."""
     column = PROPOSED if column == "todo" else column
     if column == "blocked" and reason not in owner_question.ENGINE_REASONS:
         return None
-    title, what, question, do, key, source = (" ".join(part.replace("<!--", "<! --").split()) for part in (title, what, question, do, key, source))
+    title, what, question, do, key, source, forecast = (" ".join(part.replace("<!--", "<! --").split())
+                                                        for part in (title, what, question, do, key, source, forecast))
     if not board.tasks.is_dir() or not title or (column == "blocked" and not question):
         return None
     if key:
@@ -1187,7 +1190,8 @@ def open_item(board: Board, column: str, title: str, what: str, question: str = 
             + (f"Причина питання: {reason} — {owner_question.ENGINE_REASONS[reason]}\n" if column == "blocked" else "")
             + f"\n## Що сталося\n{what or '(не записано)'}\n\n- Записано: {now}, {source or RUNNER}\n"
             + (PROPOSAL_NOTE if column == PROPOSED else "")
-            + f"\n## Що зробити\n{work}\n\n## Готово, коли\n{ready}\n\n## Питання до власника\n"
+            + f"\n## Що зробити\n{work}\n\n## Готово, коли\n{ready}\n" + (f"\nПрогноз: {forecast}\n" if forecast else "")
+            + "\n## Питання до власника\n"
             + (f"1. {question}\n   Відповідь:\n" if column == "blocked" else ""))
     name = f"{number}-open-item-{slug}"
     if column == "done":
@@ -1200,6 +1204,18 @@ def open_item(board: Board, column: str, title: str, what: str, question: str = 
         target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return target
+
+
+def forecast_refusal(forecast: str) -> str:
+    """Why `--forecast` is refused (board 421), or "": the journal could neither read nor run it."""
+    if not forecast:
+        return ""
+    import failures
+    if failures.FORECAST.match(" ".join(forecast.split())):
+        return ""
+    return ("--forecast must be `<command> <was> → <will be>`: the command `python3 .claude/<script>.py` with plain arguments, "
+            "printing one number for `--from WHEN --to WHEN`; two numbers around «→» (e.g. "
+            "`python3 .claude/hooks/failures.py metric cap-stops 4 → 0`)")
 
 
 def card_refusal(column: str, title: str, what: str, question: str, reason: str, source: str) -> str:
@@ -1294,6 +1310,16 @@ def settled(board: Board, root: Path) -> list[str]:
         if marked != text:
             report.write_text(marked, encoding="utf-8")
     return lines
+
+
+def release_refusals(root: Path) -> dict[str, str]:
+    """Board 425: the releases whose request the operator answered without a tag, or left past its deadline, with the
+    first line of the reason — as `engine.py release-refusals` found them on the runner's last round."""
+    try:
+        found = json.loads((root / ".claude/state/board/release-refusals.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(k): str(v) for k, v in found.items()} if isinstance(found, dict) else {}
 
 
 def waiting_on(board: Board) -> list[tuple[Path, list[tuple[str, str]]]]:
@@ -1878,7 +1904,11 @@ def summary(board: Board) -> list[str]:
         awaited = waits_of(_text(path))
         lines.append(f"чекає відповіді власника: {path.name} — {first_open_question(read(path))}"
                      + (f" (закриється само, коли буде: {', '.join(f'{k} {v}' for k, v in awaited)})" if awaited else ""))
-    lines += [f"готова, чекає не на власника: {folder.name} — {', '.join(f'{k} {v}' for k, v in pending)}" for folder, pending in waiting_on(board)]
+    refused = release_refusals(board.tasks.parent)
+    for folder, pending in waiting_on(board):
+        said = [(v, refused[v]) for k, v in pending if k == "tag" and v in refused]
+        lines += ([f"release {v} відмовив: {why} — {folder.name}" for v, why in said] if said else
+                  [f"готова, чекає не на власника: {folder.name} — {', '.join(f'{k} {v}' for k, v in pending)}"])
     held = extra_refusal(board.tasks)
     whole = board.gate_hold()
     if whole:
@@ -1992,6 +2022,7 @@ def main() -> int:
     item_parser.add_argument("--do", default="", help="proposed: what to do; done: why it is settled (the report)")
     item_parser.add_argument("--key", default="", help="the item's own name: a second call with it returns the task still open")
     item_parser.add_argument("--source", default="агент", help="who writes: агент (default), hook <name>, overseer")
+    item_parser.add_argument("--forecast", default="", help="proposed: `<command> <was> → <will be>` — the line `Прогноз:` the journal checks after the release (board 421)")
     item_parser.add_argument("--reason", default="", choices=("", *owner_question.REASONS),
                              help="--to blocked: why only the owner can answer (board 419) — " + "; ".join(f"{k}: {v}" for k, v in owner_question.REASONS.items()))
     close_parser = commands.add_parser("close-item")
@@ -2103,11 +2134,12 @@ def main() -> int:
         print(board.shown(parked))
         return 0
     if args.command == "open-item":
-        refused = card_refusal(PROPOSED if args.to == "todo" else args.to, args.title, args.what, args.question, args.reason, args.source)
+        refused = card_refusal(PROPOSED if args.to == "todo" else args.to, args.title, args.what, args.question, args.reason, args.source) \
+            or forecast_refusal(args.forecast)
         if refused:
-            print(f"REFUSED (board 419): {refused}", file=sys.stderr)
+            print(f"REFUSED: {refused}", file=sys.stderr)
             return 3
-        item = open_item(board, args.to, args.title, args.what, args.question, args.do, args.key, args.source, args.reason)
+        item = open_item(board, args.to, args.title, args.what, args.question, args.do, args.key, args.source, args.reason, args.forecast)
         if item is None:
             print("no task written: the project has no tasks/ directory, the title is empty, or --to blocked came without --question", file=sys.stderr)
             return 1

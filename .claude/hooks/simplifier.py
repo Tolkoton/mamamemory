@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """simplifier.py — everything deterministic around the simplifier agent (.claude/agents/simplifier.md).
 
-    python3 .claude/hooks/simplifier.py request --lens code|requirements|architecture|instructions|budget ... [--paths P ...]
+    python3 .claude/hooks/simplifier.py request --lens code|requirements|architecture|instructions|budget|tests ... [--paths P ...]
     python3 .claude/hooks/simplifier.py validate FINDINGS.json [--request FILE] [--out FILE]
     python3 .claude/hooks/simplifier.py route FINDINGS.json [--request FILE] --title "what was reviewed"
     python3 .claude/hooks/simplifier.py accept --reason "why the excess is needed" --verdict FINDINGS.json
@@ -14,7 +14,9 @@ The agent judges; this script decides what its judgement may DO. Read .claude/re
 for the whole procedure. In short:
 
 request    the text to start the agent with: the lens, the scope, the deterministic signals
-           (simplify_signals.py) and, for the budget lens, the figures of the overrun.
+           (simplify_signals.py) and, for the budget lens, the figures of the overrun. The lens `tests`
+           (board 217) gets as its signals only the candidates of redundant_tests.py: the agent reads
+           those tests and nothing else is in its scope.
 validate   the agent's answer must be a JSON list of findings, nothing else. Each finding has
            target, category, claim, evidence, protected, chesterton_checked, test_safety,
            proposed_action, traceability, reversal_risk. A finding that breaks the schema is
@@ -24,10 +26,15 @@ validate   the agent's answer must be a JSON list of findings, nothing else. Eac
              - auto_remove needs chesterton_checked and a reversal_risk that is not high;
              - every evidence item cites a signal id that exists, a file:line that exists, or
                says "judgement";
+             - a finding about a test (a file redundant_tests.py counts as a test) is never above
+               confirm: nobody removes a test on it, it becomes an item of tasks/proposed/ (route);
+               about a test of a sealed contract it is flag_only — «запечатаний, змінює тільки власник»;
              - a path is judged as the project sees it: an absolute one, `./`, `..` or a link is
                rewritten relative to the root first, and one that leads outside is rejected.
 route      confirm and flag_only go to the owner's report (.engine/simplifier/report.md) and to
            the lesson queue; nothing is removed. auto_remove findings are listed for the builder.
+           Findings about tests go to neither: one item in tasks/proposed/ lists them all (the
+           sealed ones as a reference), and only the owner puts it to work.
 accept     a budget overrun the simplifier found justified: refused while its verdict holds a
            finding above flag_only; writes the reason next to the contract
            (.engine/slices/overruns/<slug>.md — the contract itself is sealed) and in the ledger.
@@ -62,11 +69,13 @@ from typing import Any
 import complexity_budget as budget
 import journal
 import lesson_queue
+import redundant_tests
 import simplify_signals
 
 Finding = dict[str, Any]
 CATEGORIES = ("dead_code", "premature_abstraction", "defensive_for_impossible", "redundant_dependency",
-              "speculative_slice", "invented_requirement", "verbose_output", "duplication", "shallow_module")
+              "speculative_slice", "invented_requirement", "verbose_output", "duplication", "shallow_module",
+              "redundant_test")
 TEST_SAFETY = ("none", "characterization_exists", "mutation_verified")
 ACTIONS = ("flag_only", "confirm", "auto_remove")  # weakest first: a finding is only ever lowered
 RISKS = ("low", "medium", "high")
@@ -74,7 +83,7 @@ EVIDENCE_SOURCES = ("signal", "read", "grep", "judgement")
 TEXT_FIELDS = ("target", "claim", "traceability")
 FIELDS = (*TEXT_FIELDS, "category", "evidence", "protected", "chesterton_checked", "test_safety",
           "proposed_action", "reversal_risk")
-LENSES = ("code", "requirements", "architecture", "instructions", "budget")
+LENSES = ("code", "requirements", "architecture", "instructions", "budget", "tests")
 # Never removed without a human: what defines the gates, what the deny hooks guard, what a
 # measurement is compared with. SIMPLIFIER_PROTECTED in project.env adds the project's own.
 PROTECTED = (".claude/constitution.md", ".claude/settings*.json", ".claude/ownership.txt",
@@ -109,6 +118,10 @@ def is_protected(env: dict[str, str], rel: str) -> bool:
 def is_code(env: dict[str, str], rel: str) -> bool:
     extensions = [e.lstrip(".").lower() for e in re.split(r"[\s,]+", env.get("CODE_EXTENSIONS", "")) if e] or ["py", "sh"]
     return Path(rel).suffix.lstrip(".").lower() in extensions
+
+
+def is_test(rel: str) -> bool:
+    return redundant_tests.is_test_file(rel)
 
 
 def parse_answer(text: str) -> list[Any]:
@@ -198,7 +211,7 @@ def schema_errors(root: Path, item: Any, signal_ids: set[str]) -> list[str]:
     return errors
 
 
-def lowered(env: dict[str, str], item: Finding) -> Finding:
+def lowered(env: dict[str, str], item: Finding, root: Path | None = None) -> Finding:
     """The finding with what it may not claim taken away, each correction noted."""
     out, notes = dict(item), []
     path = REF_RE.match(item["target"].strip())
@@ -222,6 +235,11 @@ def lowered(env: dict[str, str], item: Finding) -> Finding:
         cap("confirm", "the reversal risk is high")
     if all(e["source"] == "judgement" for e in out["evidence"]):
         cap("confirm", "judgement alone, no tool evidence")
+    if is_test(rel):   # board 217: a test is never removed on a finding — it is a proposal for the owner
+        cap("confirm", "a test is not removed on a finding: it becomes an item of tasks/proposed/")
+        out["sealed"] = root is not None and rel in redundant_tests.sealed_files(root)
+        if out["sealed"]:
+            cap("flag_only", f"a test of a sealed contract — {redundant_tests.SEALED_NOTE}")
     out["id"] = "F-" + hashlib.sha1(f"{out['target']}|{out['category']}|{out['claim']}".encode()).hexdigest()[:8]
     out["validator"] = notes
     return out
@@ -235,7 +253,7 @@ def validate(root: Path, answer: list[Any], signal_ids: set[str]) -> dict[str, l
         if errors:
             result["rejected"].append({"index": index, "errors": errors, "finding": item})
         else:
-            result["findings"].append(lowered(env, item))
+            result["findings"].append(lowered(env, item, root))
     return result
 
 
@@ -274,6 +292,8 @@ def request(root: Path, lenses: list[str], paths: list[str] | None) -> str:
     if scope == "stop":
         files = sorted({*budget.git(root, "diff", "--name-only", "HEAD").splitlines(),
                         *budget.git(root, "ls-files", "--others", "--exclude-standard").splitlines()})
+    if lenses == ["tests"]:
+        return tests_request(root)
     signals = simplify_signals.collect(root, env, scope, files, paths)
     lines = [f"LENS: {lens}", "SCOPE: " + (" ".join(paths) if paths else "the files named by the signals and the change")]
     if lens == "budget":
@@ -283,6 +303,39 @@ def request(root: Path, lenses: list[str], paths: list[str] | None) -> str:
     lines += ["", "DETERMINISTIC SIGNALS (cite a signal by its id):", json.dumps(signals, indent=1, ensure_ascii=False)]
     lines += ["", "Answer with the JSON list of findings and nothing else."]
     return "\n".join(lines)
+
+
+def tests_request(root: Path) -> str:
+    """The lens `tests`: the candidates of redundant_tests.py are the signals and the scope — nothing else."""
+    found = redundant_tests.candidates(root)
+    signals = [{k: c[k] for k in ("id", "tool", "kind", "file", "line", "message", "sealed")} for c in found["candidates"]]
+    files = sorted({c["file"] for c in signals})
+    lines = ["LENS: tests", "SCOPE: " + (" ".join(files) if files else "no candidate: answer []"),
+             f"(redundant_tests.py: {found['tests']} test(s), " + ", ".join(f"{k} {v}" for k, v in found["counts"].items()) + ")",
+             "", ("DETERMINISTIC SIGNALS (cite a signal by its id; a sealed one is a reference only — "
+                  f"«{redundant_tests.SEALED_NOTE}»):"), json.dumps(signals, indent=1, ensure_ascii=False),
+             "", "Answer with the JSON list of findings and nothing else."]
+    return "\n".join(lines)
+
+
+def tests_proposal(root: Path, findings: list[Finding], title: str) -> Path | None:
+    """One item of tasks/proposed/ for every finding about a test; the sealed ones as a reference."""
+    if not findings:
+        return None
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
+    import board
+    open_ = [f for f in findings if not f.get("sealed")]
+    sealed = [f for f in findings if f.get("sealed")]
+    what = (f"The simplifier's lens `tests` ({title}): {len(open_)} test(s) that may go or be merged, "
+            f"{len(sealed)} more in sealed contract tests. "
+            + " ".join(f"`{f['id']}` {f['target']} — {f['claim']}" for f in open_)
+            + (" For reference (" + redundant_tests.SEALED_NOTE + "): " + " ".join(f"`{f['id']}` {f['target']}" for f in sealed) if sealed else ""))
+    do = ("For each listed test: read it and its twin, and either remove or merge it (parametrize) with the suite green before and "
+          "after, or write why it stays. A sealed test is not touched: changing it is the owner's word (testing.py reseal). "
+          "Judge by `redundant_tests.py measure` — the test lines and the seconds of the full set against the figures above.")
+    key = "simplifier-tests-" + hashlib.sha1("|".join(sorted(f["id"] for f in findings)).encode()).hexdigest()[:8]
+    return board.open_item(board.Board(root / "tasks"), "proposed", f"Redundant tests: {len(open_)} candidate(s)", what,
+                           do=do, key=key, source="simplifier.py route")
 
 
 # ------------------------------------------------------------------ routing and acceptance
@@ -297,8 +350,12 @@ def append(path: Path, text: str, header: str = "") -> None:
 def route(root: Path, result: dict[str, list[Any]], title: str) -> list[Finding]:
     """Report and queue what needs the owner; return what the builder may remove."""
     lines = [f"\n## {simplify_signals.utc_now()} — {title}\n"]
+    tests = [f for f in result["findings"] if "sealed" in f]
+    if tests:
+        item = tests_proposal(root, tests, title)
+        lines.append(f"\n### tests ({len(tests)}) — a proposal, nothing removed: {item.relative_to(root) if item else 'no task board'}\n")
     for action in ("confirm", "flag_only"):
-        chosen = [f for f in result["findings"] if f["proposed_action"] == action]
+        chosen = [f for f in result["findings"] if f["proposed_action"] == action and "sealed" not in f]
         lines.append(f"\n### {action} ({len(chosen)})\n")
         for f in chosen:
             evidence = "; ".join(f"{e['source']} {e.get('ref', '')} {e.get('detail', '')}".strip() for e in f["evidence"])

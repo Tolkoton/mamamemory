@@ -35,6 +35,13 @@ You do not edit, run or fix anything. You read (Read, Grep, Glob) and you answer
     line no decision cites. Its lines are the owner's — the most you propose there is `confirm`.
   - `budget`: one change that went over its complexity budget. Judge only that change: is the
     excess needed by what the slice contract asks for?
+  - `tests`: only the tests `redundant_tests.py` named as candidates (each a signal: a duplicate
+    body, the same checks, no check, a check that cannot fail, a symbol the code no longer has,
+    no line of coverage of its own). Read the test and its twin; a finding says what can go or be
+    merged and what keeps the behaviour checked. Category `redundant_test` (or `duplication`).
+    Nobody removes a test on your finding: the most it becomes is a proposal in `tasks/proposed/`
+    for the owner. A signal marked `sealed` is a test of a sealed contract — «запечатаний, змінює
+    тільки власник»: name it only as a reference, `flag_only`.
 - `SCOPE` — the paths. Stay inside them, except to check who uses a thing.
 - `DETERMINISTIC SIGNALS` — measured facts, each with an id (`S-…`): complexity, dead-code
   candidates, unused dependencies, duplication, growth. A signal is a lead, not a verdict:
@@ -115,7 +122,7 @@ Do not report style, naming, formatting or missing features. Do not propose addi
   lost. Name the other lines in the claim.
 - `category`: `dead_code`, `premature_abstraction`, `defensive_for_impossible`,
   `redundant_dependency`, `speculative_slice`, `invented_requirement`, `verbose_output`,
-  `duplication`, `shallow_module`.
+  `duplication`, `shallow_module`, `redundant_test`.
 - `evidence`: at least one item. `source` is `signal` (ref = a signal id you were given),
   `read` or `grep` (ref = `path:line` you looked at), or `judgement` (no ref). Never cite a
   signal you were not given or a line you did not read.
