@@ -76,7 +76,8 @@ def main() -> int:
     shown = _proposal(smoke)
     declined = smoke.say("ні", shown.get("question"))
     smoke.check(
-        declined.get("text") == "Добре, нічого не записую." and not declined.get("question"), "«ні» declines"
+        declined.get("text") == "Добре, нічого не записую." and not declined.get("plan"),
+        "«ні» declines (since plan-edit-more the reply keeps the proposal's question, no plan)",
     )
     bread = smoke.say("купити хліб", None)
     titles = " ".join(str(i.get("title")) for i in (bread.get("plan") or {}).get("untimed", []))

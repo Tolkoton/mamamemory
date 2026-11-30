@@ -9,8 +9,9 @@ proposal alive, an edit after «ні», and the spoken «А, так, запис�
 2. «ні» → «Добре, нічого не записую.» with the proposal's `plan` question and `state: ideal`;
 3. «з 11-ї до 14-ї» (`reply_to` — that question) → «Пропоную … 11:00–14:00»; «ні» → «А, так, записуй» →
    «Записала в календар: …» with the new name and 11:00–14:00;
-4. «що в мене в неділю?» — one row of the new name 11:00–14:00, no Donaueschingen row; then «видали обід з
-   <ім'ям>» → «так» → «Видалила …» (the walker's calendar does not grow from runs).
+4. «що в мене на цей (наступний) тиждень?» (the week of the proposal's date) — one row of the new name
+   11:00–14:00, no Donaueschingen row; then «видали обід з <ім'ям>» → «так» → «Видалила …» (the walker's
+   calendar does not grow from runs).
 The name is new each run (leftovers of an earlier run give no second row). Prints every step;
 `SMOKE PASSED` and exit 0 only when every check passes.
 """
@@ -19,7 +20,9 @@ import os
 import random
 import sys
 import uuid
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -66,6 +69,19 @@ def _rows(answer: dict[str, Any]) -> list[str]:
     return [str(item.get("title")) for item in ((answer.get("plan") or {}).get("items") or [])]
 
 
+def _week_phrase(shown: dict[str, Any]) -> str:
+    """«що в мене на цей тиждень?» or «… на наступний тиждень?» — the week of the shown proposal's start."""
+    plan = (shown.get("plan") or {}).get("items") or []
+    start = str(plan[0].get("start")) if plan else ""
+    try:
+        day = datetime.fromisoformat(start).date()
+    except ValueError:
+        return "що в мене на цей тиждень?"
+    today = datetime.now(ZoneInfo("Europe/Berlin")).date()
+    week_end = today + timedelta(days=7 - today.weekday())
+    return "що в мене на цей тиждень?" if day < week_end else "що в мене на наступний тиждень?"
+
+
 def main() -> int:
     smoke = Smoke(os.environ["BASE_URL"], os.environ["WALKER_TOKEN"])
     who = random.choice(NAMES)
@@ -95,7 +111,8 @@ def main() -> int:
         text.startswith("Записала в календар") and title in text and "11:00–14:00" in text,
         "«А, так, записуй»",
     )
-    sunday = str(smoke.say("що в мене в неділю?").get("text"))
+    # The week card that holds the event's date (on a Sunday «в неділю» may mean today or the next one).
+    sunday = str(smoke.say(_week_phrase(edited)).get("text"))
     smoke.check(sunday.count(title) == 1 and "Donaueschingen" not in sunday, "one event of the name, no trip")
     asked = smoke.say(f"видали {title.casefold()}")
     gone = smoke.say("так", asked.get("question"))
