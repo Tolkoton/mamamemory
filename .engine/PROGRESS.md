@@ -964,7 +964,7 @@
   FAIL — вади смоуків (S1 чекав «ні» без питання; S2 питав «в неділю?» у неділю зранку), виправлено `fb711d8`; повтор —
   обидва SMOKE PASSED; робочий — `mamamemory-00073-h7b` на 100%; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
 
-## Slice дальня дата, зайнятий час, «у списку задач» — proposal-content (CODE COMPLETE — SMOKE PENDING)
+## Slice дальня дата, зайнятий час, «у списку задач» — proposal-content (DONE 2026-11-30)
 
 - Фіча f10-add-proposal, S4. Контракт `.engine/slices/proposal-content.md`: фази 2–5 — 7, 6, 3 і 5 кіл критика (кожне —
   нова технічна вада, усі закрито, AUTONOMOUS у escalations); свіжий читач 1 — перевірка засновку (вихід спайку
@@ -978,4 +978,8 @@
   вставок), `TASKS_LATER` — «у список задач». Коментар-тригер біля `_task_prompt` і `DEFAULT_MODELS["parse_task"]`.
 - Supersede: google-tasks 6, several-tasks 2, when-exits 1 (той — через I2: дальня дата тепер ставиться). Eval: `when` —
   «15 грудня о 10-й», «5 січня»; `plan_answer` — «перенеси на 15 грудня о 10-й»; локально 3/3 кожен.
-- Перевірка: 2288 pytest, 191 node, ruff, mypy чисті. Smoke: `scripts/smoke_proposal_content.py` — після аудиту, Сонько.
+- Перевірка: 2288 pytest, 191 node, ruff, mypy чисті.
+- Smoke 2026-11-30 (Сонько, `~/sonko/done/2026-11-30-mamamemory-proposal-content-deploy.md`): eval exit 0 (`when` 15/15,
+  `plan_answer` 33/35: провали — залишок Q7 `s2-declined-same-matter-two-rows` і `unclear-whatever` S1, підказки S4 не
+  чіпав; нові `s4-…` — 3/3); на тегу `content-255f591` смоуки S4, S2, S1 — SMOKE PASSED з першого разу; робочий —
+  `mamamemory-00074-gxs` на 100%; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
