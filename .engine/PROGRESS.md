@@ -939,11 +939,23 @@
 - Запис: `.engine/bugs/001-hour-question-loop.md`. «не знаю» під «О котрій годині …?» — те саме питання без кінця (живе на 00071).
 - Виправлено: відомий день без години — промах (приклад, далі «Записати в список задач до …»); сусід у `actions` (перенос події) — вихід правки. Доказ `bugfix.py prove` — PROVED; аудит PASS. Викладка — разом з redraw-all (Сонько).
 
-## Slice правки під пропозицією: назва, злиття, розділення, «ні» → жива — plan-edit-more (SEALED 2026-11-30)
+## Slice правки під пропозицією: назва, злиття, розділення, «ні» → жива — plan-edit-more (CODE COMPLETE — SMOKE PENDING)
 
 - Фіча f10-add-proposal, S2. Контракт `.engine/slices/plan-edit-more.md`: фаза 2 — 13 кіл критика (кожне — нова
   технічна вада, усі закрито; запобіжник 4-го кола — AUTONOMOUS у escalations), фази 3–5 — 5, 3 і 4 кола; четверо
   свіжих читачів (REVISE ×3 — AC-25 сказаного «так», випадок eval після `split`, власна вада правки рядка Seam; PASS),
   печатка `REVISE REVISE REVISE PASS` за словом власника 2026-11-28 (картка 1711, «б»).
 - P-EDIT-MORE verified: спайк `poc/spike_plan_edit_more.py`, прогін 4 — 62/66 на `gemini-3.5-flash-lite`.
-- Далі: точка (a) тестування.
+- Тести контракту — незалежний тестувальник, 56 (Q1–Q3 відповіли з контракту), запечатані, коміт `f3c378b`; спершу
+  тести, потім код (урок redraw-all). Objection — один сторінковий тест порівнював усе тіло `/api/plan/confirm`, а
+  redraw-all додає `shown` (`test_wrong`).
+- Код 2026-11-30: `plan_yes` (згода словами `YES_WORDS` / `YES_CORE`); відповідь на «ні» і третій промах — з питанням
+  пропозиції, `state="ideal"` (`ReplyState` дістав `"ideal"`); під відхиленою — правка дає новий показ, решта `None` без
+  запису й промаху, «що?» — та сама відповідь; `plan.REFUSAL` знімають `_back_to_shown` і `_without_shown`; підказка —
+  `PLAN_OPS` + `SAME_AGAIN` чи `DECLINED_RULE`; `ANSWER_SCHEMA` / `EDIT_KINDS` — `rename`, `merge`, `split` (`title`,
+  `numbers`, `titles`); `_merged`, `_split`, `move` лише з кінцем — зміна кінця. Сторінка: `planYes`, `revives`
+  (`message.js`); `app.js` — `lastProposal`, нова пара «так» «ні» після «ні» (`revive`), сказане «так» — «Записую…».
+- Supersede plan-edit-exits: 4 тести (відповідь на «ні» з питанням, схема). Eval: посів `plan-answer.jsonl` — 34
+  випадки (12 нових S2, `spike-no-11-14` за `applied`); локальний прогін двічі: усі нові 3/3, крім «прибери ту, що о
+  12-й» (1/3, потім 3/3; модель інколи не дає номер) і залишку Q7 (2/3, 1/3 — як очікувано).
+- Перевірка: 2255 pytest, 191 node, ruff, mypy чисті. Smoke: `scripts/smoke_plan_edit_more.py` — після аудиту, Сонько.

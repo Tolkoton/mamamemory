@@ -70,5 +70,9 @@ def _stale(draft: dict[str, Any], now: datetime, request_timeout_s: int) -> bool
     return now - started > timedelta(seconds=request_timeout_s)
 
 
+REFUSAL = ("declined_at", "passed_at")
+"""Відмова від пропозиції (plan-edit-more): кожен новий показ її знімає — що мама бачить живим, живе й тут."""
+
+
 def _back_to_shown(draft: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in draft.items() if k != "writing_started"} | {"state": SHOWN}
+    return {k: v for k, v in draft.items() if k != "writing_started" and k not in REFUSAL} | {"state": SHOWN}

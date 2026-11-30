@@ -85,7 +85,29 @@ PAST_TODAY = "{} сьогодні вже минула. На коли «{}»?"
 CANCEL_CHOICES = ["Скасувати"]
 YES_NO_CHOICES = ["так", "ні"]
 PLAN_EMPTY = "План порожній — нічого записувати."
-EDIT_KINDS = ("move", "not_before", "remove", "untimed", "end", "duration")
+EDIT_KINDS = ("move", "not_before", "remove", "untimed", "end", "duration", "rename", "merge", "split")
+YES_WORDS = frozenset({"так", "да", "добре", "давай", "ок", "окей", "записуй", "запиши", "записуйте", "а"})
+YES_CORE = frozenset({"так", "да", "записуй", "запиши", "записуйте"})
+PLAN_OPS = (
+    "Для edit: number — номер рядка (один рядок — 1); op — move (інший день чи початок; "
+    "з названим кінцем — і end_local: «з 11-ї до 14-ї»), "
+    "end (новий кінець без нового початку: «до 14-ї»), duration (тривалість, «на три години»), "
+    "not_before, remove (прибрати рядок, зокрема за його годиною: «прибери ту, що о 12-й»), "
+    "untimed, rename (нова назва рядка: «назви …», «перейменуй на …»; title — нова назва без лапок), "
+    "merge («це одна зустріч», «це одне»: кілька рядків — одна подія; numbers — номери цих рядків, "
+    "null — усі), split («це дві окремі», «це різні»: один рядок — кілька подій; titles — назва кожної). "
+)
+"""Речення op підказки `parse_edit` (спайк `poc/spike_plan_edit_more.py`, прогін 4)."""
+SAME_AGAIN = (
+    "Та сама справа, сказана знову (та сама людина, місце чи назва, той самий день, наприклад "
+    "«В неділю з 11-ї до 14-ї зустріч з Ганною» при рядку «Зустріч з Ганною …»), — edit move "
+    "цього рядка з новими start_local і end_local, не add; "
+)
+DECLINED_RULE = (
+    "Мама вже відповіла «ні» на цю пропозицію. Фраза, що називає справу (людину, місце, подію чи "
+    "задачу, навіть ту саму, що в пропозиції), — add; edit — лише правка без справи («з 11-ї до "
+    "14-ї», «перенеси на суботу», «назви …»); "
+)
 
 TASK_DRAFT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -149,7 +171,7 @@ ANSWER_SCHEMA: dict[str, Any] = {
         "number": {"type": ["integer", "null"], "description": "номер рядка пропозиції"},
         "op": {
             "type": ["string", "null"],
-            "enum": ["move", "end", "duration", "not_before", "remove", "untimed", None],
+            "enum": [*EDIT_KINDS, None],
         },
         "day": {"type": ["string", "null"], "description": "YYYY-MM-DD, якщо названо день"},
         "start_local": {
@@ -159,6 +181,17 @@ ANSWER_SCHEMA: dict[str, Any] = {
         "end_local": {"type": ["string", "null"], "description": "HH:MM — новий кінець"},
         "duration_min": {"type": ["integer", "null"], "description": "тривалість у хвилинах"},
         "not_before_local": {"type": ["string", "null"], "description": "HH:MM для «не раніше»"},
+        "title": {"type": ["string", "null"], "description": "нова назва для rename"},
+        "numbers": {
+            "type": ["array", "null"],
+            "items": {"type": "integer"},
+            "description": "рядки для merge",
+        },
+        "titles": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+            "description": "частини для split",
+        },
     },
     "required": [
         "kind",
@@ -169,6 +202,9 @@ ANSWER_SCHEMA: dict[str, Any] = {
         "end_local",
         "duration_min",
         "not_before_local",
+        "title",
+        "numbers",
+        "titles",
     ],
 }
 WHEN_SCHEMA: dict[str, Any] = {
@@ -754,16 +790,33 @@ def answer_plan(
     if draft.get("state") != plan.SHOWN:
         return _current_reply(deps, draft)
     words = matching.normal(text)
-    if words in PLAN_YES:
+    if plan_yes(text):
         if not fingerprint:
             return Reply(NOT_ACTUAL)
         return confirm(session, plan_id, fingerprint, calendar=calendar, store=store, now=now, config=config)
     if words in PLAN_NO:
         return _declined(deps, draft, DECLINED_TEXT)
+    refused = bool(draft.get("declined_at"))
     if words in PLAN_REPEAT:
-        return _shown_again(deps, draft)
+        return _declined_reply(draft, DECLINED_TEXT) if refused else _shown_again(deps, draft)
     answer = ai.generate_json("parse_edit", _answer_prompt(draft, text, now, _zone(deps)), ANSWER_SCHEMA)
-    return _answered(deps, draft, answer)
+    return _answered_refused(deps, draft, answer) if refused else _answered(deps, draft, answer)
+
+
+def plan_yes(text: str) -> bool:
+    """Згода словами (plan-edit-more Q1): кожне слово фрази — з `YES_WORDS`, і хоч одне — з `YES_CORE`
+    («А, так, записуй» — так; «добре», «ну так», «так, тільки до 14-ї» — ні)."""
+    words = matching.normal(text).split()
+    return bool(words) and set(words) <= YES_WORDS and not YES_CORE.isdisjoint(words)
+
+
+def _answered_refused(deps: Deps, draft: dict[str, Any], answer: dict[str, Any]) -> Reply | None:
+    """Під відхиленою пропозицією: правка, що застосовується, — новий показ (він знімає відмову); решта —
+    `None` без запису в чернетку і без промаху (J-5 S6)."""
+    tasks = _edited(draft, answer) if answer.get("kind") == "edit" else None
+    if tasks is None:
+        return None
+    return _after_edit(deps, _with_tasks(draft, tasks) | {"misses": 0})
 
 
 def answer_which_task(session: Session, text: str) -> Reply | None:
@@ -808,7 +861,13 @@ def _missed(deps: Deps, draft: dict[str, Any]) -> Reply:
 def _declined(deps: Deps, draft: dict[str, Any], said: str) -> Reply:
     """Відмова: пропозиція незаписана й покинута для нової справи (`declined_at`); відповідь без питання."""
     marked = _mark_answer(deps, draft, {"misses": 0, "declined_at": deps.now.isoformat()})
-    return Reply(said) if marked.outcome == "marked" else _busy_reply(marked)
+    return _declined_reply(draft, said) if marked.outcome == "marked" else _busy_reply(marked)
+
+
+def _declined_reply(draft: dict[str, Any], said: str) -> Reply:
+    """Відповідь на «ні» над живою пропозицією: її питання, без `plan`, `state="ideal"` — сторінка ставить
+    нову пару «так» «ні» пропозиції (plan-edit-more Seam п. 4)."""
+    return Reply(said, Question("plan", draft["plan_id"], draft.get("fingerprint")), state="ideal")
 
 
 def _mark_answer(deps: Deps, draft: dict[str, Any], fields: dict[str, Any]) -> plan.Decision:
@@ -1529,7 +1588,9 @@ def _with_tasks(draft: dict[str, Any], tasks: list[dict[str, Any]]) -> dict[str,
 
 
 def _without_shown(draft: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in draft.items() if k not in ("fingerprint", "start", "end", "writing_started")}
+    """Без полів показу й без відмови (`plan.REFUSAL`): новий показ чи питання знімає «ні»."""
+    gone = ("fingerprint", "start", "end", "writing_started", *plan.REFUSAL)
+    return {k: v for k, v in draft.items() if k not in gone}
 
 
 def _written(task: dict[str, Any]) -> bool:
@@ -1827,11 +1888,16 @@ def _priorities_prompt(draft: dict[str, Any], text: str) -> str:
 
 
 def _edited(draft: dict[str, Any], answer: dict[str, Any]) -> list[dict[str, Any]] | None:
-    """Задачі чернетки з однією правкою задачі за номером у `_listed`; нечитана правка — `None`."""
+    """Задачі чернетки з однією правкою задачі за номером у `_listed` (злиття — за `numbers`); нечитана правка
+    — `None`."""
     listed = _listed(draft)
     number, kind = answer.get("number"), answer.get("op")
+    if kind == "merge":
+        return _merged(draft, listed, answer.get("numbers"))
     if kind not in EDIT_KINDS or not isinstance(number, int) or not 1 <= number <= len(listed):
         return None
+    if kind == "split":
+        return _split(draft, listed[number - 1], answer.get("titles"))
     changed = _edit_task(listed[number - 1], kind, answer)
     if changed is None:
         return None
@@ -1847,6 +1913,9 @@ def _edit_task(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[
         return task | {"needs_time": False}
     if kind in ("end", "duration"):
         return _resized(task, kind, answer)
+    if kind == "rename":
+        title = str(answer.get("title") or "").strip().strip("«»\"'").strip()
+        return task | {"title": title} if title else None
     if kind == "not_before":
         not_before = _maybe_hhmm(answer.get("not_before_local"))
         if not_before is None:
@@ -1857,6 +1926,11 @@ def _edit_task(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[
             "constraints": constraints | {"not_before_local": f"{not_before:%H:%M}"},
         }
     start_local, day = _start_local(answer.get("start_local")), _day(answer.get("day"))
+    own_day = str(task.get("start_local") or "")[:10] or None
+    if start_local is None and answer.get("end_local") and day in (None, own_day):
+        return _resized(task, "end", answer)  # «з 11-ї до 14-ї» без повтореного початку — зміна кінця
+    if start_local is None and answer.get("end_local"):
+        return None  # новий день без години й кінець без початку — не одна правка
     if start_local is not None:
         constraints.pop("not_before_local", None)
         moved = _untied(task) | {
@@ -1875,6 +1949,77 @@ def _edit_task(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[
             "constraints": constraints | {"day": day},
         }
     return None
+
+
+def _merged(draft: dict[str, Any], listed: list[dict[str, Any]], numbers: Any) -> list[dict[str, Any]] | None:
+    """«це одна зустріч»: рядки одного дня з годиною — одна подія від найранішого початку до найпізнішого
+    кінця, назви за початком через «, »; решта злитих прибрані; менше двох, рядок без години чи різні дні —
+    `None`."""
+    if numbers is None:
+        rows = [t for t in listed if t.get("start_local")]
+    elif isinstance(numbers, list) and all(isinstance(n, int) and 1 <= n <= len(listed) for n in numbers):
+        rows = [listed[n - 1] for n in dict.fromkeys(numbers)]
+    else:
+        return None
+    if len(rows) < 2 or not all(t.get("start_local") for t in rows):
+        return None
+    if len({t["start_local"][:10] for t in rows}) != 1:
+        return None
+    rows = sorted(rows, key=lambda t: (t["start_local"], t["order"]))
+    begin = datetime.fromisoformat(rows[0]["start_local"])
+    end = max(_task_end(t) for t in rows)
+    merged = _untied(rows[0]) | {
+        "title": ", ".join(t["title"] for t in rows),
+        "duration_min": int((end - begin).total_seconds() // 60),
+    }
+    gone = {t["task_id"] for t in rows[1:]}
+    return [
+        merged if t["task_id"] == merged["task_id"]
+        else t | {"constraints": t["constraints"] | {"removed": True}} if t["task_id"] in gone
+        else t
+        for t in tasks_of(draft)
+    ]  # fmt: skip
+
+
+def _task_end(task: dict[str, Any]) -> datetime:
+    start = datetime.fromisoformat(task["start_local"])
+    return start + timedelta(minutes=int(task.get("duration_min") or ADD_DEFAULT_MIN))
+
+
+def _split(draft: dict[str, Any], task: dict[str, Any], titles: Any) -> list[dict[str, Any]] | None:
+    """«це дві окремі»: частини — назви моделі (≥ 2) чи назва рядка через «, »; підряд від початку рядка,
+    кожна з його тривалістю; нові частини — нові задачі в кінці списку; менше двох частин — `None`."""
+    given = [str(x).strip() for x in titles] if isinstance(titles, list) else []
+    parts = [x for x in given if x]
+    if len(parts) < 2:
+        parts = [x.strip() for x in str(task["title"]).split(", ") if x.strip()]
+    if len(parts) < 2:
+        return None
+    minutes = int(task.get("duration_min") or ADD_DEFAULT_MIN)
+    first = _untied(task) | {"title": parts[0], "duration_min": minutes}
+    start = task.get("start_local")
+    already = _next_order(draft)
+    added = []
+    for n, title in enumerate(parts[1:]):
+        begin = _plus(start, minutes * (n + 1)) if start else None
+        constraints = {k: v for k, v in task["constraints"].items() if k != "removed"}
+        if begin is not None:
+            constraints = constraints | {"day": begin[:10]}
+        part = {k: v for k, v in _untied(task).items() if k not in ("origin_tasks_id", "origin_due")} | {
+            "task_id": f"t{already + n + 1}",
+            "order": already + n,
+            "title": title,
+            "duration_min": minutes,
+            "start_local": begin,
+            "constraints": constraints,
+            "written": {"event_id": None, "tasks_id": None, "closed": False},
+        }
+        added.append(part)
+    return [first if t["task_id"] == task["task_id"] else t for t in tasks_of(draft)] + added
+
+
+def _plus(start: str, minutes: int) -> str:
+    return (datetime.fromisoformat(start) + timedelta(minutes=minutes)).isoformat(timespec="seconds")
 
 
 def _resized(task: dict[str, Any], kind: str, answer: dict[str, Any]) -> dict[str, Any] | None:
@@ -1927,10 +2072,8 @@ def _answer_prompt(draft: dict[str, Any], text: str, now: datetime, tz: ZoneInfo
         "add — якщо фраза називає ще одну справу, яку записати (наприклад «додай задачу …», «і ще …», "
         "«купити хліб»); new_command — якщо це питання чи інше прохання, не про пропозицію і не нова справа "
         "(наприклад «що в мене завтра?», «які в мене задачі?»); unclear — інакше. "
-        "Для edit: number — номер рядка (один рядок — 1); op — move (інший день чи початок), "
-        "end (новий кінець, «до 14-ї», «з 11-ї до 14-ї»), duration (тривалість, «на три години»), "
-        "not_before, remove (прибрати "
-        "рядок, зокрема за його годиною), untimed; day — YYYY-MM-DD; start_local — YYYY-MM-DDTHH:MM:SS, лише "
+        f"{PLAN_OPS}{DECLINED_RULE if draft.get('declined_at') else SAME_AGAIN}"
+        "day — YYYY-MM-DD; start_local — YYYY-MM-DDTHH:MM:SS, лише "
         "якщо названо нову годину початку; end_local — HH:MM у 24-годинному часі, пізніше за початок "
         "(після початку 11:00 «до 2:00» — 14:00); "
         "для move з названим кінцем — і end_local; duration_min — хвилини; "

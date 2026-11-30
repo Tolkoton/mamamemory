@@ -63,7 +63,9 @@ def test_seam1_no_under_the_proposal_calls_neither_route_nor_parse_edit() -> Non
         shown = w.show()
         reply = w.say("ні", shown.question)
         assert reply.text == DECLINED, (tools, reply)
-        assert reply.question is None, reply
+        # superseded by plan-edit-more Seam п. 4: the reply to «ні» carries the proposal's plan question.
+        assert reply.question == shown.question and reply.plan is None, reply
+        assert reply.state == "ideal", reply
         assert w.ai.count("route") == 0, (tools, w.ai.calls)
         assert w.ai.count("parse_edit") == 0, (tools, w.ai.calls)
         assert w.ai.count("run_tools") == 0, (tools, w.ai.calls)
@@ -133,7 +135,9 @@ def test_no_words_decline_without_the_model() -> None:
         shown = w.show()
         reply = w.say(word, shown.question)
         assert reply.text == DECLINED, (word, reply)
-        assert reply.question is None and reply.plan is None, (word, reply)
+        # superseded by plan-edit-more Seam п. 4: the reply to «ні» carries the proposal's plan question.
+        assert reply.question == shown.question and reply.plan is None, (word, reply)
+        assert reply.state == "ideal", (word, reply)
         assert w.ai.count("parse_edit") == 0 and w.ai.count("route") == 0, (word, w.ai.calls)
         assert w.nothing_written(), word
 
@@ -240,7 +244,9 @@ def test_ac6_third_unclear_gives_up_without_a_question() -> None:
     w.say("ну те саме", shown.question)
     reply = w.say("а оте ж", shown.question)
     assert reply.text == GIVE_UP, reply
-    assert reply.question is None and reply.plan is None, reply
+    # superseded by plan-edit-more Seam п. 4: the third miss carries the proposal's plan question, no `plan`.
+    assert reply.question == shown.question and reply.plan is None, reply
+    assert reply.state == "ideal", reply
     assert w.nothing_written()
 
 
@@ -424,8 +430,13 @@ def test_answer_schema_replaces_the_edit_schema() -> None:
         "end_local",
         "duration_min",
         "not_before_local",
+        "title",
+        "numbers",
+        "titles",
     ):
         assert name in properties, name
+    # superseded by plan-edit-more: `title`, `numbers`, `titles` are new, all in `required`.
+    assert {"title", "numbers", "titles"} <= set(schema["required"]), schema["required"]
     assert set(properties["kind"]["enum"]) - {None} == {"edit", "add", "new_command", "unclear"}
     assert set(properties["op"]["enum"]) - {None} == {
         "move",
@@ -434,6 +445,9 @@ def test_answer_schema_replaces_the_edit_schema() -> None:
         "not_before",
         "remove",
         "untimed",
+        "rename",
+        "merge",
+        "split",
     }
     assert not hasattr(planning, "edit_plan")
     assert not hasattr(planning, "EDIT_SCHEMA")

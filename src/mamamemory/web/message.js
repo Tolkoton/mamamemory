@@ -12,6 +12,28 @@ export function yesButton(reply) {
   return null;
 }
 
+const YES_WORDS = new Set(["так", "да", "добре", "давай", "ок", "окей", "записуй", "запиши", "записуйте", "а"]);
+const YES_CORE = new Set(["так", "да", "записуй", "запиши", "записуйте"]);
+
+/** Згода словами (plan-edit-more), те саме правило, що `planning.plan_yes`: регістр, пунктуація й пробіли — геть
+ *  (як `matching.normal`), кожне слово — з YES_WORDS, хоч одне — з YES_CORE. */
+export function planYes(text) {
+  const words = String(text ?? "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}_\s'ʼ’]/gu, " ")
+    .split(/\s+/u)
+    .filter(Boolean);
+  return words.length > 0 && words.every((w) => YES_WORDS.has(w)) && words.some((w) => YES_CORE.has(w));
+}
+
+/** Відповідь на «ні» над живою пропозицією `proposal` (остання показана відповідь з `plan`): її питання, без `plan`,
+ *  `state: "ideal"` — сторінка ставить нову пару «так» «ні» (plan-edit-more). */
+export function revives(reply, proposal) {
+  if (!reply || !proposal || !proposal.question || !reply.question) return false;
+  const asked = reply.question;
+  return asked.kind === "plan" && asked.id === proposal.question.id && !reply.plan && reply.state === "ideal";
+}
+
 /** Кнопки під уточненням (clarify): фраза варіанта → POST /api/clarify {clarify_id, option}. З `conversation`
  * (recent-turns) кнопки під питанням дії несуть id розмови. */
 /** Кнопка «ні» під пропозицією плану (plan-edit-exits): те саме, що сказати «ні» — фраза «ні» з `reply_to`

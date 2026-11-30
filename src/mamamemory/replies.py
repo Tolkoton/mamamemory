@@ -31,7 +31,7 @@ class Question:
 ReplyTo = Question
 """`reply_to` повідомлення — те саме питання, на яке мама відповідає."""
 
-ReplyState = Literal["no-match", "empty", "error"]
+ReplyState = Literal["no-match", "empty", "error", "ideal"]
 """Вид стану відповіді (e2e-seam-2), коли сервер знає його краще за сторінку: не знайдено, порожньо, збій."""
 
 

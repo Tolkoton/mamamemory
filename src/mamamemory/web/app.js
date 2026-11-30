@@ -1,6 +1,6 @@
 // app.js — S3: розмова в застосунку. Показує відповіді й план, кнопку «так» під планом (і під «Створити справу?», F3) з `reply_to`
 // свого повідомлення. Поля для набору немає (C8): `send(text)` кличе голос (S2) або tracer з DevTools.
-import { clarifyButtons, nextReplyTo, noButton, sendMessage, yesButton } from "/message.js";
+import { clarifyButtons, nextReplyTo, noButton, planYes, revives, sendMessage, yesButton } from "/message.js";
 import { uploadFile } from "/upload.js";
 import { speak } from "/speak.js";
 import { makePlay } from "/player.js";
@@ -80,7 +80,8 @@ async function post(url, body) {
 /** Повідомлення з новим `message_id` (повтор після обриву мережі — з тим самим); поки чекає — «Думаю…». */
 async function message(text, replyTo) {
   emit({ type: "request_start" });
-  status.textContent = "Думаю…";
+  // plan-edit-more: сказана згода під пропозицією — «Записую…» (J-5 AC-25), як натиск «так».
+  status.textContent = replyTo?.kind === "plan" && planYes(text) ? pendingText("Записати?") : "Думаю…";
   // redraw-all: поки запит у дорозі, кнопки рядків карток сірі (лічильник у shown_cards.js).
   setBusy(cards, true);
   let answer;
@@ -102,12 +103,16 @@ async function message(text, replyTo) {
 /** Мамине повідомлення в розмові (dialog): абзац праворуч, без 🔊; очікуване питання й голос не змінює. */
 // Кнопки останнього повідомлення асистента: нова фраза мами чи нова відповідь робить їх старими (action-ui).
 let previousButtons = [];
+// plan-edit-more: остання показана пропозиція — її відповідь, вузол перед кнопками, кнопки «так» «ні» й примітка
+// «Питання вже не діє.», коли саме ці кнопки зроблено старими.
+let lastProposal = null;
 
 /** Старі кнопки — сірі з «Питання вже не діє.» одразу після них. */
 function retirePrevious() {
   const note = retire(previousButtons, make);
   if (note) {
     previousButtons[previousButtons.length - 1].after(note);
+    if (lastProposal && previousButtons === lastProposal.buttons) lastProposal.note = note;
     emit({ type: "retire" });
   }
   previousButtons = [];
@@ -181,6 +186,7 @@ function show(reply) {
   if (Array.isArray(reply.documents) && !reply.question) {
     for (const doc of reply.documents) conversation.append(buildDocument(make, doc, (d) => openDocument(d)));
   }
+  const anchor = conversation.lastElementChild;
   const targets = [];
   const button = yesButton(reply);
   if (button) targets.push({ label: "так", url: button.url, body: button.body });
@@ -206,7 +212,38 @@ function show(reply) {
   });
   previousButtons = elements;
   lastReplyTo = nextReplyTo(reply);
+  if (reply.plan) lastProposal = { reply, anchor, buttons: elements, note: null };
+  else if (lastProposal && revives(reply, lastProposal.reply)) revive(lastProposal);
   voice = on(voice, { type: "assistant_reply", reply }).state;
+}
+
+/** Відповідь на «ні» над живою пропозицією (plan-edit-more): старі кнопки (після натиску їх уже немає, після
+ *  сказаного — сірі з приміткою) прибрано, одразу після вузла пропозиції — нова пара «так» «ні» з новою сторожею;
+ *  її «так» пише з «Записую…», бо стан бере текст питання пропозиції. */
+function revive(proposal) {
+  for (const old of proposal.buttons) if (old.isConnected !== false) old.remove();
+  if (proposal.note && proposal.note.isConnected !== false) proposal.note.remove();
+  const targets = [];
+  const yes = yesButton(proposal.reply);
+  if (yes) targets.push({ label: "так", url: yes.url, body: yes.body });
+  const no = noButton(proposal.reply, conversationId);
+  if (no) targets.push(no);
+  let after = proposal.anchor;
+  const elements = targets.map((target) => {
+    const element = document.createElement("button");
+    element.textContent = target.label;
+    if (after && after.after) after.after(element);
+    else conversation.append(element);
+    after = element;
+    return element;
+  });
+  const press = bindButtons(elements, post);
+  elements.forEach((element, n) => {
+    element.addEventListener("click", () => pressed(press, targets[n], "Записати?"));
+  });
+  previousButtons = elements;
+  proposal.buttons = elements;
+  proposal.note = null;
 }
 
 /** Відповідь на натиск: збій — лише текст (кнопки знову ввімкнені, очікуване питання те саме); інакше — `show`. */

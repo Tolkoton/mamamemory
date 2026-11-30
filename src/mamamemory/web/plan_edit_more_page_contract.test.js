@@ -634,7 +634,9 @@ test("seam4_pressed_no_gives_a_new_live_pair_after_the_proposal_and_its_yes_conf
   await settle();
   const confirm = page.requests.filter((r) => r.url.includes("/api/plan/confirm"));
   assert.equal(confirm.length, 1, "one request to /api/plan/confirm");
-  assert.deepEqual(confirm[0].body, { plan_id: "p-1", fingerprint: "f-1" });
+  // Only the fields this contract names; `shown` (redraw-all) may ride along in the same body.
+  assert.equal(confirm[0].body.plan_id, "p-1", "plan_id of the proposal");
+  assert.equal(confirm[0].body.fingerprint, "f-1", "fingerprint of the proposal");
   assert.equal(page.status.textContent, "Записую…", "the status line while it writes");
   held.resolve();
   await pressing;

@@ -1,6 +1,8 @@
 """Builds `evals/plan-answer.jsonl` (plan-edit-exits, Exit criterion «Eval»): phrases under a shown proposal
 from the owner's trace 2026-11-27 (feedback 005) and the spike `poc/spike_answer_plan.py`, read by
-`parse_edit` as `planning.answer_plan` reads them.
+`parse_edit` as `planning.answer_plan` reads them. plan-edit-more (f10 S2): rename, merge, split, the same
+matter again, «з 11-ї до 14-ї» judged by what mama sees, the declined proposal (spike
+`poc/spike_plan_edit_more.py`).
 
 
     uv run python scripts/build_plan_answer_seed.py
@@ -39,6 +41,20 @@ TWO = _draft(
     _task("t1", "Зустріч з Шарлоттою", "2026-11-29T11:00:00", 0),
     _task("t2", "Поїздка в Donaueschingen", "2026-11-29T12:00:00", 1),
 )
+DECLINED_AT = "2026-11-27T15:39:00+00:00"
+HANNA = _draft("seed-hanna", _task("t1", "Зустріч з Ганною, Фрайбург", "2026-11-29T11:00:00", 0))
+HANNA_TWO = _draft(
+    "seed-hanna-two",
+    _task("t1", "Зустріч з Ганною", "2026-11-29T11:00:00", 0),
+    _task("t2", "Поїздка у Фрайбург", "2026-11-29T12:00:00", 1),
+)
+AFTER_SPLIT = _draft(
+    "seed-after-split",
+    _task("t1", "Зустріч з Ганною", "2026-11-29T11:00:00", 0),
+    _task("t2", "Лікар", "2026-11-29T16:00:00", 1),
+    _task("t3", "Фрайбург", "2026-11-29T12:00:00", 2),
+)
+"""Одразу після «це дві окремі»: нова частина — остання за `order`, але друга за часом (plan-edit-more)."""
 END_14 = {"kind": "edit", "op": "end", "fields": {"end_local": "14:00"}}
 SUNDAY_11_14 = {"kind": "edit", "applied": {"t1": {"start": "2026-11-29T11:00", "minutes": 180}}}
 """Траса 005: мама бачить подію 11:00–14:00 неділі, хоч як модель назве правку (end чи move з кінцем)."""
@@ -72,7 +88,7 @@ CASES: list[tuple[str, str, dict[str, Any], dict[str, Any] | None, str]] = [
         {"kind": "edit", "applied": {"t2": "removed"}},
         "trace",
     ),
-    ("spike-no-11-14", "Ні, з 11-ї до 14-ї", ONE, END_14, "spike"),
+    ("spike-no-11-14", "Ні, з 11-ї до 14-ї", ONE, SUNDAY_11_14, "spike"),
     ("spike-till-14", "до 14-ї", ONE, END_14, "spike"),
     ("spike-yes-only-till-14", "так, тільки до 14-ї", ONE, END_14, "spike"),
     (
@@ -110,6 +126,85 @@ CASES: list[tuple[str, str, dict[str, Any], dict[str, Any] | None, str]] = [
     ("spike-tomorrow", "що в мене завтра?", ONE, {"kind": "new_command"}, "spike"),
     ("spike-tasks", "які в мене задачі?", ONE, {"kind": "new_command"}, "spike"),
     ("spike-sunday", "а що в мене в неділю?", ONE, {"kind": "new_command"}, "spike"),
+    (
+        "s2-rename-quoted",
+        "назви «Обід з Ганною»",
+        HANNA,
+        {"kind": "edit", "op": "rename", "fields": {"title": "Обід з Ганною"}},
+        "spike",
+    ),
+    (
+        "s2-rename-plain",
+        "перейменуй на зустріч з Ганною і Петром",
+        HANNA,
+        {"kind": "edit", "op": "rename"},
+        "spike",
+    ),
+    (
+        "s2-remove-at-12",
+        "прибери ту, що о 12-й",
+        TWO,
+        {"kind": "edit", "applied": {"t2": "removed"}},
+        "spike",
+    ),
+    (
+        "s2-merge",
+        "це одна зустріч",
+        TWO,
+        {"kind": "edit", "applied": {"t1": {"start": "2026-11-29T11:00", "minutes": 120}, "t2": "removed"}},
+        "spike",
+    ),
+    (
+        "s2-split",
+        "це дві окремі",
+        HANNA,
+        {
+            "kind": "edit",
+            "applied": {
+                "t1": {"start": "2026-11-29T11:00", "minutes": 60},
+                "t2": {"start": "2026-11-29T12:00", "minutes": 60},
+            },
+        },
+        "spike",
+    ),
+    ("s2-same-again", "В неділю з 11-ї до 14-ї зустріч з Ганною", HANNA, SUNDAY_11_14, "spike"),
+    (
+        "s2-same-again-hour",
+        "зустріч з Ганною в неділю о 15-й",
+        HANNA,
+        {"kind": "edit", "applied": {"t1": {"start": "2026-11-29T15:00", "minutes": 60}}},
+        "spike",
+    ),
+    ("s2-from-11-to-14", "з 11-ї до 14-ї", HANNA, SUNDAY_11_14, "spike"),
+    ("s2-add-doctor", "і ще в понеділок о 9-й лікар", HANNA, {"kind": "add"}, "spike"),
+    (
+        "s2-declined-from-11-to-14",
+        "з 11-ї до 14-ї",
+        HANNA | {"declined_at": DECLINED_AT},
+        SUNDAY_11_14,
+        "spike",
+    ),
+    (
+        "s2-declined-same-matter-two-rows",
+        "В неділю з 11-ї до 14-ї зустріч з Ганною",
+        HANNA_TWO | {"declined_at": DECLINED_AT},
+        {"kind": "add"},
+        "spike",
+    ),
+    (
+        "s2-edit-part-after-split",
+        "перенеси ту, що о 12-й, на 14-ту",
+        AFTER_SPLIT,
+        {
+            "kind": "edit",
+            "applied": {
+                "t3": {"start": "2026-11-29T14:00", "minutes": 60},
+                "t1": {"start": "2026-11-29T11:00", "minutes": 60},
+                "t2": {"start": "2026-11-29T16:00", "minutes": 60},
+            },
+        },
+        "spike",
+    ),
     ("unclear-mmm", "ммм ну то таке", ONE, {"kind": "unclear"}, "seed"),
     ("unclear-whatever", "ну воно якось так", ONE, {"kind": "unclear"}, "seed"),
     ("unclear-sounds-like-task", "оте саме з тим", ONE, {"kind": "unclear"}, "seed"),
