@@ -1,0 +1,138 @@
+[
+  {
+    "text": "так",
+    "yes": true
+  },
+  {
+    "text": "Так.",
+    "yes": true
+  },
+  {
+    "text": "ТАК!",
+    "yes": true
+  },
+  {
+    "text": "да",
+    "yes": true
+  },
+  {
+    "text": "записуй",
+    "yes": true
+  },
+  {
+    "text": "Записуй!",
+    "yes": true
+  },
+  {
+    "text": "запиши",
+    "yes": true
+  },
+  {
+    "text": "записуйте",
+    "yes": true
+  },
+  {
+    "text": "так записуй",
+    "yes": true
+  },
+  {
+    "text": "так, записуй",
+    "yes": true
+  },
+  {
+    "text": "А, так, записуй",
+    "yes": true
+  },
+  {
+    "text": "А, так, записуй!",
+    "yes": true
+  },
+  {
+    "text": "добре, так",
+    "yes": true
+  },
+  {
+    "text": "Добре,   так.",
+    "yes": true
+  },
+  {
+    "text": "давай, записуй",
+    "yes": true
+  },
+  {
+    "text": "ок, так",
+    "yes": true
+  },
+  {
+    "text": "окей, запиши",
+    "yes": true
+  },
+  {
+    "text": "а так",
+    "yes": true
+  },
+  {
+    "text": "так, так",
+    "yes": true
+  },
+  {
+    "text": "добре",
+    "yes": false
+  },
+  {
+    "text": "Добре.",
+    "yes": false
+  },
+  {
+    "text": "а",
+    "yes": false
+  },
+  {
+    "text": "ок",
+    "yes": false
+  },
+  {
+    "text": "окей",
+    "yes": false
+  },
+  {
+    "text": "давай",
+    "yes": false
+  },
+  {
+    "text": "добре, давай",
+    "yes": false
+  },
+  {
+    "text": "ну так",
+    "yes": false
+  },
+  {
+    "text": "да ну",
+    "yes": false
+  },
+  {
+    "text": "так, тільки до 14-ї",
+    "yes": false
+  },
+  {
+    "text": "Так, з 11-ї до 14-ї",
+    "yes": false
+  },
+  {
+    "text": "ні",
+    "yes": false
+  },
+  {
+    "text": "не записуй",
+    "yes": false
+  },
+  {
+    "text": "так ні",
+    "yes": false
+  },
+  {
+    "text": "",
+    "yes": false
+  }
+]
