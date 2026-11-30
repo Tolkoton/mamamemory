@@ -991,3 +991,42 @@ one; do not reopen the old one in conversation.
 - `show` при збої Tasks показує події без задач; перемальовування позначає картку агенди `failed` («Список зараз не
   вдалося оновити.»), бо тихо загубити рядки, що вже були на екрані, — неправда. Двосторонні двері; ціна відкату —
   гілка `_redraw`. Cold-reader 9.
+
+## 2026-11-29 — plan-edit-more — phase 2 circuit breaker (round 4) — AUTONOMOUS
+- Four critic rounds on Seam + Decisions, four different technical defects, each closed: (1) a pressed «ні» removes
+  the buttons (`buttons.js` guard) — the page now builds a new pair in place; (2) `declined_at` survived a re-show —
+  `plan._show` / `_back_to_shown` drop it; (3) the same matter said again after «ні» revived the declined rows — a
+  `DECLINED` prompt variant, spike run 2; (4) a second «ні» left a stale pair — the revived buttons become
+  `lastProposal.buttons`. Not oscillation (no position flipped back), so not an owner fork: owner's standing word
+  2026-11-28 «Ти є технічний чоловік … це твоя робота» — technical review findings are the agent's.
+- Cost to reverse: low — contract text before the seal; a fifth round runs as usual.
+- CLOSED.
+
+## 2026-11-29 — plan-edit-more — slice decisions without an AC — AUTONOMOUS
+- `merge` лише рядків одного дня, проміжок усередині дня дозволено (Q5); частини `split` підряд, тієї самої тривалості
+  (Q6); оживлення кнопок лише після «ні», не після `PLAN_SHOWN` (Seam page); під відхиленою пропозицією «та сама
+  справа» над одним рядком оживляє її (`move`, спайк 3/3), а над двома — `add` 2/3, `move` 1/3 (Q7, відхід від J-5 S6
+  «каже справу → S2»: видимий у новому «Пропоную…» до запису). (Рішення про перевідкриття знято: calm-open
+  пропозиції при відкритті не показує — critic r10.) Усі —
+  двосторонні двері під «Так, будуй сам» (2026-11-27): мама бачить наслідок у новому «Пропоную…» до запису.
+- Cost to reverse: low — одне правило в `_edited` чи `revives` кожне, тести.
+- CLOSED.
+
+## 2026-11-29 — plan-edit-more — cold readers 1 and 2 (REVISE, REVISE) — AUTONOMOUS
+- Reader 1: AC-25 claimed while the spoken «А, так, записуй» showed «Думаю…» (sealed AC: «Записую…»). Fixed by the
+  reader's option A (technical): `message.js` `planYes` mirrors `plan_yes`, one shared phrase table
+  `tests/plan_yes_phrases.json`; revived «так» passes «Записати?» to `pressed`.
+- Reader 2: the guard «eval case: edit a part after split» was only in the Seam, not in the exit criterion. Added the
+  case («перенеси ту, що о 12-й, на 14-ту» over the post-split draft, judged by `applied`).
+- Cost to reverse: low — contract text before the seal (one page function and one eval case).
+- CLOSED. A third fresh cold reader follows (`stage.py route REVISE REVISE` → rerun).
+
+## 2026-11-29 — plan-edit-more — cold reader 3 (REVISE): corrupted Seam line — AUTONOMOUS
+- Reader 3 found Seam п. 2 broken mid-sentence («модель: x …») — the agent's own faulty edit script (a guard that
+  replaced the clause it was meant to check). Restored in full, plus the one open point it named: under a declined
+  proposal `new_command` writes no `passed_at` (the draft is already abandoned for `start`).
+- `stage.py route REVISE REVISE REVISE` says park. Not parked: owner's standing word 2026-11-28 (card 1711, «б»; «Ти є
+  технічний чоловік тут у нас … це твоя робота») — technical findings and loop breakers are the agent's; S1 was sealed
+  the same way (`REVISE REVISE REVISE PASS`). A fourth fresh cold reader follows.
+- Cost to reverse: low — contract text before the seal.
+- CLOSED.

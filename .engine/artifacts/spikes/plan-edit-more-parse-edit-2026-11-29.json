@@ -1,0 +1,1134 @@
+{
+ "total": {
+  "model": "gemini-3.5-flash-lite",
+  "right": 62,
+  "of": 66
+ },
+ "rows": [
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": 60,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "назви «Обід з Ганною»",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Обід з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "назви «Обід з Ганною»",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Обід з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "назви «Обід з Ганною»",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Обід з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перейменуй на зустріч з Ганною і Петром",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "зустріч з Ганною і Петром",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перейменуй на зустріч з Ганною і Петром",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "зустріч з Ганною і Петром",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перейменуй на зустріч з Ганною і Петром",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "зустріч з Ганною і Петром",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "прибери поїздку",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "прибери поїздку",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "прибери поїздку",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "прибери ту, що о 12-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "прибери ту, що о 12-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "прибери ту, що о 12-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "remove",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "це одна зустріч",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": null,
+    "op": "merge",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "це одна зустріч",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": null,
+    "op": "merge",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": [
+     1,
+     2
+    ],
+    "titles": null
+   }
+  },
+  {
+   "phrase": "це одна зустріч",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": null,
+    "op": "merge",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "це дві окремі",
+   "ok": false,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "split",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "це дві окремі",
+   "ok": false,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "split",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "це дві окремі",
+   "ok": false,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "split",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "В неділю з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "В неділю з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "В неділю з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "зустріч з Ганною в неділю о 15-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T15:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "зустріч з Ганною в неділю о 15-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T15:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "зустріч з Ганною в неділю о 15-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T15:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "Ні, з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "Ні, з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "Ні, з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "end",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "друга о 14-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T14:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "друга о 14-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T14:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "друга о 14-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 2,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T14:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "і ще в понеділок о 9-й лікар",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "і ще в понеділок о 9-й лікар",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": "2026-11-30",
+    "start_local": "2026-11-30T09:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "лікар",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "і ще в понеділок о 9-й лікар",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": "2026-11-30T09:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "що в мене завтра?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "що в мене завтра?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "що в мене завтра?",
+   "ok": true,
+   "got": {
+    "kind": "new_command",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": null,
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "з 11-ї до 14-ї",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": null,
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "перенеси на суботу о десятій",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-28",
+    "start_local": "2026-11-28T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "назви «Обід з Ганною»",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Обід з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "назви «Обід з Ганною»",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Обід з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "назви «Обід з Ганною»",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "rename",
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Обід з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "В неділю з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "зустріч з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "В неділю з 11-ї до 14-ї зустріч з Ганною",
+   "ok": false,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "Зустріч з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "В неділю з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T11:00:00",
+    "end_local": "14:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": "зустріч з Ганною",
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "зустріч з Ганною в неділю о 15-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T15:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "зустріч з Ганною в неділю о 15-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T15:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "зустріч з Ганною в неділю о 15-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-11-29",
+    "start_local": "2026-11-29T15:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "phrase": "додай задачу купити хліб",
+   "ok": true,
+   "got": {
+    "kind": "add",
+    "number": null,
+    "op": null,
+    "day": null,
+    "start_local": null,
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  }
+ ]
+}

@@ -867,7 +867,7 @@
   PASSED; у трасах під пропозицією крок `pending`, без `route`; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` на
   робочому — 0.
 
-## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (CODE COMPLETE — SMOKE PENDING)
+## Slice виходи з «Коли…?» і «Яку задачу додати?» — when-exits (DONE 2026-11-29)
 
 - Фіча f10-add-proposal, S3. Контракт `.engine/slices/when-exits.md`: чотири кола критика, кожне — нова технічна вада
   (змішана чернетка й I4, умова запису `_all_untimed`, застаріле питання, кнопка під `which_task`), усі виправлено;
@@ -910,7 +910,7 @@
   «Позначила … виконаною.»); траси `turn` з `text` «Видалити «Перевірка кнопок 86bb880»», «Зроблено «…»»;
   `smoke_access_shell.py` SMOKE PASSED; `WALKER_TOKEN` 0. Разом викладено відгук 006 (`680ab20`).
 
-## Slice перемальовування всіх карток і зайнятість — redraw-all (CODE COMPLETE — SMOKE PENDING)
+## Slice перемальовування всіх карток і зайнятість — redraw-all (DONE 2026-11-29)
 
 - Фіча f9-buttons, S3. Контракт `.engine/slices/redraw-all.md`: три кола критика (r1, r2 — технічні REVISE,
   виправлено; r3 — ESCALATE:PRODUCT_DECISION: вчорашня картка дня в розмові). Картка
@@ -929,9 +929,21 @@
   `reading` / `stopReading`, голос — зайнятість, `discard` у `voice_state.js`. Пін-тест перенесених функцій
   `tests/test_redraw_all_moves.py` (`bugfix.py pins`: проходить на `4fbe0c4`).
 - Supersede: agenda-card 5, row-press 1. Перевірка: 2204 pytest, 183 node, ruff, mypy чисті.
-- Smoke: `scripts/smoke_redraw_all.py` — після аудиту, Сонько.
+- Smoke 2026-11-29 (Сонько): на тегу `redraw-7072d18` — `smoke_when_exits.py` PASSED і `smoke_redraw_all.py` PASSED
+  (`~/sonko/done/2026-11-29-mamamemory-bug001-redraw-deploy.md`, `…-redraw-7072d18-smoke-again.md`; два перші збої —
+  вади самого скрипта смоуку, і в одному з них знайдено bug 001); eval exit 0 без регресій; робочий — `mamamemory-00072-prm`
+  на 100% (коміт `7072d18`: when-exits, redraw-all, bug 001); `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
 
 ## Bugfix 001-hour-question-loop — DONE 2026-11-29
 
 - Запис: `.engine/bugs/001-hour-question-loop.md`. «не знаю» під «О котрій годині …?» — те саме питання без кінця (живе на 00071).
 - Виправлено: відомий день без години — промах (приклад, далі «Записати в список задач до …»); сусід у `actions` (перенос події) — вихід правки. Доказ `bugfix.py prove` — PROVED; аудит PASS. Викладка — разом з redraw-all (Сонько).
+
+## Slice правки під пропозицією: назва, злиття, розділення, «ні» → жива — plan-edit-more (SEALED 2026-11-30)
+
+- Фіча f10-add-proposal, S2. Контракт `.engine/slices/plan-edit-more.md`: фаза 2 — 13 кіл критика (кожне — нова
+  технічна вада, усі закрито; запобіжник 4-го кола — AUTONOMOUS у escalations), фази 3–5 — 5, 3 і 4 кола; четверо
+  свіжих читачів (REVISE ×3 — AC-25 сказаного «так», випадок eval після `split`, власна вада правки рядка Seam; PASS),
+  печатка `REVISE REVISE REVISE PASS` за словом власника 2026-11-28 (картка 1711, «б»).
+- P-EDIT-MORE verified: спайк `poc/spike_plan_edit_more.py`, прогін 4 — 62/66 на `gemini-3.5-flash-lite`.
+- Далі: точка (a) тестування.
