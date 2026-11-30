@@ -1030,3 +1030,26 @@ one; do not reopen the old one in conversation.
   the same way (`REVISE REVISE REVISE PASS`). A fourth fresh cold reader follows.
 - Cost to reverse: low — contract text before the seal.
 - CLOSED.
+
+## 2026-11-30 — proposal-content — phase 2 circuit breaker (round 4+) — AUTONOMOUS
+- Rounds 1–5 on Seam + Decisions, each a different technical defect, each closed: one window for untimed tasks
+  (`named_end`), the report after a dropped connection (all tasks now in Tasks), the mode guard vs «додай» → week, the
+  wide read (narrow read per far task), and the week limit per J-5:176 (`from_add` per task). Not oscillation.
+  Owner's standing word 2026-11-28 (card 1711, «б») — technical findings are the agent's.
+- Cost to reverse: low — contract text before the seal.
+- CLOSED.
+
+## 2026-11-30 — proposal-content — slice decisions beyond J-5 — AUTONOMOUS
+- Q1a: «у списку задач: <назви>» і рядок «У цей час уже є …» — і в плануванні тижня (Build parameters f10, власник
+  2026-11-27, відповіді 2 і 4; journey тижня немає). Q3: подія, що з'явилась після показу, «так» не спиняє.
+- Cost to reverse: low — один умовний рядок у `_plan_text` / тексти; тести.
+- CLOSED.
+
+## 2026-11-30 — proposal-content — phase 3 / phase 5 rounds 4–6 — AUTONOMOUS
+- Phase 3: 6 rounds (I1 domain vs week plans and «вільний»; planning cannot see all-day events — moved to GoogleWork;
+  an invented failure reply removed; narrow read for every timed task past horizon; I1 scoped to placed tasks — PASS).
+  Phase 5: 5 rounds (eval guard for far dates — `when` / `plan_answer` seeds now, `parse_task` deferred with carriers in
+  the feature artifact and code comments; S4 → S5 contract). Each a different technical defect; owner's standing word
+  2026-11-28 (card 1711, «б»).
+- Cost to reverse: low — contract text before the seal.
+- CLOSED.

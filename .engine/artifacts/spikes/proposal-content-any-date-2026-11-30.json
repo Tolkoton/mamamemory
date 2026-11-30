@@ -1,0 +1,487 @@
+{
+ "total": {
+  "models": {
+   "parse_task": "gemini-3.5-flash-lite",
+   "parse_when": "gemini-3.8-flash",
+   "parse_edit": "gemini-3.5-flash-lite"
+  },
+  "right": 27,
+  "of": 30
+ },
+ "rows": [
+  {
+   "kind": "parse_task",
+   "phrase": "15 грудня о 10-й стоматолог",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Стоматолог",
+      "needs_time": true,
+      "start_local": "2026-12-15T10:00:00",
+      "day": "2026-12-15",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "15 грудня о 10-й стоматолог",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Стоматолог",
+      "needs_time": true,
+      "start_local": "2026-12-15T10:00:00",
+      "day": "2026-12-15",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "15 грудня о 10-й стоматолог",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Стоматолог",
+      "needs_time": true,
+      "start_local": "2026-12-15T10:00:00",
+      "day": "2026-12-15",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "5 січня о 14-й нотаріус",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Нотаріус",
+      "needs_time": true,
+      "start_local": "2027-01-05T14:00:00",
+      "day": "2027-01-05",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "5 січня о 14-й нотаріус",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Нотаріус",
+      "needs_time": true,
+      "start_local": "2027-01-05T14:00:00",
+      "day": "2027-01-05",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "5 січня о 14-й нотаріус",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Нотаріус",
+      "needs_time": true,
+      "start_local": "2027-01-05T14:00:00",
+      "day": "2027-01-05",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "через два тижні в понеділок о 9-й лікар",
+   "ok": false,
+   "got": {
+    "tasks": [
+     {
+      "title": "Лікар",
+      "needs_time": true,
+      "start_local": "2026-12-14T09:00:00",
+      "day": "2026-12-14",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "через два тижні в понеділок о 9-й лікар",
+   "ok": false,
+   "got": {
+    "tasks": [
+     {
+      "title": "Лікар",
+      "needs_time": true,
+      "start_local": "2026-12-14T09:00:00",
+      "day": "2026-12-14",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "через два тижні в понеділок о 9-й лікар",
+   "ok": false,
+   "got": {
+    "tasks": [
+     {
+      "title": "Лікар",
+      "needs_time": true,
+      "start_local": "2026-12-14T09:00:00",
+      "day": "2026-12-14",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "у суботу з 10-ї до 13-ї перукар",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Перукар",
+      "needs_time": true,
+      "start_local": "2026-11-28T10:00:00",
+      "day": "2026-11-28",
+      "duration_min": 180
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "у суботу з 10-ї до 13-ї перукар",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Перукар",
+      "needs_time": true,
+      "start_local": "2026-11-28T10:00:00",
+      "day": "2026-11-28",
+      "duration_min": 180
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "у суботу з 10-ї до 13-ї перукар",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Перукар",
+      "needs_time": true,
+      "start_local": "2026-11-28T10:00:00",
+      "day": "2026-11-28",
+      "duration_min": 180
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "20 грудня з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Зустріч з Ганною",
+      "needs_time": true,
+      "start_local": "2026-12-20T11:00:00",
+      "day": "2026-12-20",
+      "duration_min": 180
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "20 грудня з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Зустріч з Ганною",
+      "needs_time": true,
+      "start_local": "2026-12-20T11:00:00",
+      "day": "2026-12-20",
+      "duration_min": 180
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "20 грудня з 11-ї до 14-ї зустріч з Ганною",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Зустріч з Ганною",
+      "needs_time": true,
+      "start_local": "2026-12-20T11:00:00",
+      "day": "2026-12-20",
+      "duration_min": 180
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "завтра о 9-й аптека",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Аптека",
+      "needs_time": true,
+      "start_local": "2026-11-28T09:00:00",
+      "day": "2026-11-28",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "завтра о 9-й аптека",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Аптека",
+      "needs_time": true,
+      "start_local": "2026-11-28T09:00:00",
+      "day": "2026-11-28",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_task",
+   "phrase": "завтра о 9-й аптека",
+   "ok": true,
+   "got": {
+    "tasks": [
+     {
+      "title": "Аптека",
+      "needs_time": true,
+      "start_local": "2026-11-28T09:00:00",
+      "day": "2026-11-28",
+      "duration_min": null
+     }
+    ]
+   }
+  },
+  {
+   "kind": "parse_when",
+   "phrase": "15 грудня о 10-й",
+   "ok": true,
+   "got": {
+    "is_answer": true,
+    "day": "2026-12-15",
+    "start_local": "2026-12-15T10:00",
+    "end_local": null,
+    "from_now": false,
+    "others": []
+   }
+  },
+  {
+   "kind": "parse_when",
+   "phrase": "15 грудня о 10-й",
+   "ok": true,
+   "got": {
+    "is_answer": true,
+    "day": "2026-12-15",
+    "start_local": "2026-12-15T10:00",
+    "end_local": null,
+    "from_now": false,
+    "others": []
+   }
+  },
+  {
+   "kind": "parse_when",
+   "phrase": "15 грудня о 10-й",
+   "ok": true,
+   "got": {
+    "is_answer": true,
+    "day": "2026-12-15",
+    "start_local": "2026-12-15T10:00",
+    "end_local": null,
+    "from_now": false,
+    "others": []
+   }
+  },
+  {
+   "kind": "parse_when",
+   "phrase": "5 січня",
+   "ok": true,
+   "got": {
+    "is_answer": true,
+    "day": "2027-01-05",
+    "start_local": null,
+    "end_local": null,
+    "from_now": false,
+    "others": []
+   }
+  },
+  {
+   "kind": "parse_when",
+   "phrase": "5 січня",
+   "ok": true,
+   "got": {
+    "is_answer": true,
+    "day": "2027-01-05",
+    "start_local": null,
+    "end_local": null,
+    "from_now": false,
+    "others": []
+   }
+  },
+  {
+   "kind": "parse_when",
+   "phrase": "5 січня",
+   "ok": true,
+   "got": {
+    "is_answer": true,
+    "day": "2027-01-05",
+    "start_local": null,
+    "end_local": null,
+    "from_now": false,
+    "others": []
+   }
+  },
+  {
+   "kind": "parse_edit",
+   "phrase": "перенеси на 15 грудня о 10-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-12-15",
+    "start_local": "2026-12-15T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "kind": "parse_edit",
+   "phrase": "перенеси на 15 грудня о 10-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-12-15",
+    "start_local": "2026-12-15T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "kind": "parse_edit",
+   "phrase": "перенеси на 15 грудня о 10-й",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-12-15",
+    "start_local": "2026-12-15T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "kind": "parse_edit",
+   "phrase": "давай на 3 грудня",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-12-03",
+    "start_local": "2026-12-03T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "kind": "parse_edit",
+   "phrase": "давай на 3 грудня",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-12-03",
+    "start_local": "2026-12-03T10:00:00",
+    "end_local": "11:00",
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  },
+  {
+   "kind": "parse_edit",
+   "phrase": "давай на 3 грудня",
+   "ok": true,
+   "got": {
+    "kind": "edit",
+    "number": 1,
+    "op": "move",
+    "day": "2026-12-03",
+    "start_local": "2026-12-03T10:00:00",
+    "end_local": null,
+    "duration_min": null,
+    "not_before_local": null,
+    "title": null,
+    "numbers": null,
+    "titles": null
+   }
+  }
+ ]
+}
