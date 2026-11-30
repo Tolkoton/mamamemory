@@ -34,8 +34,9 @@ writes and commits it in their own terminal, or asks their operator to.
 | Changing a sealed contract | The owner's «так» under `reseal-contract` (board 308) | The same |
 | A deploy (`docker push/run`, `docker compose up`, release) | Ask-gated: the owner's command (engine-rules.md, «Permissions») | The same |
 | A data migration (alembic, `manage.py migrate`) | Ask-gated; editing a migration is hard-denied | The same |
+| A critic loop of `/plan-slice` that ends without a PASS (a phase at `stop`/`cap`, the cold-reader at its sixth objection) | The owner's: `stage.py exit` / `route --slug` print `owner` (board 213) | The agent decides, logs `stage.py decide` (AUTONOMOUS, with the rollback) and seals — unless an objection weighs ONE_WAY, DATA, SECURITY or MONEY or the contract has a deny-list sign (`cap_exit.py`) |
 
-Only the first row differs by stage: the other three are the owner's in both stages already, and
+Only the first and the last row differ by stage: the others are the same in both stages, and
 stay so. A product decision, a threshold and a one-way door go to the owner in both stages
 (Article 5; `/plan-slice`, `CRITIC_ESCALATE`): `stage.py route … ESCALATE:PRODUCT_DECISION` prints
 `owner`, a two-way category `rerun` (proposal 1787).

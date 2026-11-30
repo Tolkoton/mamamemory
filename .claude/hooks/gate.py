@@ -1485,6 +1485,54 @@ def settle_style(report: Report, root: Path, giving_up: bool) -> list[str]:
     return fresh
 
 
+# ------------------------------------------------------------------ board 419: a fixed escalation closes itself
+#
+# Measured in board 419: ten cards of the Stop gate's escalation since 2026-11-01 (mamamemory 901–907, thinkhow 903 and 904,
+# engine 903); every answer the owner gave was «так» — «зауваження gates прийнято або вже виправлено» — after the agent had
+# fixed the cause. When a later Stop gate passes on every file an escalation holds, the cause is fixed: the gate closes the
+# escalation itself (`closed_by: green`), writes it to the anomaly journal, and the question leaves blocked/ — at once in an
+# attended session, by the runner's sweep (`board.py gate-closed`) unattended. Nobody's word closes a red one: an escalation
+# whose files are not all green in one passing run stays the owner's question.
+
+def settle_green(root: Path, report: Report) -> list[str]:
+    """Close the open escalations whose every file this passing Stop gate checked; returns their stamps."""
+    if report.blocked:
+        return []
+    data = read_escalations(root)
+    checked = set(report.files)
+    closing = [e for e in data["open"] if isinstance(e, dict) and not e.get("waiting")
+               and e.get("files") and set(map(str, e["files"])) <= checked]
+    if not closing:
+        return []
+    data["open"] = [e for e in data["open"] if e not in closing]
+    data["closed"].extend(e | {"closed_utc": utc_now(), "closed_by": "green"} for e in closing)
+    try:
+        write_json(root / ESCALATIONS_REL, data)
+    except OSError as exc:
+        print(f"gate: cannot record the closed escalation in {ESCALATIONS_REL}: {exc}", file=sys.stderr)
+        return []
+    stamps = [str(e.get("stamp")) for e in closing]
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import mode
+
+        board = board_module()
+        tasks = board.Board(root / "tasks") if (root / "tasks").is_dir() else None
+        attended = not mode.unattended(root)[0]
+        for entry in closing:
+            moved = ""
+            path = tasks.tasks / "blocked" / Path(str(entry.get("task") or "")).name if tasks and entry.get("task") else None
+            if attended and tasks and path and path.is_file() and not any(board.read(path).answers):
+                moved = board.gate_done(tasks, path, "green", by="gates").relative_to(root).as_posix()
+            board.note(root, "gates (gate.py)", f"ескалацію gates {entry.get('stamp')} закрито без власника: Stop gate пройшов на всіх її файлах "
+                       f"({', '.join(map(str, entry.get('files') or []))[:300]})",
+                       "AUTONOMOUS (board 419): причину виправлено, overseer знову приймає роботу з цими файлами; "
+                       + (f"питання перенесено в `{moved}`" if moved else "питання з `blocked/` прибере runner"))
+    except (ImportError, OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        print(f"gate: the closed escalation was not told on the board: {exc}", file=sys.stderr)
+    return stamps
+
+
 def owner_answers(root: Path, transcript: str = "") -> list[str]:
     """Close every escalation whose question in tasks/blocked/ the owner answered «так», at once,
     and move the question to done/ (`board.py gate-answers`, the runner's list). Attended sessions
@@ -1844,6 +1892,11 @@ def finish_stop(report: Report, root: Path, session: str) -> tuple[str, dict[str
     if not report.blocked:
         write_count(root, session, 0)
         report.extra["stop"] = {"consecutive_blocks": 0, "max": limit, "escalated": False}
+        settled = settle_green(root, report)
+        if settled:
+            said = ("GATE: escalation " + ", ".join(settled) + " closed — this pass is green on every file it held (board 419); "
+                    "the owner is not asked")
+            told = {"systemMessage": told["systemMessage"] + "\n" + said if told else said}
         return "pass", told
     count = read_count(root, session) + 1
     escalated = count >= limit

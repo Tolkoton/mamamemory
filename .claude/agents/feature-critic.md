@@ -151,7 +151,8 @@ Verifiability here is partial. Use it in order; debate only what no check settle
 ## Verdicts — return EXACTLY ONE, on its own line
 
 - `FEATURE_CRITIC_PASS` — no surviving BLOCKING objection.
-- `FEATURE_CRITIC_REVISE: #<lens/move> — <single most important BLOCKING objection + fix>`
+- `FEATURE_CRITIC_REVISE: <N> blocking — #<lens/move of the first>` — EVERY BLOCKING objection is a row of
+  the objections table, with its evidence and fix (critic-core §1, §4; board 212).
 - `FEATURE_CRITIC_PREMISE_PROBE_REQUIRED: <JSON {claim, tracer_bullet, draft_quote}>`
 - `FEATURE_CRITIC_ESCALATE: <JSON {category, route_to: owner|master-architect, question, options, your_recommendation, evidence}>`
 - `FEATURE_CRITIC_WRONG_SCOPE: <correct level> — <one-line why>` (project → master-architect, single slice → slice-planner).

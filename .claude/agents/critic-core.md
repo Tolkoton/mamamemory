@@ -55,8 +55,24 @@ the architect's words are decisions.
   *decidable* (an observable, a check, or a clearly stronger argument settles it), (3)
   *in-scope* (this level, not above or below), (4) *marginal* (not a duplicate). Any
   false → **NON_BLOCKING_NOTE**. Notes go to an appendix; only BLOCKING fuels the loop.
-- **One verdict per run.** For a REVISE, exactly ONE BLOCKING objection — the single most
-  important — the rest as notes. Never chain blocks.
+- **Everything in one round** (board 212). For a REVISE, give EVERY BLOCKING objection you
+  find, in one answer, most important first — never one now and the next one next round. The VoI
+  gate and cite-or-prune hold for each. One verdict marker per run.
+- **Only evidence blocks.** A BLOCKING objection carries evidence in a form a script checks:
+  `path:line «text»` — the line it breaks (the draft, a contract, a goal, a journey), the text
+  really on that line; `cmd: <command> → <output>`; or `test: <a test name> fails`. Without one
+  it is a NON_BLOCKING_NOTE, whatever its weight — `critic_rounds.py` makes it one.
+- **Later rounds — only what is open and what changed.** From round 2 you get, besides the
+  artifact, a brief (`critic_rounds.py open` writes it): the earlier rounds' objections in the
+  critics' own words, each OPEN or CLOSED, and the diff since the last round — never the author's
+  reasoning (Art. 6 holds: you are fresh, and you judge the artifact). For every OPEN one, say
+  CLOSED, or OPEN with NEW evidence; the same objection again with nothing new ends the loop — it
+  becomes an open item, not another round. A NEW blocking objection only (a) in the changed text
+  or caused by the change, or (b) of high weight — a one-way door, data loss, security, money —
+  and in both cases with evidence. A round with no blocking left is a PASS.
+- **The cap is counted by the script.** The author opens every round with `critic_rounds.py
+  open` and records your answer with `critic_rounds.py record`; the script, not anyone's sense of
+  progress, says `pass`, `revise`, `stop` (a repeat) or `cap` (the last round the level allows).
 
 ## 2. Reasoning toolkit (shared set — but level-weighted)
 
@@ -88,7 +104,12 @@ it instead.
 
 1. **Inputs read** — what you were given; what you checked (maps / files / tools).
 2. **Moves & lenses applied** — which reasoning moves and which domain lenses fired.
-3. **Objections** — table: `id | move/lens | BLOCKING/NOTE | exact draft quote | the fix`.
-4. **Verdict** — exactly one marker (defined by your level).
+3. **Objections** — table, one row each, the cells exactly these (a script reads them):
+   `| id | move/lens | BLOCKING or NOTE | weight | exact draft quote | evidence | the fix |` —
+   weight `ONE_WAY`, `DATA`, `SECURITY`, `MONEY` or `—`; evidence in a form of §1 «Only evidence
+   blocks». From round 2, before it, the earlier objections:
+   `| R<round>.<n> | CLOSED or OPEN | new evidence, or same |` — a row for every OPEN one in the brief.
+4. **Verdict** — exactly one marker (defined by your level). A REVISE names the count of its
+   BLOCKING rows; the table, not the marker line, carries them.
 
 No preamble, no closing pleasantries.

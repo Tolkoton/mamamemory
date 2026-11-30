@@ -50,9 +50,10 @@ exception reads only: `review` takes the board from the work branch in origin (b
                                      cap — it waits, the runner does not park it; exit 1 otherwise
     board.py gate-answers            the gate's questions in blocked/ that the owner answered
                                      «так»: one `name<TAB>stamp<TAB>sha256` line each
-    board.py gate-done <name> <closed|absent|elsewhere>   such a task goes to done/ with its report
+    board.py gate-done <name> <closed|absent|elsewhere|green>   such a task goes to done/ with its report
     board.py gate-closed             the gate's questions in blocked/ that nobody answered and whose
-                                     escalation is closed already: one `name<TAB>stamp` line each
+                                     escalation is closed already: one `name<TAB>stamp<TAB>by` line each
+                                     (by: `green` — the gate closed it, board 419; else `elsewhere`)
     board.py gate-reject <name>      its answer is wiped and the question asked again
     board.py gate-hold               the stamp of an open gate escalation that covers all work (see
                                      A GATE ESCALATION HOLDS A TASK); prints nothing when there is none
@@ -76,11 +77,13 @@ exception reads only: `review` takes the board from the work branch in origin (b
     board.py action-reject <name>    its answer is wiped and the question asked again
     board.py park <NNN-name> <reason> [--detail N] [--stash SHA] [--wip BRANCH [--wip-remote NAME]]
                  [--verdicts FILE]   the runner gives up on a task, not on the board (see below)
-    board.py open-item --to <blocked|proposed|todo|done> --title T --what W [--question Q] [--do D]
+    board.py open-item --to <blocked|proposed|todo|done> --title T --what W [--question Q --reason R] [--do D]
                  [--key K] [--source WHO]
                                      something open becomes a task of the board (see AN OPEN ITEM);
                                      `todo` is the old name of `proposed` and lands there (A PROPOSAL);
-                                     prints its path; exit 1: no board, or nothing to ask
+                                     prints its path; exit 1: no board, or nothing to ask; exit 3:
+                                     refused — a question in blocked/ names --reason human | premise |
+                                     decision, and the agent's is not about the engine's process (board 419)
     board.py close-item --key K --why W
                                      the unanswered item with key K in blocked/ (or a proposal) settled
                                      itself: done/NNN-name/ with the reason in report.md; exit 1: none waits
@@ -145,7 +148,8 @@ saw. On «так» the runner runs owner_action.py, which updates patches and mi
 at a time, each checked by the full gate and committed on its own or rolled back.
 
 THE MAINTENANCE TASK (board 076). Once a week the runner puts `NNN-maintain-<date>.md` into todo/
-itself (`maintain-task`): a task that says to run `/maintain`. Not when one is already in todo/,
+itself (`maintain-task`): a task that says to run `/maintain` — and, when memory is due a clean-up, to
+do it (board 420). Not when one is already in todo/,
 doing/ or blocked/; not sooner than MAINTAIN_EVERY_DAYS (`.claude/project.env`; empty — 7, `0` —
 never) after the newest one, wherever it lies; and not in a project without the command
 `.claude/commands/maintain.md`.
@@ -329,6 +333,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hooks"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # this file is also loaded by path: its sibling is found from here
 import journal  # the anomaly journal: every session adds to its own file (board 739)
 import mode as mode_reader  # the one reader of the mode and of «nobody is watching» (board 097)
+import owner_question  # is it a question for the owner at all: the three reasons, the classes of the process (board 419)
 import task_classes  # a task's number: its class x 100 + its place in the class (board 401)
 
 PROPOSED = "proposed"  # tasks/proposed/: work somebody other than the owner found; nothing is taken from it (A PROPOSAL)
@@ -1150,13 +1155,16 @@ def rule_question(board: Board, ident: str, rule: str, why: str, origin: str, ad
 
 
 def open_item(board: Board, column: str, title: str, what: str, question: str = "", do: str = "",
-              key: str = "", source: str = "") -> Path | None:
+              key: str = "", source: str = "", reason: str = "") -> Path | None:
     """Something open as a task of the board (board 037): a question in blocked/, work as a proposal
     in proposed/ (`column` "proposed", or its old name "todo": only the owner puts work into todo/ —
     A PROPOSAL), or — settled already — a directory in done/ whose report is `do`. None when the
     project has no board or a question is asked without its text; the task that already carries
-    `key` when one is still in proposed/, todo/, doing/ or blocked/."""
+    `key` when one is still in proposed/, todo/, doing/ or blocked/. A question in blocked/ names its `reason`, one of
+    owner_question.ENGINE_REASONS (board 419: the three, or the engine's own `fuse`); without one nothing is written — the command line says why (`card_refusal`)."""
     column = PROPOSED if column == "todo" else column
+    if column == "blocked" and reason not in owner_question.ENGINE_REASONS:
+        return None
     title, what, question, do, key, source = (" ".join(part.replace("<!--", "<! --").split()) for part in (title, what, question, do, key, source))
     if not board.tasks.is_dir() or not title or (column == "blocked" and not question):
         return None
@@ -1176,6 +1184,7 @@ def open_item(board: Board, column: str, title: str, what: str, question: str = 
         "done": ("Нічого: пункт записано вже закритим. Чому — у `report.md` поруч.", "Уже готово."),
     }[column]
     text = (f"# {number} — {title}\n\nЗалежить від: —\nАудит потрібен: ні\n" + (f"Відкритий пункт: {key}\n" if key else "")
+            + (f"Причина питання: {reason} — {owner_question.ENGINE_REASONS[reason]}\n" if column == "blocked" else "")
             + f"\n## Що сталося\n{what or '(не записано)'}\n\n- Записано: {now}, {source or RUNNER}\n"
             + (PROPOSAL_NOTE if column == PROPOSED else "")
             + f"\n## Що зробити\n{work}\n\n## Готово, коли\n{ready}\n\n## Питання до власника\n"
@@ -1191,6 +1200,20 @@ def open_item(board: Board, column: str, title: str, what: str, question: str = 
         target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return target
+
+
+def card_refusal(column: str, title: str, what: str, question: str, reason: str, source: str) -> str:
+    """Why `open-item --to blocked` writes no card (board 419), or "": the reason is not one of the three, or the agent's
+    question is about the engine's own process (owner_question.judge_card). A card of the engine's own code (`--source hook …`,
+    `overseer …`, `runner` — the guarded files, board 724) is judged by its reason alone: its text is the engine's own, and what it asks is measured (tasks/done/419-…/report.md)."""
+    if column != "blocked":
+        return ""
+    if reason not in owner_question.REASONS:
+        return owner_question.judge_card(reason, question)[1]
+    if source.startswith(("hook", "overseer", RUNNER)):
+        return ""
+    ok, why = owner_question.judge_card(reason, f"{title} {what} {question}")
+    return "" if ok else why
 
 
 def close_item(board: Board, key: str, why: str) -> Path | None:
@@ -1299,12 +1322,12 @@ def gate_closed(board: Board, root: Path) -> list[str]:
     except (OSError, ValueError):
         return []
     rows = data.get("closed") if isinstance(data, dict) else None
-    closed = {str(e.get("stamp")) for e in rows if isinstance(e, dict)} if isinstance(rows, list) else set()
+    closed = {str(e.get("stamp")): str(e.get("closed_by") or "elsewhere") for e in rows if isinstance(e, dict)} if isinstance(rows, list) else {}
     lines: list[str] = []
     for path in board.files("blocked"):
         task = read(path)
         if task.gate in closed and not any(task.answers):
-            lines.append(f"{path.name}\t{task.gate}")
+            lines.append(f"{path.name}\t{task.gate}\t{closed[task.gate]}")
     return lines
 
 
@@ -1322,6 +1345,9 @@ def gate_done(board: Board, path: Path, outcome: str, by: str = "") -> Path:
     if outcome == "closed":
         changed = (f"Ескалацію gates {stamp} закрито за вашою відповіддю «так» ({now}, {by or 'runner'}). "
                    "Overseer знову приймає роботу з цими файлами.")
+    elif outcome == "green":
+        changed = (f"Ескалацію gates {stamp} закрили самі gates ({now}): наступний прогін Stop gate пройшов на всіх її файлах, тобто "
+                   "причину виправлено (board 419). Відповідати не треба; overseer знову приймає роботу з цими файлами.")
     elif outcome == "elsewhere":
         changed = (f"Ескалацію gates {stamp} закрито іншим шляхом — командою `gate.py --close-escalation` у терміналі, "
                    f"а не відповіддю на це питання. Питання більше нічого не питає, тому runner сам прибрав його з task board ({now}).")
@@ -1334,7 +1360,7 @@ def gate_done(board: Board, path: Path, outcome: str, by: str = "") -> Path:
     (target / "report.md").write_text(
         f"# Звіт: {path.stem}\n\n## Що змінилось для власника\n- {changed}\n\n"
         + (f"Цей звіт написав {by}, не агент" if by else "Цей звіт написав runner, не агент") + ": жодної роботи тут не було"
-        + (".\n" if outcome == "elsewhere" else ", лише ваша відповідь.\n"), encoding="utf-8")
+        + (".\n" if outcome in ("elsewhere", "green") else ", лише ваша відповідь.\n"), encoding="utf-8")
     return target
 
 
@@ -1553,10 +1579,13 @@ def maintain_task(board: Board, root: Path, today: date) -> Path | None:
 ## Що зробити
 Виконай `/maintain` (`.claude/commands/maintain.md`): звіт `.engine/maintain/{today.isoformat()}.md` — залежності,
 складність проти минулого звіту, гарячі місця, знімок «як було», борги термінових виправлень,
-черга уроків, пропозиції задач. Нічого не видаляй, не впорядковуй і не оновлюй.
+черга уроків, пропозиції задач. Нічого не видаляй, не впорядковуй і не оновлюй — крім одного: коли звіт каже
+«прибирання пам'яті: час», зроби чистку пам'яті сам (крок 2 `/maintain`) і закінчи її
+`python3 .claude/hooks/lesson_queue.py cleanup-done`.
 
 ## Готово, коли
 - Звіт догляду написано, і в `report.md` — його головне для власника.
+- Якщо прибирання пам'яті було на часі — його зроблено, і в `report.md` названо, що прибрано і чому.
 - Якщо є що оновити — задача в `blocked/` з питанням «Оновити ці N залежностей?» і рядком дії.
 
 ## Питання до власника
@@ -1926,7 +1955,7 @@ def main() -> int:
     commands.add_parser("gate-answers")
     gate_done_parser = commands.add_parser("gate-done")
     gate_done_parser.add_argument("name")
-    gate_done_parser.add_argument("outcome", choices=("closed", "absent", "elsewhere"))
+    gate_done_parser.add_argument("outcome", choices=("closed", "absent", "elsewhere", "green"))
     commands.add_parser("gate-closed")
     commands.add_parser("gate-reject").add_argument("name")
     commands.add_parser("owner-actions")
@@ -1963,6 +1992,8 @@ def main() -> int:
     item_parser.add_argument("--do", default="", help="proposed: what to do; done: why it is settled (the report)")
     item_parser.add_argument("--key", default="", help="the item's own name: a second call with it returns the task still open")
     item_parser.add_argument("--source", default="агент", help="who writes: агент (default), hook <name>, overseer")
+    item_parser.add_argument("--reason", default="", choices=("", *owner_question.REASONS),
+                             help="--to blocked: why only the owner can answer (board 419) — " + "; ".join(f"{k}: {v}" for k, v in owner_question.REASONS.items()))
     close_parser = commands.add_parser("close-item")
     close_parser.add_argument("--key", required=True)
     close_parser.add_argument("--why", required=True, help="why it is settled without the owner (the report)")
@@ -2072,7 +2103,11 @@ def main() -> int:
         print(board.shown(parked))
         return 0
     if args.command == "open-item":
-        item = open_item(board, args.to, args.title, args.what, args.question, args.do, args.key, args.source)
+        refused = card_refusal(PROPOSED if args.to == "todo" else args.to, args.title, args.what, args.question, args.reason, args.source)
+        if refused:
+            print(f"REFUSED (board 419): {refused}", file=sys.stderr)
+            return 3
+        item = open_item(board, args.to, args.title, args.what, args.question, args.do, args.key, args.source, args.reason)
         if item is None:
             print("no task written: the project has no tasks/ directory, the title is empty, or --to blocked came without --question", file=sys.stderr)
             return 1

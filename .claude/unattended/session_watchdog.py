@@ -66,6 +66,10 @@ the entry, so a question repeated after a compaction is not a new wake. A wake t
 for it after a background `sleep 70`: for 60 s after a keystroke Claude Code counts the terminal as attended and the
 tool answers «Not sent because you're active in this terminal» (seen live in the run of board 607).
 
+Board 423 — under all the named reasons, one check that does not care about the reason (stall_check.py): for the
+engine and every project, work that can move and no movement for --stall-after-min (30) → a wake, then a request to
+the operator with the exact restart command, then one line to the owner; once each per stall.
+
 The newest transcript is taken as the live one: the entrypoint does not tell a live session from a
 `claude -p` run (the remote-control child writes "sdk-cli" too), so in a project where the board
 runner also works the newest may be the runner's (docs/session-watchdog.md, «Limits»). Exit 0 when every watch was read, 1 when a `tmux send-keys`
@@ -446,6 +450,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--projects", type=Path, default=default_projects(), metavar="FILE",
                         help="one project path a line: their board runners waiting for the owner are said (board 606)")
     parser.add_argument("--runner-after-min", type=float, default=RUNNER_AFTER_MIN)
+    parser.add_argument("--stall-after-min", type=float, default=30.0,
+                        help="work that can move and no movement this long: the general check's first rung (board 423)")
+    parser.add_argument("--stall-wake-min", type=float, default=10.0,
+                        help="after a wake with no movement this long, the operator is asked to restart (board 423)")
+    parser.add_argument("--stall-owner-min", type=float, default=30.0,
+                        help="after the operator's request with no movement this long, the owner is told (board 423)")
     parser.add_argument("--deliver-seconds", type=float, default=DELIVER_SECONDS,
                         help="how long a typed line may take to appear in the transcript before it counts as not arrived (board 607)")
     args = parser.parse_args(argv)
@@ -787,6 +797,8 @@ def main(argv: list[str]) -> int:
         save_state(args.state, state)
     watches = {Path(p).expanduser().resolve(): n for n, _, p in (w.partition("=") for w in args.watch)}
     failed = runner_side(args, watches, now, state) or failed
+    import stall_check  # board 423: under the named reasons, one check that does not care about the reason
+    failed = stall_check.stall_side(args, watches, now, state) or failed
     return 1 if failed else 0
 
 

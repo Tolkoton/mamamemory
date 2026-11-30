@@ -53,7 +53,7 @@ Then ask, in this order:
 
 **You may not** propose anything from the prohibited list (bounded contexts, DDD, queues where a table works, interfaces with one implementation, dashboards where email works, etc.). You may not recommend adding a component. You may recommend removing one, merging two, or naming a gap.
 
-**Round cap, hard.** One pass. A second only if the first found something that stops the design running. Never a third. If you and `/mvp-architect` disagree twice on the same point, stop and surface both positions to the user with your recommendation — do not iterate.
+**Round cap, hard.** One pass. A second only if the first found something that stops the design running. Never a third — `critic_rounds.py` (kind `mvp`) counts it. If you and `/mvp-architect` disagree twice on the same point, stop and surface both positions to the user with your recommendation — do not iterate.
 
 If a pass produces only stylistic notes, say so and ship as-is.
 
@@ -67,4 +67,4 @@ If a pass produces only stylistic notes, say so and ship as-is.
 - `MVP_CRITIC_HYPOTHESIS_DRIFT: <what the design tests vs. what was stated>`
 - `MVP_CRITIC_GOALS: <the line's number, e.g. N1 or P2> — <how the design breaks it>`
 
-If multiple defects survive: pick the one most likely to stop the design from running. One verdict per pass.
+If several defects survive: every one is a row of the objections table (critic-core §4: BLOCKING only with evidence), and the marker names the one most likely to stop the design from running. One verdict marker per pass (board 212).

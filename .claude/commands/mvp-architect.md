@@ -21,7 +21,10 @@ goals. If `python3 .claude/hooks/goals.py status` says there is a document the o
 read `.engine/goals.md`: the hypothesis must serve one of its goals, the slice must not do
 what a non-goal rules out, and the design ends with a short `## Звірка з цілями` (which G it
 serves, which N and C lie near). Pass the document to the `mvp-critic` with the design. No
-document: design as below and say nothing about it.
+document: design as below and say nothing about it. Each critic pass opens with `python3
+.claude/hooks/critic_rounds.py open mvp <the design file>` (the brief goes to the critic) and closes
+with `… record mvp <the design file> --answer <its answer>`: the script keeps the cap of two passes
+and reads every objection of a pass at once (board 212).
 
 ## Design rule
 

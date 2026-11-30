@@ -149,10 +149,14 @@ model, and a third round on the same plan has never paid for itself).
 draft = YOU (as architect) draft decompose, then contracts, then sequence
         — read the maps + existing slices READ-ONLY; write ONLY the feature draft;
           NEVER code, NEVER a slice's internal plan (that's the slice-planner's job)
-for round in (1, 2):
-  # Spawn the critic fresh; pass ONLY {phase: plan, draft, feature_frame, slug}. Stay blind.
+for round in (1, 2):   # the script counts them (board 212)
+  brief = `python3 .claude/hooks/critic_rounds.py open feature <the feature draft>`
+  # Spawn the critic fresh; pass ONLY {phase: plan, draft, feature_frame, slug, brief}. Stay blind.
   # feature_frame carries the text of .engine/goals.md when there is an approved one.
-  verdict = Task(agent="feature-critic", input={phase: "plan", draft, feature_frame, slug})
+  verdict = Task(agent="feature-critic", input={phase: "plan", draft, feature_frame, slug, brief})
+  route = `python3 .claude/hooks/critic_rounds.py record feature <the feature draft> --answer <its answer>`
+  # `pass` / `revise` are the two cases below; `stop` or `cap` → the end of the loop below;
+  # `other <marker>` → the marker's case.
   case verdict:
     FEATURE_CRITIC_WRONG_SCOPE →
         STOP. Tell the owner this isn't a feature; name the level (master-architect for
@@ -168,8 +172,8 @@ for round in (1, 2):
     FEATURE_CRITIC_PASS →
         break.        # convergence: the critic finds no surviving BLOCKING objection
     FEATURE_CRITIC_REVISE →
-        revise the draft: resolve the BLOCKING objection, and every NOTE marked must-fix;
-        the other NOTEs go to the artifact's appendix.
+        revise the draft: resolve EVERY BLOCKING objection the route prints, and every NOTE
+        marked must-fix; the other NOTEs go to the artifact's appendix.
 # A probe or an escalation is an ANSWER to a round, not a free extra round: the next critic
 # call after it is round 2, and there is no round 3.
 if round 2 did not end in FEATURE_CRITIC_PASS:

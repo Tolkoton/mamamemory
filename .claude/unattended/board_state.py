@@ -12,8 +12,9 @@ a row made no commit, and what every attempt reported as its cost.
                                                              prints `limit` when the session only
                                                              answered with a usage-limit notice,
                                                              `auth` when it only said that claude
-                                                             is logged out, `failed` when it ended
-                                                             in an error within seconds (board 411)
+                                                             is logged out, `outage` when it ended in an
+                                                             error with no token (board 424), `failed` when
+                                                             it ended in an error within seconds (board 411)
     board_state.py <state-dir> rebudget <task>               what is spent so far no longer counts
                                                              against the cap (the owner answered a
                                                              task parked for its budget)
@@ -25,8 +26,13 @@ a row made no commit, and what every attempt reported as its cost.
                                                              the notice's reset plus a margin —, else
                                                              `<owner-default> owner-limit` for the limit only
                                                              the owner lifts, else `<default>` (board 417)
+    board_state.py <state-dir> outage-wait <task> <pause> <window>
+                                                             after `auth` or `outage` (board 424): `<pause> until=<UTC>`,
+                                                             or `over <minutes>` once it has lasted <window> seconds
     board_state.py <state-dir> finish <task> <outcome>       done | blocked: close the entry
     board_state.py <state-dir> forget <task>                 the next attempt starts a fresh conversation
+    board_state.py <state-dir> restall <task>                the task reached STALL_ATTEMPTS: `retry` (count reset,
+                                                             fresh conversation; once) or `park` (board 419)
     board_state.py <state-dir> hollow <output> <seconds>     why the session in <output> did no work —
                                                              `error`, `no-output`, `one-turn`, `seconds` —
                                                              or nothing (board 410)
@@ -68,6 +74,21 @@ nothing. `record` does not count such an attempt — no output at all, or `is_er
 in `attempts_without_commit`, up to FAILED_RETRIES in a row (`failed_in_row`; the one after counts as
 before, so a session that always fails still parks); the second in a row also drops the conversation,
 so the next try is a fresh one. A long session that ends in an error did work, and counts.
+
+A SESSION WITH NO TOKEN IS NOT AN ATTEMPT (board 424). On 2026-11-29 from 21:35 to 21:46 UTC every session died in a second:
+`is_error`, `usage` all zero, «Failed to authenticate: this login reached its time limit…». The three such errors FAILED_RETRIES
+let through were followed by three that counted, and 420, 608 and 213 were parked with the owner's question; at 21:46:51 the
+login came back by itself. Over November 11 cards were parked so (tasks/done/424-no-token-failure-is-not-an-attempt/report.md). `record` now judges the class,
+not the words: an error in which the model got no token is `auth` (with the words of a login, LOGGED_OUT) or `outage`
+(the rest) — never counted, never `failed`; `outage_since` holds the first of the run, and `outage-wait` tells the runner
+to sleep and try again or, past the window, to stop once. A session that used tokens and committed nothing counts as before.
+
+A STALL GETS ONE FRESH TRY (board 419). Of the eleven `no-commit` cards since 2026-11-01 ten were not the task's: a session
+that failed at once (411), a limit notice the runner did not read (417), and six tasks parked in one night because the runner
+was started with a PATH that had no `claude` (`board-runner.sh` now stops the board on that, board 419). The owner answered
+every one «повторити». `restall` is what the runner asks when a task reaches STALL_ATTEMPTS: the first time it answers
+`retry` — the counter back to 0 and a fresh conversation, the runner writes it to the anomaly journal and goes on; after
+that `park`, and the card is asked as before.
 """
 
 from __future__ import annotations
@@ -107,13 +128,19 @@ RESET_MARGIN_SECONDS = 180
 RESET_MAX_SECONDS = 8 * 24 * 3600
 # What a logged-out claude answers instead of working (premise PR-board-07: the wording is taken
 # from the CLI's messages, not from a live logged-out run). Not the task's fault and not an attempt.
-LOGGED_OUT = re.compile(r"please run /login|invalid api key|not logged in|authentication_error|OAuth token (?:has expired|has been revoked|revoked)",
+# Board 424 adds the words of 2026-11-29 21:35–21:46 UTC (.claude/state/board/logs/420-memory-cleanup-by-runner-8.json):
+# «Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` …».
+LOGGED_OUT = re.compile(r"please run /login|invalid api key|not logged in|authentication_error|OAuth token (?:has expired|has been revoked|revoked)"
+                        r"|failed to authenticate|login reached its time limit|run `?claude auth login|claude setup-token",
                         re.IGNORECASE)
 NOTICE_MAX_CHARS = 400
 # A FAILED SESSION (board 411): an attempt that ended in an error of the API or of the session within this
 # time did no work; up to FAILED_RETRIES of them in a row are not the task's attempts (STALL_ATTEMPTS).
 FAILED_MAX_MS = 60_000
 FAILED_RETRIES = 3
+# A STALL GETS ONE FRESH TRY (board 419): how many times a task that reached STALL_ATTEMPTS starts again before it parks.
+# BOARD_STALL_RETRIES overrides it (0: the park at once, as before board 419).
+STALL_RETRIES = int(os.environ.get("BOARD_STALL_RETRIES", "1")) if os.environ.get("BOARD_STALL_RETRIES", "1").isdigit() else 1
 
 
 def now() -> str:
@@ -214,6 +241,37 @@ def limit_wait(found: JsonObj, default: int, owner_default: int, at: datetime | 
     return default, ""
 
 
+# A SESSION WITH NO TOKEN IS NOT AN ATTEMPT (board 424): `usage` of the session's own call, the fields that count tokens.
+TOKEN_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
+def no_tokens(payload: JsonObj | None) -> bool:
+    """The session ended in an error and the model got not one token: `is_error` and every token field of `usage` zero.
+    `usage` is this call's (420-memory-cleanup-by-runner-8.json: usage all 0 beside total_cost_usd 3.59, the
+    conversation's running total). No `usage` at all decides nothing — the attempt is judged as before."""
+    if payload is None or not payload.get("is_error"):
+        return False
+    usage = payload.get("usage")
+    if not isinstance(usage, dict) or not any(field in usage for field in TOKEN_FIELDS):
+        return False
+    try:
+        return sum(int(usage.get(field) or 0) for field in TOKEN_FIELDS) == 0
+    except (TypeError, ValueError):
+        return False
+
+
+def outage_wait(found: JsonObj, pause: int, window: int, at: datetime | None = None) -> str:
+    """After an `auth` or `outage` attempt (board 424): `<pause> until=<UTC>` — sleep and try again —, or `over <minutes>`
+    once the outage has lasted `window` seconds since its first attempt (`outage_since`): the runner stops as for a
+    logged-out claude, with one question."""
+    current = at or datetime.now(UTC)
+    since = stamped(found.get("outage_since")) or current
+    lasted = (current - since).total_seconds()
+    if lasted >= window:
+        return f"over {int(lasted // 60)}"
+    return f"{pause} until={(current + timedelta(seconds=pause)).strftime(STAMP)}"
+
+
 def is_logged_out(payload: JsonObj | None, text: str) -> bool:
     if payload is None:
         return bool(LOGGED_OUT.search(text[:2000]))
@@ -230,14 +288,16 @@ def cost_of(attempts: list[JsonObj]) -> float:
 
 
 def record(found: JsonObj, output: Path, committed: bool) -> str:
-    """Book one attempt. Returns `limit`, `auth` or "" — the first two are not the task's attempts."""
+    """Book one attempt. Returns `limit`, `auth`, `outage`, `failed` or "" — all but "" are not the task's attempts."""
     payload, text = read_output(output)
     limit = is_limit_notice(payload, text)
     auth = not limit and is_logged_out(payload, text or read_output(output.with_name(output.name + ".err"))[1])
+    # Board 424: an error with no token is not the task's, whatever its words; with words of the login it is `auth`.
+    outage = not limit and not auth and no_tokens(payload)
     reported = (payload or {}).get("total_cost_usd", 0.0)
     session = str((payload or {}).get("session_id") or "")
     found["attempts"].append({
-        "utc": now(), "session_id": session, "committed": committed, "limit": limit, "auth": auth,
+        "utc": now(), "session_id": session, "committed": committed, "limit": limit, "auth": auth, "outage": outage,
         "reported_usd": float(reported) if isinstance(reported, (int, float)) else 0.0,
         "output": output.name,
     })
@@ -251,7 +311,18 @@ def record(found: JsonObj, output: Path, committed: bool) -> str:
     # attempt starts a fresh conversation rather than resuming one that may not exist.
     found["session_id"] = session
     found["cost_usd"] = cost_of(found["attempts"])
-    failed = not committed and not limit and not auth and session_failed(payload, text)
+    if auth or outage:   # board 424: the outage's clock starts at its first attempt and ends with any other attempt
+        found.setdefault("outage_since", found["attempts"][-1]["utc"])
+        retried = int(found.get("outage_in_row", 0))
+        found["outage_in_row"] = retried + 1
+        if retried:   # a second in a row: the next try is a fresh conversation («No conversation found» has no token either)
+            found["session_id"] = ""
+        if committed:
+            found["attempts_without_commit"] = 0
+        return "auth" if auth else "outage"
+    found.pop("outage_since", None)
+    found.pop("outage_in_row", None)
+    failed = not committed and not limit and session_failed(payload, text)
     retried = int(found.get("failed_in_row", 0))
     found["failed_in_row"] = retried + 1 if failed else 0
     found["attempts"][-1]["failed"] = failed
@@ -261,9 +332,9 @@ def record(found: JsonObj, output: Path, committed: bool) -> str:
         if retried:   # failed twice in a row: the next try is a fresh conversation, not the one that keeps failing
             found["session_id"] = ""
         return "failed"
-    elif not limit and not auth:
+    elif not limit:
         found["attempts_without_commit"] = int(found["attempts_without_commit"]) + 1
-    return "limit" if limit else "auth" if auth else ""
+    return "limit" if limit else ""
 
 
 def session_failed(payload: JsonObj | None, text: str) -> bool:
@@ -490,6 +561,11 @@ def main(argv: list[str]) -> int:
         pass
     elif command == "forget":
         found["session_id"] = ""
+    elif command == "restall":
+        retried = int(found.get("restalls", 0))
+        if retried < STALL_RETRIES:
+            found.update(restalls=retried + 1, attempts_without_commit=0, session_id="")
+        print("retry" if retried < STALL_RETRIES else "park")
     elif command == "rebudget":
         found["budget_from"] = float(found["cost_usd"])
     elif command == "record" and len(rest) == 3:
@@ -502,6 +578,9 @@ def main(argv: list[str]) -> int:
     elif command == "limit-wait" and len(rest) == 3:
         seconds, why = limit_wait(found, int(rest[1]), int(rest[2]))
         print(f"{seconds} {why}".rstrip())
+        return 0
+    elif command == "outage-wait" and len(rest) == 3:
+        print(outage_wait(found, int(rest[1]), int(rest[2])))
         return 0
     elif command == "finish" and len(rest) == 2:
         found["outcome"], found["finished_utc"] = rest[1], now()

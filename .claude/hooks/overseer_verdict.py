@@ -854,7 +854,7 @@ def board_item(root: Path, item: str, blocked_on: str, evidence: str) -> str | N
             board.Board(root / "tasks"), "blocked", f"Overseer відклав юніт: {item}",
             f"Юніт `{item}` відкладено до рішення власника: {one_line(blocked_on)}. Докази: `{one_line(evidence)}`; вердикти — у ledger: `python3 .claude/hooks/journal.py show ledger`.",
             "Що робити з цим юнітом далі? Будь-яка відповідь — вказівка агентові (наприклад: повторити audit, прийняти як є, переробити).",
-            key=item, source="hook overseer-а (overseer_stop.py)")
+            key=item, source="hook overseer-а (overseer_stop.py)", reason="fuse")   # board 419: the engine's own fuse
         return task.relative_to(root).as_posix() if task else None
     except (ImportError, OSError, ValueError, TypeError, KeyError, AttributeError):
         return None

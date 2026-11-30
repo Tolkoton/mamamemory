@@ -604,7 +604,7 @@ def digest(root: Path) -> str:
     due = cleanup_due(root)
     if due:
         lines.append(
-            f"MEMORY CLEAN-UP DUE ({due}): run the clean-up protocol — triage the whole queue, prune uncited or "
+            f"MEMORY CLEAN-UP DUE ({due}; the weekly /maintain task does it — this is the fallback): run the clean-up protocol — triage the whole queue, prune uncited or "
             "stale entries of .engine/overseer/MEMORY.md and .engine/rules.md (.claude/skills/self-learning-orchestrator/"
             "triggers/periodic-maintenance.md), then `python3 .claude/hooks/lesson_queue.py cleanup-done`."
         )

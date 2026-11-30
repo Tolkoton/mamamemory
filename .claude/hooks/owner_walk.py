@@ -203,7 +203,8 @@ def _ask(root: Path, board: Any, unit: str, text: str, sha: str) -> Path | None:
                 "Порада: «так», лише якщо кожен крок був таким, як у картці.")
     item: Path | None = board.open_item(board.Board(root / "tasks"), "blocked", f"Прохід власника {unit}",
                            f"Функції збудовано, автоматичні сценарії пройдено; наступна функція чекає вашого проходу (board 412). "
-                           f"Картка: `{WALKS_REL}/{unit}.md`.", question=question, key=f"walk-{unit}-{sha[:12]}", source="owner_walk.py")
+                           f"Картка: `{WALKS_REL}/{unit}.md`.", question=question, key=f"walk-{unit}-{sha[:12]}", source="owner_walk.py",
+                           reason="human")   # board 419: only the owner walks it on the phone
     if item is None:
         return None
     task = item.read_text(encoding="utf-8")

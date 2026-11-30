@@ -41,26 +41,30 @@ consult the playbook for this stage → which patterns fit this situation, and w
         premature for this project's stated scale (cite the entries you used)
 draft = the stage proposal: the design + a Mermaid diagram + a plain-language
         explanation + the ≥2 alternatives you weighed and why this one
-ratifications = []; objections_seen = []
-loop:
+ratifications = []
+loop:   # at most three rounds a draft, counted by the script (board 212)
+  brief   = `python3 .claude/hooks/critic_rounds.py open master <the stage's draft file>`
   verdict = Task(agent="master-critic", input={phase, draft, product_frame, journal, maps})
+            # draft = the draft file and, beside it, the brief's path (the earlier objections, the diff)
             # product_frame = the text of .engine/goals.md, whole
             # journal = .engine/goals/interview.md, the owner's verbatim answers (not your reasoning)
-  case verdict:
-    MASTER_CRITIC_WRONG_SCOPE  → this is one feature; hand to /feature-architect; stop.
-    MASTER_CRITIC_POC_REQUIRED → build the PoC (smallest program exercising the property
+  route   = `python3 .claude/hooks/critic_rounds.py record master <the draft file> --answer <its answer>`
+  case route:
+    other WRONG_SCOPE  (MASTER_CRITIC_WRONG_SCOPE)  → this is one feature; hand to /feature-architect; stop.
+    other POC_REQUIRED (MASTER_CRITIC_POC_REQUIRED) → build the PoC (smallest program exercising the property
         at representative scale). passes → premise `verified` in the log; continue.
         fails → premise `falsified`, propagate (Art. 8), redraft.
-    MASTER_CRITIC_RATIFY       → COLLECT the one-way-door decision (do not interrupt yet);
+    other RATIFY       (MASTER_CRITIC_RATIFY)       → COLLECT the one-way-door decision (do not interrupt yet);
         continue critiquing.
-    MASTER_CRITIC_REVISE       → if the objection is one already in objections_seen → oscillation:
-                                   stop and revisit the base (below);
-                                 if resolving it would add a mechanism with no row in the
-                                   traceability matrix → divergence: remove the element or move it
-                                   to «## Пропозиції» — never strengthen it;
-                                 else revise to resolve the one BLOCKING objection.
-                                 objections_seen += [the objection]
-    MASTER_CRITIC_PASS         → break.
+    revise (MASTER_CRITIC_REVISE) → for each objection the route prints: if resolving it would add a
+                                   mechanism with no row in the traceability matrix → divergence:
+                                   remove the element or move it to «## Пропозиції» — never strengthen
+                                   it; else revise to resolve it. ALL of them in this one revision.
+    stop                       → oscillation (the script saw an objection come back with no new
+                                   evidence): stop and revisit the base (below).
+    cap                        → round 3 still blocking: the open items go into the owner's review of
+                                   the stage below, with the critic's words, as decisions to make.
+    pass (MASTER_CRITIC_PASS)  → break.
   python3 .claude/hooks/goals.py trace   # after every round: the count of elements outside
                                          # «Пропозиції» shows whether the round added mechanisms
 # then the guardian (the agent `business-analyst`, mode `guardian`), then the owner's review.
@@ -74,9 +78,11 @@ ratified one-way door.
 ```
 
 Convergence is the critic's PASS **plus** the owner's approval — never friction (Art. 3), and never a
-round number. The loop runs to PASS; it stops to revisit the base on a condition only:
-**oscillation** (the same objection comes back) or **divergence** (fixing an objection would add a
-mechanism that has no row in the matrix). Revisiting the base means rereading the goals line the
+round number. The loop runs to PASS within three rounds a draft (`critic_rounds.py`, board 212: the
+critic gives every blocking objection at once, and later rounds judge only what is open and what
+changed); it stops to revisit the base on a condition only: **oscillation** (the same objection comes
+back — the script's `stop`) or **divergence** (fixing an objection would add a mechanism that has no
+row in the matrix); at the cap the open items go to the owner's review. Revisiting the base means rereading the goals line the
 element claims to serve, with the guardian if needed — not one more round. Unattended, an endless
 loop is stopped by `BOARD_MAX_USD`, as everywhere (P6 of the engine).
 

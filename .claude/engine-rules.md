@@ -19,7 +19,7 @@ disabling one, the contract's fingerprint) and `unattended.md` (the mode file, p
   `merge`, `cherry-pick`, `revert`; `gh pr create/merge`, `gh release`; an install outside the
   project (`pip`, `pipx`, `gem install`, `-g`); migrations (alembic, `manage.py migrate`);
   `docker push/run`, `docker compose up`. Unattended, never invoke one (nobody answers): put it
-  on the board (`board.py open-item --to blocked`: command, what waits, question) and continue.
+  on the board (`board.py open-item --to blocked --reason human`: command, what waits, question) and continue.
   Cloud on `CLOUD_COMMIT_POLICY="session-branch"`: its own `claude/` branch to `origin` goes unasked.
 - **Hard-denied** whatever the instruction: deleting `/`, `~` or `$HOME`; force pushes,
   `git reset --hard origin*`, history rewriting, `git clean -fdx`; reading or editing `.env`,

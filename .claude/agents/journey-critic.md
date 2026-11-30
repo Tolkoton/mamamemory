@@ -72,6 +72,7 @@ of what a person sees or hears.
 ## Verdicts — return exactly one
 
 - `JOURNEY_CRITIC_PASS` — no surviving BLOCKING objection.
-- `JOURNEY_CRITIC_REVISE: #<lens> — <the single most important BLOCKING objection, the quoted step, the fix>`
+- `JOURNEY_CRITIC_REVISE: <N> blocking — #<lens of the first>` — EVERY BLOCKING objection is a row of the
+  objections table, each with its quoted step, its evidence and its fix (critic-core §1, §4; board 212).
 - `JOURNEY_CRITIC_OWNER: <the question only the owner can answer — a must-be, a threshold — with options and your advice>`
 - `JOURNEY_CRITIC_WRONG_SCOPE: <level>` — the draft is architecture (→ /master-architect) or goals (→ /business-analyst).

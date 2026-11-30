@@ -199,7 +199,8 @@ let a one-way door commit without the owner.
 
 - `MASTER_CRITIC_PASS` — no surviving BLOCKING objection (a Type-1 decision still needs
   RATIFY before it commits; PASS is "no critic objection", not "ratified").
-- `MASTER_CRITIC_REVISE: #<lens/move> — <single most important BLOCKING objection + fix>`
+- `MASTER_CRITIC_REVISE: <N> blocking — #<lens/move of the first>` — EVERY BLOCKING objection is a row of
+  the objections table, with its evidence and fix (critic-core §1, §4; board 212).
 - `MASTER_CRITIC_POC_REQUIRED: <JSON {claim, poc, draft_quote}>` — PoC the tech premise: `poc` says
   what to measure and show, never a pass/fail threshold the goals do not name.
 - `MASTER_CRITIC_RATIFY: <JSON {decision, type:"one-way", options:[...], your_recommendation, strongest_case_each, evidence}>` — owner ratifies a one-way door.

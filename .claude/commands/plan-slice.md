@@ -38,8 +38,12 @@ legitimate interruption. Concretely:
 - **`CRITIC_PREMISE_PROBE_REQUIRED`** — run the probe yourself if it is a
   ≤15-minute spike (Art. 1). Only park if the probe needs a credential, a real
   external system, or a human.
-- **4-round oscillation** — still a circuit breaker, still fires. Park the phase
-  with both positions recorded; do not `AskUserQuestion` into an empty room.
+- **4-round oscillation** — still a circuit breaker, still fires, but it is not the
+  owner's question (board 419): a loop of new technical objections goes on past round 4
+  (`critic_rounds.py` says `revise`; log an AUTONOMOUS entry) up to round 8. At `stop` or
+  the final `cap`, `stage.py exit` routes by the door (board 213): `decide` — act on your own
+  recommendation, `stage.py decide`, go on; `owner` — an objection of weight ONE_WAY, DATA,
+  SECURITY or MONEY, a deny-list sign in the draft, stage `production`: park it (`--reason decision`).
 
 **What still parks and waits in both modes:** a genuine one-way door — money, a
 real external system, irreversible data, a published contract. Article 5 is not
@@ -131,10 +135,17 @@ draft = YOU (as planner) draft this phase's section
         — write ONLY into the in-progress artifact draft; NEVER src/ or tests/
 
 loop:
+  # Every round opens and closes through the script (board 212): it counts the rounds, keeps
+  # the objections, and writes the brief — round 1 says so; later rounds carry the earlier
+  # objections with their state and the diff of the draft. Never your reasoning.
+  brief = `python3 .claude/hooks/critic_rounds.py open slice <draft file> --key <slug>:phase<n>`
   # Spawn the critic as a fresh-context subagent (Task tool).
-  # Pass ONLY: phase, draft, the Phase-1 Frame & Premises, slug.
+  # Pass ONLY: phase, draft, the Phase-1 Frame & Premises, slug, the brief's path.
   # Do NOT pass your planning reasoning — the critic must stay blind.
-  verdict = Task(agent="slice-planner-critic", input={phase, draft, frame_and_premises, slug})
+  verdict = Task(agent="slice-planner-critic", input={phase, draft, frame_and_premises, slug, brief})
+  route = `python3 .claude/hooks/critic_rounds.py record slice <draft file> --key <slug>:phase<n> --answer <its answer>`
+  # route `pass` → as CRITIC_PASS; `revise` → as CRITIC_REVISE with the objections it prints;
+  # `stop` or `cap` → the exit below (board 213: by the door); `other <marker>` → the marker's case.
 
   case verdict:
     CRITIC_WRONG_SCOPE →
@@ -149,19 +160,28 @@ loop:
         options, and recommendation VERBATIM; wait for the choice;
         append the outcome to `.engine/overseer/escalations.md`;
         fold the decision into `draft`; continue loop.
-    CRITIC_PASS →
+    CRITIC_PASS →   (route `pass`)
         break.          # ← convergence: no surviving BLOCKING objection
-    CRITIC_REVISE →
-        revise `draft` to resolve ONLY the single BLOCKING objection
+    CRITIC_REVISE → (route `revise`)
+        revise `draft` to resolve EVERY BLOCKING objection the route prints, in one go
         (keep NON_BLOCKING_NOTEs as an appendix, do not chase them).
 
-  # Convergence is the critic's BLOCKING signal — there is NO per-round diff.
-  # The loop breaks above on CRITIC_PASS. Round count is only a circuit-breaker.
+  # Convergence is the critic's BLOCKING signal, read by the script: a round without a new
+  # blocking objection is a PASS; the same objection again without new evidence is `stop`.
   round += 1
-  if round == 4:
-      AskUserQuestion(category=DESIGN_FORK, "Phase <n> is oscillating after 4
-      rounds — owner ruling needed", options from the open objection); 
-      emit OVERSEER_SLICE_AWAITING_OWNER and stop.
+  if route in (stop, cap):   # critic_rounds.py ends the loop: at round 4, or up to 8 on new technical objections
+      exit = `python3 .claude/hooks/stage.py exit <slug> --key <slug>:phase<n> --draft <draft file>`
+      # The script reads the open objections' weights, the stage and the draft's deny-list signs
+      # (money, data deletion or migration, security and permissions, a public contract,
+      # anything ask-gated or hard-denied) — never you (board 213).
+      case exit:
+        decide → resolve every open objection on your own recommendation, then
+                 `stage.py decide <slug> --where phase<n> --objection … --decision … --cost … --rollback …`
+                 and go on to the next phase. No AskUserQuestion, no card: the owner reads
+                 it in the morning report («Вирішено без власника») and can roll it back.
+        owner  → as the script prints: attended AskUserQuestion with the open objections, the
+                 options and your recommendation; unattended a park (`--reason decision`),
+                 `OVERSEER_SLICE_AWAITING_OWNER`, and the next slice the DAG lets start.
 
 # Record in the ledger: "phase <n>: <round+1> critic rounds".
 
@@ -181,8 +201,14 @@ term (number/%/latency/error-rate/"reasonable"/"acceptable"/"fast"/...):
 
 After all four phases converge, assemble the full artifact and spawn the
 `slice-planner-critic` ONE more time, fresh context, on the WHOLE artifact with
-NO round history. This catches what the round-anchored critic drifted past
-(handles the bias-toward-agreement risk, overseer principle #4/#12).
+NO round history of the phases. This catches what the round-anchored critic drifted past
+(handles the bias-toward-agreement risk, overseer principle #4/#12). The cold-reader is a
+loop of its own through the same script (board 212): `critic_rounds.py open slice-cold
+.engine/slices/<slug>.md` before each one, `… record slice-cold …` after it. It gives
+every blocking objection at once, blocks only with evidence, and a rerun gets the earlier
+cold-readers' objections with their state and the diff, never your reasoning. The route
+word maps onto the answers for `stage.py route` below: `pass` → PASS, `revise` →
+REVISE, `stop` or `cap` → the sixth answer (the cap; board 213 below).
 
 - `CRITIC_PASS` → proceed to write.
 - `CRITIC_REVISE` with a BLOCKING objection → resolve it, then re-run the
@@ -195,13 +221,15 @@ NO round history. This catches what the round-anchored critic drifted past
   `tasks/blocked/` — in a project whose stage is `internal` (the default). In a
   project at stage `production` the same answers end in a card for the owner
   instead of the seal (board 207, `.claude/references/project-stage.md`): the
-  script below decides, never you. Only a third objection you resolved yourself (a `CRITIC_REVISE`
-  or a two-way `CRITIC_ESCALATE`) is a loop that cannot converge:
-  park it (`board.py open-item --to blocked`, the three objections) and emit
-  OVERSEER_SLICE_AWAITING_OWNER.
+  script below decides, never you. A sixth objection you resolved yourself (a `CRITIC_REVISE`
+  or a two-way `CRITIC_ESCALATE`) is the cap, and the script routes it by the door (board 213):
+  `decide` — act on your own recommendation, `stage.py decide <slug> --where cold …` (the
+  AUTONOMOUS entry: objection, decision, cost to reverse, how to roll back), then write and seal;
+  `owner` — stage `production`, an objection of weight ONE_WAY, DATA, SECURITY or MONEY (write it
+  `REVISE:<weight>`), a deny-list sign in the contract, or no contract named: park it as printed.
 - Keep the cold-reader's answers in order. After each, `python3 .claude/hooks/stage.py
-  route <the answers so far>` (e.g. `REVISE REVISE`) prints `rerun`, `seal`, `park` or
-  `owner` — do what it says. A `CRITIC_ESCALATE` is written `ESCALATE:<its category>`
+  route --slug <slug> <the answers so far>` (e.g. `REVISE REVISE`) prints `rerun`, `seal`,
+  `decide` or `owner` — do what it says. A `CRITIC_ESCALATE` is written `ESCALATE:<its category>`
   (e.g. `REVISE ESCALATE:DESIGN_FORK`); a one-way door of any category, `ESCALATE:ONE_WAY`.
 - `CRITIC_ESCALATE` → the script routes it by category (proposal 1787):
   `PRODUCT_DECISION`, `THRESHOLD`, `ONE_WAY`, or a category it cannot read → `owner`
@@ -289,7 +317,9 @@ hand-in is later held to these numbers: one test named `test_I<n>_…` for each.
 
 **Seal the contract** — the critic has passed it and it is written, so record what was approved:
 `python3 .claude/hooks/stage.py seal $ARGUMENTS <the cold-reader's answers in order>` (e.g.
-`REVISE REVISE PASS`). It seals through `contract_fingerprint.py seal`, except in a project at stage
+`REVISE REVISE PASS`). It refuses while a loop of this slice that ended without a PASS (a phase at
+`stop`/`cap`, the cold-reader at its sixth) has no `stage.py decide` entry (board 213). It seals through
+`contract_fingerprint.py seal`, except in a project at stage
 `production` after a REVISE: then it writes the owner's card in `tasks/blocked/` with the
 `reseal-contract` line instead and prints `NOT SEALED` — mark the slice `CONTRACT PARKED — owner review`
 in `.engine/PROGRESS.md` and take the next slice the DAG lets start. The
@@ -308,7 +338,9 @@ audit and escalates instead of auditing when it has changed.
 **The testing manager decides next.** Before any code of this slice, the builder asks
 `python3 .claude/hooks/testing.py request $ARGUMENTS --point a` and starts the agent
 `test-manager` with the line it prints: the independent tester or the builder writes the
-contract tests. That decision is not the planner's and not the builder's.
+contract tests. Under `TESTING_POLICY=risk` (the default, board 214) the script answers itself
+by the facts of risk in the title, «Goal» and «Seam» and starts no manager. That decision is not
+the planner's and not the builder's.
 
 **Questions from the tester.** When the tester was called, its questions to the contract come
 back here in one package — they stand first in its entry in `.engine/testing/ledger.md`, each
@@ -348,12 +380,14 @@ re-approving a sealed contract is the owner's act.
 - **The critic and cold-reader are READ-only subagents** in separate context. The
   critic is BLIND to your reasoning — pass it only the draft + Frame & Premises.
 - **Honor harness markers.** Emit `OVERSEER_SLICE_AWAITING_OWNER:` on any human
-  gate (premise back-edge, escalation, threshold ratification, 4-round oscillation,
-  cold-reader re-block). Never silently continue past a gate.
+  gate (premise back-edge, an escalation the owner decides, threshold ratification, a cap
+  `stage.py exit` routes to `owner`). A technical loop at its cap is not one (boards 419, 213).
+  Never silently continue past a gate.
 - **Convergence is the critic's BLOCKING signal, not friction.** The loop ends
-  when the critic returns `CRITIC_PASS`; it never advances on round count alone
-  (round 4 is only a circuit-breaker → escalate).
+  when `critic_rounds.py record` says `pass`; it never advances on round count alone
+  (round 4, or `stop` on a repeat, is only a circuit-breaker → `stage.py exit` above).
 - **Do NOT skip Phase 1 or its premise HARD GATE.** Do NOT skip the cold-reader.
 - **Do NOT create ADRs unilaterally** — surface them via CRITIC_ESCALATE
   (ADR_RATIFICATION) and let the owner ratify.
-- **Do NOT let any phase loop past 4 rounds** without escalating (DESIGN_FORK).
+- **Do NOT let any phase loop past 4 rounds** unless `critic_rounds.py` says `revise`
+  (new technical objections, board 419) — and log it as AUTONOMOUS.

@@ -31,6 +31,10 @@ You do not read the implementation. Whether the code is good is not your questio
 
 ## Point (a) — the contract is sealed, no code yet
 
+You are asked at point (a) only under `TESTING_POLICY=always` in `.claude/project.env`. Under
+`risk` — the default (board 214) — the script answers point (a) itself from the facts of risk
+and starts no manager; point (b) is yours under both.
+
 One question: **who writes the contract tests of this slice — the independent tester
 (`slice-tester`) or the builder, as before?**
 

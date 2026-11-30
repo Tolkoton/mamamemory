@@ -278,7 +278,7 @@ HALT_REFUSED_REASON = (
     "HALT REFUSED — {slices} can start: the feature DAG still has a slice that is not started and whose "
     "dependencies are all satisfied. A halt claims that nothing can move (.claude/engine-rules.md, «The three "
     "reasons to stop»); what waits for the owner — smoke, G4, a walkthrough, a deploy — is parked on the board "
-    "(`python3 .claude/unattended/board.py open-item --to blocked --title … --what … --question …`), not waited "
+    "(`python3 .claude/unattended/board.py open-item --to blocked --reason human|premise|decision --title … --what … --question …`), not waited "
     "for. Take {first}: plan it with /plan-slice when .engine/slices/<slug>.md does not exist yet, then build it. "
     "If it truly cannot start either, record that where the DAG is read — its status `parked` in "
     ".engine/architecture/feature-dag.json, or its card `## Slice <id> — <slug> (PARKED — <why>)` in "
@@ -363,7 +363,7 @@ FRESH_BLOCK_REASON = (
     ".claude/engine-rules.md § \"Verdict routing\" says. If you can resolve it: fix it, verify, and "
     "claim the unit again (`=== UNIT N COMPLETE ===`) — another overseer, which has seen neither this "
     "audit nor your fix, will judge the result. If you cannot: put the item on the task board — `python3 "
-    ".claude/unattended/board.py open-item --to blocked --title … --what … --question …` (a question for the "
+    ".claude/unattended/board.py open-item --to blocked --reason human|premise|decision --title … --what … --question …` (a question for the "
     "owner; `--to proposed` when it is work an agent could do: a proposal the owner puts to work) — and take the next "
     "unblocked one. Do not record a "
     "verdict yourself."
@@ -399,7 +399,7 @@ FRESH_ROUTE_REASON = (
     ".claude/engine-rules.md § \"Verdict routing\" says: reversible — write the ADR in docs/adr/, or "
     "log the AUTONOMOUS entry in .engine/overseer/escalations.md (a log of decisions already made), and "
     "continue; a one-way door or an Article 5 product decision — ask the owner on the task board (`python3 "
-    ".claude/unattended/board.py open-item --to blocked --title … --what … --question …`) and take the next "
+    ".claude/unattended/board.py open-item --to blocked --reason human|premise|decision --title … --what … --question …`) and take the next "
     "unblocked item."
 )
 FRESH_PASS_IGNORED_REASON = (
@@ -481,7 +481,7 @@ NOT_WIRED_REASON = (
     ".claude/settings.json; this project's settings do not carry them, so no request was made.\n"
     "Do NOT audit the unit yourself and do NOT type a verdict: neither counts. You cannot fix this "
     "either — the settings file is the owner's. Put the unit before the owner as a task of the board "
-    "(`python3 .claude/unattended/board.py open-item --to blocked --title … --what … --question …`; what "
+    "(`python3 .claude/unattended/board.py open-item --to blocked --reason human|premise|decision --title … --what … --question …`; what "
     "unblocks it: `python3 <engine>/engine.py update <this project>` has been run — it adds "
     "the two handlers — or they are added by hand: PreToolUse, matcher "
     "`Agent|Task|Edit|Write|MultiEdit|NotebookEdit`, command `python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/"
@@ -724,7 +724,7 @@ CONTRACT_CHANGED_REASON = (
     "no longer matches the fingerprint sealed when the planner-critic loop approved it "
     "({fingerprint}). An audit against a moved goalpost proves nothing, so this turn is "
     "ESCALATED instead: put it before the owner as a task of the board (`python3 .claude/unattended/board.py "
-    "open-item --to blocked --title … --what … --question …`), naming the "
+    "open-item --to blocked --reason human|premise|decision --title … --what … --question …`), naming the "
     "contract, what changed (git diff it), and who changed it; then either restore the "
     "approved contract, or ask the OWNER to approve the change: under the question that shows it, the line "
     "`python3 .claude/unattended/board.py action-line reseal-contract <slug>` prints — their «так» is the "
@@ -743,7 +743,7 @@ TESTING_REASON = (
     "tester, after its hand-in was accepted and the sealed tests are unchanged (.claude/hooks/testing.py holds "
     "this; `python3 .claude/hooks/testing.py status` shows where the slice stands). Do that, then claim the unit "
     "again. If it cannot be done without the owner, put it before them as a task of the board (`python3 "
-    ".claude/unattended/board.py open-item --to blocked --title … --what … --question …`) and go on with the "
+    ".claude/unattended/board.py open-item --to blocked --reason human|premise|decision --title … --what … --question …`) and go on with the "
     "next unblocked item."
 )
 
@@ -1075,6 +1075,7 @@ def _main_fresh(envelope: dict[str, object], project_dir: Path) -> NoReturn:
         _emit_block(FRESH_PASS_IGNORED_REASON)
     if REQUEST_TYPED_RE.search(message) and not _same_continue_message(project_dir, message):
         _emit_block(FRESH_REQUEST_TYPED_REASON)
+    _process_ask(project_dir, message)
     _passthrough()
 
 
@@ -1163,7 +1164,25 @@ def _halt_notified(project_dir: Path, envelope: dict[str, object], message: str)
     _tell_once(seen, _message_digest("\n".join([*lines, transcript])), HALT_UNNOTIFIED_REASON.format(example=example))
 
 
+def _process_ask(project_dir: Path, message: str) -> None:
+    """Board 419: a turn that ends by asking the owner for a yes on the engine's own process — a card, a gate, a seal, a
+    watchdog rule — is refused once with the owner's three questions (owner_question.judge_turn). The owner, 2026-11-29,
+    to a session that waited for «так» on a new watchdog rule: «Чи це не та наша типова проблема, яку ми вже мільйон
+    зустрічались? Чи та загальна перевірка змінить дизайн, чи зробить якісь критичні зміни? Чи варто мене кликати?»"""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
+        import owner_question
+    except ImportError:   # an install without the board: nothing to judge by
+        return
+    ok, found = owner_question.judge_turn(message)
+    if ok:
+        return
+    _tell_once(project_dir / ".claude" / "state" / "overseer" / ".process_ask", _message_digest(message),
+               owner_question.TURN_REFUSAL.format(cls=found))
+
+
 def _halt_passthrough(project_dir: Path, envelope: dict[str, object], message: str) -> NoReturn:
+    _process_ask(project_dir, message)
     _halt_notified(project_dir, envelope, message)
     _passthrough()
 
@@ -1177,6 +1196,7 @@ def _main_unwired(envelope: dict[str, object], project_dir: Path) -> NoReturn:
         _emit_block(NOT_WIRED_REASON, NOT_WIRED_HUMAN)
     if not _phase_is_plan(project_dir):
         _sentinel_unseen(project_dir, envelope, message)
+    _process_ask(project_dir, message)
     _halt_notified(project_dir, envelope, message)
     _passthrough()
 

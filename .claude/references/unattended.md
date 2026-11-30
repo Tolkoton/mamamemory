@@ -26,9 +26,16 @@ Everything that can be open is a file of the task board, and it is closed the wa
 by moving to `tasks/done/`. To park an item, put it there:
 
 ```bash
-python3 .claude/unattended/board.py open-item --to blocked --title "<the item, in a line>" \
+python3 .claude/unattended/board.py open-item --to blocked --reason <human|premise|decision> --title "<the item, in a line>" \
     --what "<what happened, the exact thing needed, the evidence>" --question "<what you ask the owner>"
 ```
+
+`--reason` is one of the three that make a question the owner's (board 419): `human` — only a human can supply it (a
+credential, a login, a deploy, a walk on the phone); `premise` — a load-bearing premise is false; `decision` — a product
+decision, a threshold, a one-way door (Article 5). A question about the engine's own process — a seal after technical
+objections, a gate escalation, a critic's loop at its cap, a stuck counter, a message to the operator, a commit — is
+refused with exit 3 (`owner_question.py`): decide it, record it (an AUTONOMOUS entry in `.engine/overseer/escalations.md`
+or the anomaly journal; a technical, reversible act goes to the operator without asking), go on.
 
 `--to blocked` is a question for the owner (`7NN-open-item-….md` with an empty `Відповідь:`; any
 answer returns it to `todo/` as an instruction); `--to proposed` is work an agent could do later

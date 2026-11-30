@@ -41,9 +41,15 @@ the owner approves. You do not choose technology or cut features.
    pending question to `interference.md` as you go.
 4. **`python3 .claude/hooks/journeys.py check <unit>`** until it is clean: the script finds what a
    reviewer misses across screens.
-5. **The critic.** Start the agent `journey-critic`, fresh, with the draft's path (and the `check`
-   output) and nothing else. REVISE → fix, `check`, critic again (a fresh one). `JOURNEY_CRITIC_OWNER` → the
-   question goes to the owner with the journey. Until `JOURNEY_CRITIC_PASS`.
+5. **The critic — at most three rounds a draft, counted by a script** (board 212). Before each round
+   `python3 .claude/hooks/critic_rounds.py open journey <the draft>`; start the agent `journey-critic`, fresh,
+   with the draft's path, the brief's path it printed (and the `check` output) and nothing else; then
+   `… record journey <the draft> --answer <its answer>`. `revise` → fix EVERY objection it prints, `check`,
+   the next round. `pass` → step 6. `other OWNER` (`JOURNEY_CRITIC_OWNER`) → the question goes to the owner
+   with the journey. `stop` (an objection repeated without new evidence) or `cap` (round 3 still blocking) →
+   the loop is over: its open items go to the owner with the journey in step 6, as the decisions still open
+   (unattended: the park of «Without the owner» below). A new loop on that draft only with the owner's
+   answer: `open … --owner-word «…»`.
 6. **The owner, one journey at a time.** Show the sample dialog and the 3–6 screens — not the tables —
    with the decisions still open, numbered, and say in the same message: «Відповідь на ці питання — це
    й затвердження: після неї запечатаю, змінити можна будь-коли». **The answer that closes the last open

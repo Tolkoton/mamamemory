@@ -58,8 +58,8 @@
 # fresh clock and count (after a budget stop: with one more budget). Everything else that is odd
 # — a push that failed, a task that vanished from the board — is written into the journal and the
 # work goes on. THE WHOLE BOARD STOPS only on: a pull that conflicts (reason=pull-conflict);
-# claude logged out (reason=logged-out; the task stays in doing/ and is continued by the next
-# start); the guarded files could not be recorded, checked or put back around a session
+# claude logged out or the API failing with no token for BOARD_OUTAGE_MAX_SEC of retries (reason=logged-out or
+# api-error, board 424; the task stays in doing/ and is continued by the next start); the guarded files could not be recorded, checked or put back around a session
 # (reason=protected, board 724); a git or board.py failure after which nothing can be committed; the soft stop.
 #
 # THE GUARDED FILES AROUND EVERY SESSION (board 724). Before a session the runner records the
@@ -183,6 +183,7 @@
 # Every number is an environment variable, so the tests run in seconds:
 #   BOARD_BRANCH (unattended/work)  BOARD_REMOTE (origin)  BOARD_INBOX (~/engine-ops/tasks-inbox)
 #   BOARD_CLAUDE (claude)  BOARD_LIMIT_WAIT_SEC (900)  BOARD_OWNER_LIMIT_WAIT_SEC (3600)  BOARD_STALL_ATTEMPTS (3)
+#   BOARD_OUTAGE_WAIT_SEC (120)  BOARD_OUTAGE_MAX_SEC (1800)  (board 424: a session with no token)
 #   BOARD_PAUSE_SEC (30, between attempts)
 #   BOARD_MINIMUM_TURNS (3): turns back for the minimum, while each one before ran hollow (board 410)
 #   BOARD_HOLLOW_SEC (60): a turn back shorter than this did no work
@@ -212,6 +213,8 @@ INBOX="${BOARD_INBOX:-$HOME/engine-ops/tasks-inbox}"
 CLAUDE_BIN="${BOARD_CLAUDE:-claude}"
 LIMIT_WAIT="${BOARD_LIMIT_WAIT_SEC:-900}"
 OWNER_LIMIT_WAIT="${BOARD_OWNER_LIMIT_WAIT_SEC:-3600}"
+OUTAGE_WAIT="${BOARD_OUTAGE_WAIT_SEC:-120}"   # board 424: the pause between tries while sessions get no token
+OUTAGE_MAX="${BOARD_OUTAGE_MAX_SEC:-1800}"    # …and how long that may last before the board stops once
 STALL_ATTEMPTS="${BOARD_STALL_ATTEMPTS:-3}"
 PAUSE="${BOARD_PAUSE_SEC:-30}"
 MAX_USD="${BOARD_MAX_USD:-}"
@@ -579,11 +582,14 @@ close_escalations() {
 # `gate.py --close-escalation` in a terminal — asks nothing any more (board 035): it goes to done/
 # with a two-line report and an entry in the journal, in one commit.
 sweep_closed_questions() {
-  local name stamp
-  while IFS=$'\t' read -r name stamp; do
+  local name stamp by how
+  while IFS=$'\t' read -r name stamp by; do
     [ -n "$name" ] || continue
-    board gate-done "$name" elsewhere > /dev/null || finish error - gate "board.py gate-done $name failed"
-    board anomaly "${name%.md}" "питання gates лежало в \`blocked/\` без відповіді, а його ескалацію $stamp уже закрито іншим шляхом (командою \`gate.py --close-escalation\` у терміналі)" \
+    [ "$by" = green ] || by=elsewhere   # board 419: `green` — the gate closed it itself, the next Stop gate was green on its files
+    how="іншим шляхом (командою \`gate.py --close-escalation\` у терміналі)"
+    [ "$by" = elsewhere ] || how="самими gates: наступний Stop gate пройшов на всіх її файлах (board 419)"
+    board gate-done "$name" "$by" > /dev/null || finish error - gate "board.py gate-done $name failed"
+    board anomaly "${name%.md}" "питання gates лежало в \`blocked/\` без відповіді, а його ескалацію $stamp уже закрито $how" \
       "runner сам прибрав питання з \`blocked/\` у \`done/${name%.md}/\` зі звітом; відповідати на нього вже не треба." > /dev/null
     event "gate-question-swept $stamp $name"
     say "${name%.md}: its escalation $stamp was closed another way; the question is removed from blocked/"
@@ -799,7 +805,7 @@ guard_session() {
   event "protected-restored $stem $list"
   say "$stem: the session changed guarded files ($list); put back, the discarded change kept as a patch"
   if [ "$GUARD_PARKS" -eq 1 ] && [ "$(board where "$stem")" = "doing" ]; then return 0; fi   # run_task parks it
-  board open-item --to blocked --key "protected-$stem" --source runner \
+  board open-item --to blocked --key "protected-$stem" --source runner --reason decision \
     --title "Сесія задачі $stem змінила охоронювані файли" \
     --what "Сесія агента в задачі $stem змінила охоронювані файли ($list), і gates цього не зупинили. Runner повернув їх до стану перед сесією; відкинуту зміну збережено латкою в .claude/state/gate/protected/discarded/ (на сервері runner-а; точний шлях — у журналі аномалій)." \
     --question "Що робити зі зміною охоронюваних файлів ($list), яку зробила сесія задачі $stem? Варіанти: (а) нічого — файли вже повернуто, напишіть «закрити»; (б) зміна потрібна — напишіть, яка саме, агент подасть її пропозицією (docs/tasks/settings.json) на ваше «так». Порада: (а), якщо ви цієї зміни не просили." > /dev/null \
@@ -824,8 +830,16 @@ trust_check() {
     "роботу продовжено (сесія йде з \`--permission-mode auto\`). Власникові: відкрити Claude Code в теці проєкту один раз і прийняти trust dialog. Запис робиться один раз на проєкт; поки тека не довірена, про це каже підсумок кожного запуску runner-а."
 }
 
+# launch_failed <exit status>: the session never started (board 419) — the shell found no claude (127, 126) and the
+# output is empty. On 2026-11-29 a runner started with a PATH without claude parked six tasks with the owner's question
+# «Задача застрягла…» (`board-runner.sh: line 847: claude: command not found`, cost 0). Not the task's: the board stops.
+launch_failed() {
+  case "$1" in 126|127) ;; *) return 1 ;; esac
+  [ ! -s "$OUT" ] && grep -qiE "command not found|no such file|permission denied|not found" "$OUT.err" 2>/dev/null
+}
+
 # attempt <stem> <prompt of a fresh conversation> <prompt of a continued one>: one claude session
-# for the task, booked in costs.json. Sets NOTE to `limit`, `auth`, `failed` or nothing (board_state.py)
+# for the task, booked in costs.json. Sets NOTE to `limit`, `auth`, `outage`, `failed` or nothing (board_state.py)
 # and OUT to the file that holds the session's output.
 attempt() {
   local stem="$1" session n before after
@@ -849,9 +863,15 @@ attempt() {
     "$CLAUDE_BIN" -p "$3" --resume "$session" "${flags[@]}" < /dev/null > "$OUT" 2> "$OUT.err" &
   fi
   CLAUDE_PID=$!
-  wait "$CLAUDE_PID"
+  local rc=0
+  wait "$CLAUDE_PID" || rc=$?
   CLAUDE_PID=""
   after=$(git rev-parse HEAD)
+  if launch_failed "$rc"; then   # board 419: not an attempt of the task — the runner could not start claude at all
+    rm -f "$GUARD_KEPT"
+    critical "$stem" launch "claude could not be started ($CLAUDE_BIN, exit $rc; see $OUT.err); the task stays in doing/ and no attempt was counted. Put claude on the runner's PATH (or BOARD_CLAUDE), then start the runner again" \
+      "runner не зміг запустити \`$CLAUDE_BIN\` (код $rc: $(head -c 200 "$OUT.err" 2>/dev/null | tr '\n' ' ')); задача лишилась у \`doing/\`, спробу не зараховано"
+  fi
   NOTE=$(memo record "$stem" "$OUT" "$([ "$before" != "$after" ] && echo 1 || echo 0)")
   event "attempt-end $stem $n cost=$(memo get "$stem" cost) commit=$([ "$before" != "$after" ] && echo yes || echo no)${NOTE:+ $NOTE}"
   trust_check "$stem"
@@ -871,6 +891,29 @@ wait_limit() {
   status waiting-limit "$1" "${why:-}"
   event "limit-wait $1 ${seconds}s${why:+ $why}"
   say "usage limit; waiting $seconds s${why:+ ($why)}"
+  sleep "$seconds"
+}
+
+# wait_outage <stem>: the last attempt ended in an error with no token (board 424) — `auth` (a login's words) or `outage`
+# (the API). Not the task's attempt: the runner sleeps OUTAGE_WAIT and tries again, an `outage-wait` event each time
+# (stall_check.py reads it as a named cover). When the outage has lasted OUTAGE_MAX since its first attempt the board
+# stops once — `logged-out` for a login, `api-error` for the rest — with one question, the task in doing/. 2026-11-29 the
+# login came back by itself in 12 minutes, after the runner had parked 420, 608 and 213 as stuck.
+wait_outage() {
+  local seconds why
+  read -r seconds why <<< "$(memo outage-wait "$1" "$OUTAGE_WAIT" "$OUTAGE_MAX")"
+  if [ "$seconds" = "over" ]; then
+    event "outage-over $1 ${why}min $NOTE"
+    if [ "$NOTE" = "auth" ]; then
+      critical "$1" logged-out "claude is logged out (see $OUT), for ${why} min of retries; the task stays in doing/. Log in on this machine (claude auth login), then start the runner again" \
+        "claude розлогінився: ${why} хв сесії відповідали лише проханням увійти, без жодного токена; runner чекав і пробував знову, задача лишилась у doing/, жодної спроби не зараховано"
+    fi
+    critical "$1" api-error "every session ended in an API error with no token for ${why} min (see $OUT); the task stays in doing/. Check claude on this machine, then start the runner again" \
+      "${why} хв кожна сесія закінчувалась помилкою API без жодного токена ($(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("result",""))[:160])' "$OUT" 2>/dev/null)); runner чекав і пробував знову, задача лишилась у doing/, жодної спроби не зараховано"
+  fi
+  status waiting-outage "$1" "$NOTE"
+  event "outage-wait $1 ${seconds}s ${why} $NOTE"
+  say "no token in the session ($NOTE); waiting $seconds s and trying again"
   sleep "$seconds"
 }
 
@@ -1076,6 +1119,14 @@ run_task() {
       park_task "$stem" reader-blocks "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("record", ""))' "$(reader_marker "$stem")" 2>/dev/null)"; return 0
     fi
     if [ "$(memo get "$stem" idle)" -ge "$STALL_ATTEMPTS" ]; then
+      # Board 419: a stall gets one fresh try before it becomes the owner's question — ten of the eleven no-commit cards
+      # were not the task's, and every answer was «повторити».
+      if [ "$(memo restall "$stem")" = "retry" ]; then
+        event "stall-retry $stem"
+        note_anomaly "$stem" "$STALL_ATTEMPTS спроб(и) поспіль не дали жодного commit-а" \
+          "runner сам почав задачу знову: новий лічильник спроб і свіжа розмова (board 419); питання власникові буде, лише якщо застрягне вдруге"
+        continue
+      fi
       park_task "$stem" no-commit "$STALL_ATTEMPTS"; return 0
     fi
     if [ -n "$MAX_USD" ] && [ "$(memo get "$stem" left "$MAX_USD")" = "0.00" ]; then
@@ -1085,9 +1136,9 @@ run_task() {
     if [ -n "$PROTECTED" ]; then   # board 724: the session changed a guarded file and the task is still open
       park_task "$stem" protected "$(echo "$PROTECTED" | tr '\n' ' ' | sed 's/ $//')"; return 0
     fi
-    if [ "$NOTE" = "auth" ] && [ "$(board where "$stem")" = "doing" ]; then
-      critical "$stem" logged-out "claude is logged out (see $OUT); the task stays in doing/. Log in on this machine (claude, then /login), then start the runner again" \
-        "claude розлогінився: сесія відповіла лише проханням увійти; задача лишилась у doing/"
+    if { [ "$NOTE" = "auth" ] || [ "$NOTE" = "outage" ]; } && [ "$(board where "$stem")" = "doing" ]; then
+      wait_outage "$stem"   # board 424: sleeps and tries again; past OUTAGE_MAX the board stops once
+      continue
     fi
     [ "$(board where "$stem")" != "doing" ] || stop_after_attempt "$stem"   # asked for during the attempt: no wait, no pause
     if [ "$NOTE" = "limit" ] && [ "$(board where "$stem")" = "doing" ]; then

@@ -79,6 +79,7 @@ ANOMALY = re.compile(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ) — (.+)$")
 STATES = {
     "running": "працює",
     "waiting-limit": "чекає, поки відновиться ліміт використання",
+    "waiting-outage": "чекає, поки мине збій входу чи API (сесії без жодного токена), і пробує знову",
     "idle": "зупинився: у todo/ нічого немає",
     "waiting-owner": "зупинився: усе, що лишилося, чекає власника",
     "stopped": "зупинився після однієї задачі, як і просили",
@@ -343,7 +344,7 @@ def attempt_line(state: Path, name: str, entry: dict[str, Any] | None, now: date
 
 def runner_lines(src: Source, state: Path, status: re.Match[str], now: datetime) -> list[str]:
     word, name, started, reason = status.group(1), status.group(2), as_utc(status.group(3)), status.group(4)
-    working = word in ("running", "waiting-limit")
+    working = word in ("running", "waiting-limit", "waiting-outage")
     lines = [f"За файлами стану runner-а (`{os.path.relpath(state / 'board', src.root)}/`, ця машина):",
              f"- Runner: **{STATES.get(word, word)}** (`{word}`), у цьому стані від {stamp(started)}"
              + (f" — {elapsed(started, now)}" if started else "") + (f"; причина: `{reason}`" if reason else "") + "."]

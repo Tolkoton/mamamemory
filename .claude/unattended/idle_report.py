@@ -47,13 +47,27 @@ seven days with a line `Спостерігати: <reason>` (a reason code above
 every session and runner in the night before the release that carried the task (the first `v*` tag holding its
 commit) and in this night. A fix works only when the second number fell.
 
+«Критики» (board 212): for the full day (or the one window), per project and per kind of critic, how many drafts
+its subagents reviewed, how many rounds, and the median and the maximum of rounds a draft. A round is one subagent
+transcript (`<session>/subagents/agent-*.jsonl` with its `.meta.json`, `agentType` a critic of CRITIC_KINDS) whose
+first record falls in the window; its draft is the first `.md` path its prompt names (with `phase N` when the prompt
+names one, as /plan-slice's per-phase loop does), else «без шляху». Measured from the transcripts, not from
+critic_rounds.py's ledger: the result, whichever way the rounds were run. The November base: journey-critic a median of
+14.5 rounds a draft, at most 63; the fix works when that median stays ≤ 3.
+
+«Вирішено без власника» (board 213): for the full day (or the one window), the AUTONOMOUS entries of
+`.engine/overseer/escalations.md` — the engine's and every project's — whose time falls in it: what was decided, the
+cost to reverse, how to roll it back. The owner reads it selectively; everything in it can be rolled back.
+
 Exit 0 when the report was written, 2 on a usage error.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
+import statistics
 import subprocess
 import sys
 import time
@@ -66,8 +80,9 @@ HERE = Path(__file__).resolve().parent
 ENGINE = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ENGINE / ".claude/hooks"))
+import cap_exit  # the AUTONOMOUS entries (board 213)
 import transcript_index  # the one reader of transcripts (board 320)
-from board_state import is_limit_notice, read_output
+from board_state import is_limit_notice, no_tokens, read_output
 from session_watchdog import (
     REQUEST_PATH,
     is_limit,
@@ -88,6 +103,9 @@ REASONS = {
     "runner-missed-limit": "runner waiting-owner через ліміт",
     "no-reason": "без причини",
 }
+CRITIC_KINDS = ("journey-critic", "slice-planner-critic", "master-critic", "feature-critic", "mvp-critic")
+MD_PATH = re.compile(r"[\w~./-]*[\w-]\.md\b")
+PHASE = re.compile(r"(?i)\bphase[\s:]*(\d)")
 MIN_GAP_MIN = 10.0
 LOOKBACK_S = 12 * 3600       # how far before the window a turn's start is looked for
 RUNNER_PROMPT = "You are working from the task board"
@@ -500,6 +518,133 @@ def night_before(epoch: float) -> tuple[float, float]:
     return (six - timedelta(hours=12)).timestamp(), six.timestamp()
 
 
+# ------------------------------------------------------------------ critics' rounds (board 212)
+
+
+def first_record(path: Path) -> Entry | None:
+    try:
+        with path.open("rb") as handle:
+            line = handle.readline()
+        record = json.loads(line)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) else None
+
+
+def draft_of(prompt: str, project: Path) -> str:
+    found = MD_PATH.findall(prompt)
+    if not found:
+        return "без шляху"
+    path = found[0].removeprefix(str(project.resolve()) + "/")
+    phase = PHASE.search(prompt)
+    return f"{path} phase {phase.group(1)}" if phase else path
+
+
+def critic_rounds(project: Path, start: float, end: float) -> dict[str, dict[str, int]]:
+    """{kind: {draft: rounds}} of the critic subagents that started in the window."""
+    found: dict[str, dict[str, int]] = {}
+    folder = transcripts_dir(project)
+    for meta in folder.glob("*/subagents/agent-*.meta.json") if folder.is_dir() else []:
+        try:
+            if meta.stat().st_mtime < start:
+                continue
+            kind = json.loads(meta.read_text(encoding="utf-8")).get("agentType")
+        except (OSError, ValueError):
+            continue
+        if kind not in CRITIC_KINDS:
+            continue
+        record = first_record(meta.with_name(meta.name.removesuffix(".meta.json") + ".jsonl"))
+        if record is None:
+            continue
+        try:
+            at = parse_when(str(record.get("timestamp", "")))
+        except ValueError:
+            continue
+        if not start <= at < end:
+            continue
+        prompt = text_of(record)
+        drafts = found.setdefault(kind, {})
+        key = draft_of(prompt, project)
+        drafts[key] = drafts.get(key, 0) + 1
+    return found
+
+
+def number(value: float) -> str:
+    return f"{value:g}".replace(".", ",")
+
+
+def critics_section(roots: list[Path], start: float, end: float) -> list[str]:
+    out = [f"## Критики: {stamp(start)} → {stamp(end)} UTC", ""]
+    rows = []
+    for root in roots:
+        for kind, drafts in sorted(critic_rounds(root, start, end).items()):
+            counts = sorted(drafts.values())
+            rows.append(f"| {root.name} | {kind} | {len(counts)} | {sum(counts)} | {number(statistics.median(counts))} "
+                        f"| {max(counts)} |")
+    if not rows:
+        return out + ["Жодного круга критика за цей час.", ""]
+    out += ["| Проєкт | Критик | Чернеток | Кругів | Медіана кругів на чернетку | Максимум |", "|---|---|---|---|---|---|",
+            *rows, "", ("База листопада 2026: journey-critic — медіана 14,5, максимум 63; slice-planner-critic — медіана 2, "
+                        "максимум 15. Фікс задачі 212 робочий, коли медіана journey-critic ≤ 3."), ""]
+    return out
+
+
+def short(text: str, limit: int = 220) -> str:
+    text = " ".join(text.replace("|", "/").split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def decided_section(roots: list[Path], start: float, end: float) -> list[str]:
+    out = [f"## Вирішено без власника: {stamp(start)} → {stamp(end)} UTC", ""]
+    found = sorted(((e["when"], root.name, e) for root in roots
+                    for e in cap_exit.entries_between(root / cap_exit.ESCALATIONS, start, end)), key=lambda t: t[:2])
+    rows = []
+    for when, name, e in found:
+        f = cap_exit.summary(e)
+        rows.append(f"| {name} | {when} | `{short(e['title'], 80)}` — {short(f['decision'])} | {short(f['cost'], 140)} "
+                    f"| {short(f['rollback'], 140)} |")
+    if not rows:
+        return out + ["Жодного запису AUTONOMOUS за цей час.", ""]
+    return out + [("Записи AUTONOMOUS у `.engine/overseer/escalations.md` — що агент вирішив сам (задача 213). Відкотити "
+                   "можна кожне: як — в останній колонці."), "",
+                  "| Проєкт | Коли | Що вирішено | Cost to reverse | Як відкотити |", "|---|---|---|---|---|", *rows, ""]
+
+
+def tokenless(output: Path) -> bool:
+    """The attempt in `output` got not one token: no output at all, or an error with `usage` all zero (board 424)."""
+    payload, text = read_output(output)
+    return (payload is None and not text.strip()) or no_tokens(payload)
+
+
+def tokenless_parks(project: Path, start: float, end: float) -> list[tuple[float, str]]:
+    """(when, task) of every `task-parked <task> no-commit` in [start, end) whose last three counted attempts got not one
+    token (board 424): no output at all (claude was never started, board 419), or an error with `usage` all zero — a
+    lost login (424), a limit notice the runner did not read (417). A session that worked and then met the limit used
+    tokens and is not one of them (ThinkHow 315, attempt 3: 331 s). The November base: 11 such cards (tasks/done/424-no-token-failure-is-not-an-attempt/report.md)."""
+    events = events_of(project)
+    logs = project / ".claude/state/board/logs"
+    found = []
+    for i, (when, event, rest) in enumerate(events):
+        task, _, why = rest.partition(" ")
+        if event != "task-parked" or why.split()[:1] != ["no-commit"] or not start <= when < end:
+            continue
+        counted = [r.split()[1] for _, e, r in events[:i] if e == "attempt-end" and r.split()[:1] == [task]
+                   and r.split()[-1] == "commit=no" and len(r.split()) > 1][-3:]
+        if counted and all(tokenless(logs / f"{task}-{n}.json") for n in counted):
+            found.append((when, task))
+    return found
+
+
+def tokenless_section(roots: list[Path], now: float) -> list[str]:
+    start = now - 7 * 86400
+    out = [f"## Картки, запарковані без жодного токена: {stamp(start)} → {stamp(now)} UTC", ""]
+    rows = [(when, root.name, task) for root in roots for when, task in tokenless_parks(root, start, now)]
+    out.append(f"Карток `no-commit`, чиї три зараховані спроби не отримали жодного токена (задача 424): {len(rows)}. "
+               "Має бути 0: така спроба — не спроба задачі.")
+    out += [f"- {name}: {task}, {stamp(when)}" for when, name, task in sorted(rows)]
+    return out + [""]
+
+
 # ------------------------------------------------------------------ the report
 
 
@@ -549,6 +694,9 @@ def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[
         stalls = collect(src, start, min(end, now), min_gap)
         night = stalls if index == 0 else night   # the first window is the night the fixes are judged by
         out += section(title, start, min(end, now), stalls, src)
+    out += critics_section(roots, spans[-1][1], min(spans[-1][2], now))
+    out += decided_section(roots, spans[-1][1], min(spans[-1][2], now))
+    out += tokenless_section(roots, now)
     out += ["## Фікси на спостереженні", ""]
     watched = observed(roots, now)
     if not watched:

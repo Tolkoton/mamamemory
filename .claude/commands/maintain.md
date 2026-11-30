@@ -1,12 +1,13 @@
 ---
-description: Regular care of a project. Writes the owner's report `.engine/maintain/<date>.md` — outdated and vulnerable dependencies (read-only, with the project's own commands), complexity against the previous report, hot places, what is left in the snapshot "as it was", the open debts of urgent fixes, the lesson queue, task proposals — and ends with the question «Оновити ці N залежностей?» listing patches and minor versions. Updates nothing itself: on the owner's «так» the board runner updates them one at a time, each checked and committed or rolled back. A major version is always a separate task. Removes and tidies nothing. Usually started by the weekly board task the runner places itself.
+description: Regular care of a project. Writes the owner's report `.engine/maintain/<date>.md` — outdated and vulnerable dependencies (read-only, with the project's own commands), complexity against the previous report, hot places, what is left in the snapshot "as it was", the open debts of urgent fixes, the lesson queue, task proposals — and ends with the question «Оновити ці N залежностей?» listing patches and minor versions. Updates nothing itself: on the owner's «так» the board runner updates them one at a time, each checked and committed or rolled back. A major version is always a separate task. Removes and tidies nothing, except the memory clean-up when it is due (over 14 days). Usually started by the weekly board task the runner places itself.
 ---
 
 You are running **/maintain**: the regular care of the project. `$ARGUMENTS` is empty or the path
 of the board task that asks for it. Speak the owner's language; the report is written in
 Ukrainian by the script.
 
-Maintenance **looks and reports**. It does not remove, tidy, rename or update anything: what is
+Maintenance **looks and reports**. Apart from the memory clean-up when it is due (step 2), it does
+not remove, tidy, rename or update anything: what is
 worth work becomes a task proposal in the report, and the one thing that may follow at once — a
 handful of small dependency updates — is done by the board runner on the owner's word, not by
 you. Updating the versions of packages is the owner's act, and you never run it. (Adding a package the code
@@ -26,7 +27,7 @@ judged:
   `DEPS_AUDIT_CMD` from `.claude/project.env`, exactly as written. Empty — the step is not
   there, and the report says so; do not guess a command and do not install a tool to get one.
   Both must only read. If one of them plainly changes something (an `install`, an `upgrade`, a
-  `fix`), do not run the report: that is a question for the owner (step 4).
+  `fix`), do not run the report: that is a question for the owner (step 5).
 - **Complexity against the previous report** — the totals `simplifier.py nightly` records:
   code size, functions over the limits, dead code, duplication, unused dependencies.
 - **Hot places** — files that change often and hold a function over the complexity limit.
@@ -40,7 +41,24 @@ report supports them, and say which. Do not act on any of them: a sharp growth o
 a reason to *propose* calling the simplifier, a finding of dead code is a proposal, an overdue
 debt is a proposal. The owner turns a proposal into a task.
 
-## 2. The updates the owner may approve
+## 2. The memory clean-up, when it is due
+
+The report's line «прибирання пам'яті: час — …» (and the printed `MEMORY CLEAN-UP DUE`) means it is
+due: over 14 days since the last one, or over 30 candidates in the lesson queue. Then this maintenance
+does it — not a proposal (board 420): the reminder at session start is only the fallback for a week
+the maintenance did not run.
+
+1. Triage the whole queue: `python3 .claude/hooks/lesson_queue.py list`, and `resolve` each candidate
+   by its rules — a lesson that looks like a rule goes `--to rule` (the owner decides; never `promote`).
+2. Prune `.engine/overseer/MEMORY.md` by its citation-or-prune rule and Pass 3 of
+   `.claude/skills/self-learning-orchestrator/triggers/periodic-maintenance.md`: an entry citing fewer
+   than two ledger entries (in `ledger.md` or `.engine/journal/ledger/`), an entry whose code is gone,
+   an entry already said by a rule or a doc — goes; two entries saying one thing become one.
+3. `.engine/rules.md` is the owner's (Article 7): do not edit it. A rule that never bites becomes a
+   task proposal with the evidence.
+4. `python3 .claude/hooks/lesson_queue.py cleanup-done`, and in `report.md`: what went and why, what stayed.
+
+## 3. The updates the owner may approve
 
 When something may be updated, the script also writes `.engine/maintain/updates.json`: the
 patches and minor versions, nothing else. The class is computed from the two version numbers —
@@ -49,7 +67,7 @@ is not plain numbers: unknown. **A major or an unknown version never enters the 
 task proposal of its own, because there somebody has to read what was broken on purpose. Do not
 edit `updates.json` by hand — not to add one, not to drop one.
 
-## 3. The question that ends the maintenance
+## 4. The question that ends the maintenance
 
 ```bash
 python3 .claude/hooks/maintain.py question
@@ -75,7 +93,7 @@ no worse than the snapshot — and a commit of its own. An update that broke som
 back and written, with the output, to `.engine/maintain/update-result.md`. Any answer other than
 the one word «так» is an instruction for you.
 
-## 4. Closing the task
+## 5. Closing the task
 
 - **Nothing to update:** the task ends with the report — `report.md` in `tasks/done/NNN-…/`
   carries its main points for the owner and the task proposals.
@@ -93,5 +111,6 @@ the one word «так» is an instruction for you.
 - It does not update a major version — not even on «так»: the list cannot hold one.
 - It does not delete code, tidy, reformat or rename, and does not start the simplifier's
   removals: its findings go their usual way (`.claude/references/simplifier.md`).
-- It does not touch `.engine/baseline.json`, `.engine/debt.md` or the lesson queue: it reads them.
+- It does not touch `.engine/baseline.json` or `.engine/debt.md`: it reads them. The lesson queue and
+  `.engine/overseer/MEMORY.md` it changes only in the clean-up of step 2, and only when it is due.
 - It does not set its own schedule: the weekly task is the runner's (`board.py maintain-task`).

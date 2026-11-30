@@ -15,8 +15,11 @@ report     writes the owner's document `.engine/maintain/<date>.md` and, when th
              - complexity against the previous report (the totals `simplifier.py nightly` records);
              - hot places: files that change often AND hold a function over the limit;
              - the snapshot "as it was": how much is left, how much went since the previous report;
-             - the open debts of urgent fixes; the lesson queue and whether memory is due a clean-up;
-             - task proposals: everything worth work. Maintenance itself removes and tidies nothing.
+             - the open debts of urgent fixes; the lesson queue and whether memory is due a clean-up —
+               when it is (over 14 days, or over 30 candidates), the report and the printed line say
+               this maintenance does the clean-up itself (board 420), not a proposal;
+             - task proposals: everything worth work. Apart from that clean-up, maintenance removes
+               and tidies nothing.
 question   prints the question that ends the maintenance — «Оновити ці N залежностей?», the list
            of patches and minor versions, and the action line the board runner acts on. Nothing is
            printed and the exit is 3 when there is nothing to update.
@@ -268,18 +271,18 @@ def debts(root: Path, today: date) -> tuple[list[str], list[hotfix.Debt]]:
     return lines, late
 
 
-def lessons(root: Path) -> tuple[list[str], str]:
+def lessons(root: Path) -> list[str]:
     queue = lesson_queue.entries(root)
     proposals = len(lesson_queue.pending_proposals(root))
     due = lesson_queue.cleanup_due(root)
     lines = [f"- кандидатів у черзі: {len(queue)}" + (f", найстаріший від {queue[0]['date']}" if queue else ""),
              f"- пропозицій правил, що чекають вашої відповіді: {proposals}",
-             f"- прибирання пам'яті: {'час — ' + due if due else 'ще не час'}"]
-    return lines, due
+             f"- прибирання пам'яті: {'час — ' + due + '; цей догляд робить його сам (крок 2 `/maintain`)' if due else 'ще не час'}"]
+    return lines
 
 
 def proposals(deps: list[Dep], hot: list[tuple[str, int, int]], calls: list[str], left: list[int] | None,
-              late: list[hotfix.Debt], due: str) -> list[str]:
+              late: list[hotfix.Debt]) -> list[str]:
     """Everything worth work, as task proposals: maintenance itself removes and tidies nothing."""
     out = [f"Оновити `{d['name']}` {d['current']} → {d['latest']} ({KIND_WORDS[d['kind']]}) — окрема задача: прочитати, що зламано навмисно."
            for d in deps if d["kind"] not in UPDATABLE]
@@ -289,9 +292,7 @@ def proposals(deps: list[Dep], hot: list[tuple[str, int, int]], calls: list[str]
     if left and left[0]:
         out.append(f"Полагодити старі падіння тестів зі знімка «як було» ({left[0]}): `python3 .claude/hooks/baseline.py show`.")
     out += [f"Закрити прострочений борг термінового виправлення `{d.name}` (строк {d.due}): {d.followup}." for d in late]
-    if due:
-        out.append(f"Прибрати пам'ять і розібрати чергу уроків ({due}).")
-    return out
+    return out   # a clean-up that is due is not a proposal: the maintenance does it itself (board 420)
 
 
 def report(root: Path, today: str) -> Path:
@@ -302,8 +303,8 @@ def report(root: Path, today: str) -> Path:
     hot = hot_places(root, env)
     snapshot_lines, left = snapshot(root, before)
     debt_lines, late = debts(root, date.fromisoformat(today))
-    lesson_lines, due = lessons(root)
-    tasks = proposals(deps, hot, calls, left, late, due)
+    lesson_lines = lessons(root)
+    tasks = proposals(deps, hot, calls, left, late)
     ready = sum(d["kind"] in UPDATABLE for d in deps)
     text = "\n".join([
         f"# Догляд {today}", "",
@@ -345,6 +346,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     path = report(root, args.date)
     print(f"maintain: {path.relative_to(root)} written")
+    due = lesson_queue.cleanup_due(root)
+    if due:
+        print(f"maintain: MEMORY CLEAN-UP DUE ({due}) — do it now, step 2 of /maintain; it ends with "
+              "`python3 .claude/hooks/lesson_queue.py cleanup-done`")
     if (root / UPDATES_REL).is_file():
         print(f"maintain: {UPDATES_REL} lists what may be updated; end with the question — python3 .claude/hooks/maintain.py question")
     return 0

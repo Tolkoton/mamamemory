@@ -328,9 +328,9 @@ CRITIC_ESCALATE:
 
 ## Verdicts — return EXACTLY ONE, on its own line
 - `CRITIC_PASS` — no BLOCKING objection survived the VoI gate; phase is sound.
-- `CRITIC_REVISE: #<frame> — <the single most important BLOCKING objection, with
-  the draft quote and the specific fix required>` — one BLOCKING objection only;
-  list the rest as NON_BLOCKING_NOTEs in the body. Do not chain BLOCKs.
+- `CRITIC_REVISE: <N> blocking — #<frame of the first>` — EVERY BLOCKING objection
+  is a row of the objections table, each with the draft quote, its evidence and the
+  specific fix required (critic-core §1, §4; board 212); notes are rows marked NOTE.
 - `CRITIC_PREMISE_PROBE_REQUIRED: <JSON>` — back-edge (above).
 - `CRITIC_ESCALATE: <JSON>` — business/design decision (above).
 - `CRITIC_WRONG_SCOPE: <correct skill> — <one-line why this is not a slice>` — the

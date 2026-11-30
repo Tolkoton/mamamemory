@@ -10,6 +10,7 @@
     python3 .claude/hooks/testing.py invariants CONTRACT.md              # the «Invariants» section: 0 well-formed, 1 not
     python3 .claude/hooks/testing.py answer <slug> <Q> --reading taken|other --text "…"
     python3 .claude/hooks/testing.py seal <slug> | check <slug> | gate <slug> | status [<slug>] | ledger
+    python3 .claude/hooks/testing.py stats [--root DIR] | replay [--root DIR]  # the tester's share; the risk policy over history
     python3 .claude/hooks/testing.py reseal <slug> --owner-answer <card>  # the owner's «так» in a board card
     python3 .claude/hooks/testing.py feature-close <feature>             # 0 the feature may close, 3 it may not
     python3 .claude/hooks/testing.py journey-close <feature>             # its journeys on the deployed revision: 0 / 3 (journey_e2e.py)
@@ -24,6 +25,13 @@ TWO POINTS OF A SLICE. (a) the contract is sealed, no code yet: who writes the c
 the independent tester or the builder. (b) the slice is finished: what else is checked now
 (catch-up contract tests, integration tests, a mutation run), what is deferred and until which
 event. The next slice does not start, and a feature does not close, without the decision of (b).
+
+THE RISK POLICY (board 214). `TESTING_POLICY` in project.env: `risk` (the default) — point (a) is the
+script's: the tester only for a risk the contract's title, «Goal» or «Seam» shows (money and payments; user
+data kept, deleted or migrated; sign-in, rights, security; a public contract) or a path matching the risk
+paths (DEFAULT_RISK_PATHS + TESTING_RISK_PATHS), and that cannot be cancelled; otherwise the builder, a ledger
+line saying why it is not a risk; no manager at (a). `always` — the manager and O1–O8 below, as before; a value
+the script cannot read is `always`. Point (b) is the same under both. `stats` counts the tester's share.
 
 MANDATORY CASES — the manager cannot cancel them; `validate` refuses any other decision:
   O1  the contract names a hardest seam                                   -> the tester (a)
@@ -85,6 +93,7 @@ State: .claude/state/testing/ (machine state — written here only). The human j
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -146,6 +155,26 @@ INVARIANT_FIELD_RE = re.compile(r"^\s+[-*]\s*(?P<name>[A-Za-z][A-Za-z ]*?)\s*:\s
 INVARIANT_NONE_RE = re.compile(r"^(?:[-*]\s*)?\**(?:none|немає)\b\**[\s.:—–-]*(?P<reason>.*)$", re.IGNORECASE | re.DOTALL)
 INVARIANT_TEST_RE = re.compile(r"(?<![A-Za-z0-9])test_(I\d+)(?!\d)")
 PLACEHOLDER_RE = re.compile(r"^[\s.…?—–-]*$|^\s*(?:<[^>]*>|\[[^\]]*\])[\s.]*$|^(?:tbd|todo|n/?a)\b", re.IGNORECASE)
+POLICIES = ("risk", "always")   # TESTING_POLICY (board 214): who decides point (a) — the risk facts, or the manager as before
+DEFAULT_RISK_PATHS = (   # matched against the whole path, each of its folders and files, and each word of those (split at / . _ -)
+    "pay", "payment*", "payout*", "billing", "invoice*", "checkout", "refund*", "wallet*",
+    "auth", "oauth*", "authn", "authz", "authenticat*", "authoriz*", "login", "logout", "signin", "signout",
+    "*sign-in*", "*sign_in*", "*sign-out*", "*sign_out*", "permission*", "acl", "rbac", "security", "secret*",
+    "password*", "credential*", "crypto", "encrypt*", "migration*", "migrate*", "backup*", "privacy", "gdpr",
+)
+CODE_PATH_RE = re.compile(r"/|\.(?:py|pyi|js|jsx|ts|tsx|mjs|go|rs|rb|java|kt|swift|php|cs|sql|sh|toml|ya?ml|json|html|vue|svelte)$", re.IGNORECASE)
+RISK_WORDS = {
+    "money": re.compile(r"\b(?:payments?|payouts?|billing|invoices?|refunds?|checkout|subscriptions?|money|wallet|stripe|paypal)\b|"
+                        r"плат[іе]ж|оплат|грош", re.IGNORECASE),
+    "user-data": re.compile(r"\b(?:migrations?|migrates?|migrating|backfill|backups?|data retention|personal data|gdpr|"
+                            r"delet\w* (?:the |a |all )?(?:user|account|customer)s?\b(?: data)?|user data|account data)\b|"
+                            r"міграц|резервн\w* копі|особист\w* дан|дан\w* користувач|видал\w* (?:акаунт|дан)", re.IGNORECASE),
+    "access": re.compile(r"(?<![.\w])auth(?![.\w])|\b(?:oauth\w*|authenticat\w*|authoriz\w*|log[ -]?in|log[ -]?out|sign[ -]?(?:in|out|up)|"
+                         r"permissions?|access control|passwords?|credentials?|csrf|encrypt\w*)\b|"
+                         r"(?:увійт|вийт|вхід|вихід)\w* (?:в |до |з |із )?(?:акаунт|облік)|прав\w* доступу|парол|безпек", re.IGNORECASE),
+    "public": re.compile(r"\b(?:public (?:api|contract|endpoint)|webhooks?|third[- ]party clients?|external consumers?)\b|"
+                         r"публічн\w* (?:api|контракт)", re.IGNORECASE),
+}
 LEDGER_HEADER = ("# Testing ledger\n\nWritten by `.claude/hooks/testing.py` only: every decision of the testing manager, every "
                  "hand-in of the tester, every dispute and its end, every debt. Read in the owner's review.\n")
 
@@ -622,12 +651,66 @@ def facts_a(root: Path, env: dict[str, str], slug: str) -> JsonObj:
     ratified = [one_line(line, 300) for line in section(text, "Exit criterion").splitlines() if RATIFIED_RE.search(line)]
     named = named_code(root, env, section(text, "Seam"))
     existing: object = touch(root, env, named, {}) if named else "unknown: the «Seam» names no existing file; decided at point (b) by the diff"
+    block = block_facts(root, slug)
+    policy, policy_why = policy_of(env)
     return {
         "point": "a", "slice": slug, "contract": contract_path(root, slug).relative_to(root).as_posix(),
-        "hardest_seams": seams, "ratified_thresholds": ratified, "invariants": invariant_facts(text), **block_facts(root, slug),
+        "hardest_seams": seams, "ratified_thresholds": ratified, "invariants": invariant_facts(text), **block,
         "expected_size": section(text, "Complexity budget") or "the contract has no «Complexity budget»",
         "existing_code_the_slice_changes": existing,
+        "policy": policy, "policy_why": policy_why,
+        **({"risks": risk_signals(text, risk_globs(env), bool(block.get("public_contract")))} if policy == "risk" else {}),
     }
+
+
+def policy_of(env: dict[str, str]) -> tuple[str, str]:
+    """TESTING_POLICY: (`risk` | `always`, why). Absent or empty → `risk`; a value the script cannot read → `always`."""
+    raw = env.get("TESTING_POLICY", "").strip()
+    word = raw.strip("'\"").strip().lower()
+    if not word:
+        return "risk", "TESTING_POLICY is not set: the default, `risk`"
+    if word in POLICIES:
+        return word, f"TESTING_POLICY={word}"
+    return "always", f"TESTING_POLICY={raw!r} is not `risk` or `always`: read as `always`, the cautious answer"
+
+
+def risk_globs(env: dict[str, str]) -> list[str]:
+    """The default risk paths and the project's own (TESTING_RISK_PATHS adds to them, never narrows them)."""
+    own = env.get("TESTING_RISK_PATHS", "").replace(",", " ").split()
+    return [*DEFAULT_RISK_PATHS, *(g.strip("'\"").lower() for g in own if g.strip("'\""))]
+
+
+def risk_signals(text: str, globs: list[str], public: bool) -> dict[str, str]:
+    """The facts of risk a contract shows: {`risk:<area>`: why}. Read are the title, «Goal» and «Seam» —
+    what the slice does, not what it leaves out — the words of RISK_WORDS and the paths matched by `globs`."""
+    title = text.splitlines()[0] if text else ""
+    told = "\n".join((title, section(text, "Goal"), section(text, "Seam")))
+    found: dict[str, str] = {}
+    for area, pattern in RISK_WORDS.items():
+        hit = pattern.search(told)
+        if hit:
+            found[f"risk:{area}"] = f"the contract's title, Goal or Seam says «{hit.group(0)}»"
+    for path in sorted(p for p in set(PATH_RE.findall(told)) if CODE_PATH_RE.search(p)):
+        parts = {path.lower(), *path.lower().split("/"), *(w for w in re.split(r"[/._-]+", path.lower()) if w)}
+        glob = next((g for g in globs if any(fnmatch.fnmatch(part, g) for part in parts)), None)
+        if glob:
+            found.setdefault("risk:path", f"{path} matches the risk path `{glob}`")
+    if public:
+        found["risk:public"] = "the feature marks the slice's output as a public contract, consumed outside the project"
+    return found
+
+
+NOT_RISK = ("no risk signal: neither the title, «Goal» nor «Seam» names money, user data kept, deleted or migrated, "
+            "sign-in, rights or security, or a public contract, no path it names matches the risk paths, and the feature "
+            "does not mark the output public")
+
+
+def policy_decision(facts: JsonObj) -> JsonObj:
+    """Point (a) under TESTING_POLICY=risk: the script's own answer, no manager. A risk → the tester, and it
+    cannot be cancelled; none → the builder writes the contract tests, test first, as before the tester."""
+    risks: dict[str, str] = facts.get("risks") or {}
+    return {"point": "a", "slice": facts["slice"], "decision": "tester" if risks else "builder", "by_policy": "risk",
+            "reason": "risk policy: " + ("; ".join(risks.values()) if risks else NOT_RISK)}
 
 
 def self_added(root: Path, slug: str) -> int:
@@ -737,6 +820,8 @@ def mandatory(facts: JsonObj) -> dict[str, str]:
     arrive there itself; `validate` catches it when it does not."""
     fired: dict[str, str] = {}
     untouched = [f["file"] for f in facts.get("existing_code_the_slice_changes", []) if isinstance(f, dict) and not f["touched"]]
+    if facts.get("point") == "a" and facts.get("policy") == "risk":
+        return dict(facts.get("risks") or {})   # board 214: under the risk policy the risks are the only mandatory case
     if facts.get("point") == "a":
         if facts.get("hardest_seams"):
             fired["O1"] = f"the contract names {len(facts['hardest_seams'])} hardest seam(s)"
@@ -996,12 +1081,30 @@ def request_manager(root: Path, env: dict[str, str], slug: str, point: str) -> t
             append_row(root, {"type": "opened", "slice": slug, "base": head, "task": task}, f"{slug} — the slice opens",
                        [f"the code before it: {head[:12]}", f"the board task: {task or 'none'}"])
         facts = facts_a(root, env, slug)
+        if facts["policy"] == "risk":
+            return decide_by_policy(root, slug, facts)
     else:
         if last(root, slug, "decision", point="a") is None:
             return 1, f"REFUSED: point (a) of {slug} was never decided; point (b) follows it."
         facts = facts_b(root, env, slug)
     request = new_request(root, {"agent": MANAGER, "point": point, "slice": slug, "facts": facts})
     return 0, launch_line(str(request["id"]))
+
+
+def decide_by_policy(root: Path, slug: str, facts: JsonObj) -> tuple[int, str]:
+    """Point (a) answered by the script (board 214): the request is kept for the record, nothing is pending,
+    no manager is started; the ledger says why — a risk, or why the slice is not one."""
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    request_id = f"{stamp}-{hashlib.sha256((slug + str(time.time_ns())).encode('utf-8')).hexdigest()[:6]}-policy"
+    request = {"id": request_id, "created_utc": utc_now(), "agent": None, "point": "a", "slice": slug, "facts": facts}
+    write_json(request_dir(root, request_id) / "request.json", request)
+    decision = policy_decision(facts)
+    record_decision(root, request, decision)
+    if decision["decision"] == "tester":
+        return 0, (f"RISK: point (a) of {slug} is decided by the risk policy — the tester writes the contract tests, and it cannot be "
+                   f"cancelled ({'; '.join(facts['risks'].values())}). Next: `python3 .claude/hooks/testing.py request {slug} --tester contract`.")
+    return 0, (f"NOT A RISK: point (a) of {slug} is decided by the risk policy — the builder writes the contract tests, test first; "
+               f"no manager is started. Why: {NOT_RISK}.")
 
 
 def rounds_of(root: Path, slug: str, by: str | None = None) -> list[JsonObj]:
@@ -1019,6 +1122,7 @@ def park_slice(root: Path, slug: str, package: str = "", held: list[JsonObj] | N
     if board.is_file() and (root / "tasks").is_dir():
         subprocess.run(
             [sys.executable, str(board), "open-item", "--to", "blocked", "--key", f"testing-parked-{slug}", "--source", "hook testing.py",
+             "--reason", "decision",   # board 419: a sealed test's content is the perimeter — the owner's, measured, kept
              "--title", f"slice {slug}: третя суперечка про contract tests",
              "--what", (f"Два кола суперечки між builder-ом і tester-ом не розв'язали slice {slug}: " + " | ".join(earlier)
                         + ". Третє коло не проводиться: slice відкладено, робота йде далі з наступним. Обидва кола стоять у .engine/testing/ledger.md."),
@@ -1626,9 +1730,11 @@ def decision_lines(decision: JsonObj, facts: JsonObj, fired: dict[str, str]) -> 
             lines.append({"absent": "invariants: not named — the contract was sealed before the section existed",
                           "none": f"invariants: none — {named.get('none_reason', '')}"}.get(
                               str(named.get("section")), f"invariants: {named.get('count')} ({', '.join(named.get('ids', []))})"))
+        if decision.get("by_policy"):
+            lines.append(f"decided by the script, {facts.get('policy_why')}; no manager was started")
         lines.append(("the tester writes the contract tests" if decision["decision"] == "tester" else "NOT SWITCHING — the builder writes the tests")
                      + f": {one_line(decision['reason'])}")
-        if decision["decision"] == "builder":
+        if decision["decision"] == "builder" and not decision.get("by_policy"):
             lines += [f"small: {one_line(decision.get('small'))}", f"uniform: {one_line(decision.get('uniform'))}"]
         return lines
     for kind in kinds_of(facts):
@@ -1644,10 +1750,11 @@ def record_decision(root: Path, request: JsonObj, decision: JsonObj) -> None:
     facts = request["facts"]
     fired = mandatory(facts)
     slug = str(facts["slice"])
-    row = {k: decision.get(k) for k in ("point", "slice", "decision", "reason", "small", "uniform", "checks", "block_large", "by_script", "manager_said")
+    row = {k: decision.get(k) for k in ("point", "slice", "decision", "reason", "small", "uniform", "checks", "block_large", "by_script",
+                                        "manager_said", "by_policy")
            if decision.get(k) is not None}
     append_row(root, {"type": "decision", **row, "request": request["id"], "mandatory": fired, "events_due": facts.get("events_due", []),
-                      "block": facts.get("block"), "feature": facts.get("feature"),
+                      "block": facts.get("block"), "feature": facts.get("feature"), **({"policy": facts["policy"]} if facts.get("policy") else {}),
                       **({"invariants": facts["invariants"]} if isinstance(facts.get("invariants"), dict) else {})},
                f"{slug} — the manager's decision, point ({facts['point']})", decision_lines(decision, facts, fired))
     if facts["point"] == "b":
@@ -1939,6 +2046,88 @@ def status(root: Path, slug: str | None) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ stats and replay (board 214: judge the policy by a number)
+
+
+def point_a_rows(root: Path) -> list[JsonObj]:
+    return [r for r in rows(root, kind="decision") if r.get("point") == "a"]
+
+
+def stats(root: Path) -> str:
+    """The share of slices whose contract tests the tester wrote at point (a), and every «not a risk» answer."""
+    every = point_a_rows(root)
+    tester = [r for r in every if r.get("decision") == "tester"]
+    by_policy = [r for r in every if r.get("by_policy")]
+    lines = [f"point (a) decisions: {len(every)}; the tester: {len(tester)} of {len(every)}"
+             + (f" ({100 * len(tester) // len(every)} %)" if every else ""),
+             (f"decided by the risk policy: {len(by_policy)} (the tester {sum(1 for r in by_policy if r.get('decision') == 'tester')}, "
+              f"the builder {sum(1 for r in by_policy if r.get('decision') == 'builder')}); by the manager: {len(every) - len(by_policy)}")]
+    lines += [f"  builder — {r.get('slice')} ({str(r.get('utc', ''))[:10]}): {one_line(r.get('reason'), 240)}"
+              for r in every if r.get("decision") == "builder"]
+    return "\n".join(lines)
+
+
+def handin_origin(r: JsonObj) -> str:
+    if r.get("mode") == "contract":
+        return "point (a), contract tests before the code" if r.get("expect") == "red" else "point (b), catch-up tests"
+    return f"point (b), {r.get('mode')} tests"
+
+
+def finding_origin(root: Path, slug: str, test: str, when: str) -> str:
+    """Which check wrote the disputed test: point (a)'s contract tests, or a check of point (b) — which board 214 leaves
+    as it was. The hand-in that lists the file; a file it does not list (renamed since) — the last hand-in before the dispute."""
+    name = re.split(r"::| ›", test, maxsplit=1)[0].strip()
+    handins = [r for r in rows(root, slug, "handin") if r.get("accepted")]
+    for r in handins:
+        files = {str(t.get("file")) for t in [*(r.get("tests") or []), *(r.get("specs") or [])]} | set(r.get("held") or {})
+        if name in files:
+            return handin_origin(r)
+    before = [r for r in handins if str(r.get("utc", "")) <= when]
+    return handin_origin(before[-1]) + " (the last hand-in before the dispute)" if before else "unknown: no hand-in before the dispute"
+
+
+def code_was_wrong(root: Path) -> dict[str, list[tuple[str, str]]]:
+    """The slice's own disputes that ended «the code was wrong» (`test_right`, not a new contract's round): {slice: [(test, utc)]}."""
+    found: dict[str, list[tuple[str, str]]] = {}
+    for r in rows(root, kind="round"):
+        if not r.get("by"):
+            found.setdefault(str(r.get("slice")), []).extend(
+                (str(i.get("test")), str(r.get("utc", ""))) for i in r.get("items", []) if i.get("verdict") == "test_right")
+    return {k: v for k, v in found.items() if v}
+
+
+def replay(root: Path) -> str:
+    """The risk policy over every point-(a) decision of a project's history, without a model: read-only."""
+    env, globs = load_env(root), risk_globs(load_env(root))
+    lines, kept = [], 0
+    answers: dict[str, dict[str, str]] = {}
+    for r in point_a_rows(root):
+        slug = str(r.get("slice"))
+        path = contract_path(root, slug)
+        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        facts = read_json(request_dir(root, str(r.get("request"))) / "request.json").get("facts") or {}
+        public = bool(facts.get("public_contract")) if "public_contract" in facts else bool((block_facts(root, slug) or {}).get("public_contract"))
+        risks = risk_signals(text, globs, public) if text else {"risk:unknown": "the contract is gone: the cautious answer"}
+        answers[slug] = risks
+        kept += bool(risks)
+        lines.append(f"  {slug}: was {r.get('decision')}, now {'tester — ' + '; '.join(risks.values()) if risks else 'builder'}")
+    total = len(answers)
+    head = [f"replay of {root} (policy {policy_of(env)[0]} as configured; replayed as `risk`)",
+            (f"slices with the tester: before {sum(1 for r in point_a_rows(root) if r.get('decision') == 'tester')} of {total}, "
+             f"under the risk policy {kept} of {total}")]
+    wrong = code_was_wrong(root)
+    head.append(f"disputes that ended «the code was wrong» (the tester's real findings): {sum(map(len, wrong.values()))} test(s) "
+                f"on {len(wrong)} slice(s)")
+    for slug, tests in wrong.items():
+        for test, when in tests:
+            origin = finding_origin(root, slug, test, when)
+            verdict = ("still the tester" if answers.get(slug) else
+                       "the builder at (a), but point (b) is unchanged: the finding stays" if origin.startswith("point (b)") else
+                       "NOW THE BUILDER — the finding falls out")
+            head.append(f"  {slug} ({origin}): {verdict} — {one_line(test, 160)}")
+    return "\n".join([*head, "per slice:", *lines])
+
+
 # ------------------------------------------------------------------ the command line
 
 
@@ -1978,6 +2167,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--owner-answer", required=True, metavar="CARD", help="the board card whose «так» allows the change (board 310)")
     sub.add_parser("status").add_argument("slug", nargs="?")
     sub.add_parser("ledger")
+    sub.add_parser("stats").add_argument("--root", type=Path, help="another project's root (read-only)")
+    sub.add_parser("replay").add_argument("--root", type=Path, help="the project whose history is replayed (read-only)")
     sub.add_parser("feature-close").add_argument("feature")
     sub.add_parser("journey-close").add_argument("feature")
     p = sub.add_parser("mutation")
@@ -2057,6 +2248,9 @@ def main(argv: list[str] | None = None) -> int:
         return finish((3, "BLOCKED: " + reason) if reason else (0, f"testing does not stand in the way of an audit of {args.slug}"))
     if args.command == "status":
         return finish((0, status(root, args.slug)))
+    if args.command in ("stats", "replay"):
+        where = (args.root or root).resolve()
+        return finish((0, stats(where) if args.command == "stats" else replay(where)))
     if args.command == "ledger":
         path = root / LEDGER_REL
         return finish((0, path.read_text(encoding="utf-8") if path.is_file() else "(the testing ledger is empty)"))
