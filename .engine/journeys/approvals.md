@@ -14,3 +14,4 @@
 - 2026-11-27 · розмова Claude Code (термінал), 2026-11-27 · j-6 .engine/journeys/J-6-ne-zrozumila-meniu.md · sha256 82e1635ec1254a0c24c6c63d74a1d3c9119cee947de9ea782bfa2681217d3b50 · «J-1 так, Б, 30; J-5 так; J-6 так; 1 так, 2 список, 3 так, 4 так»
 - 2026-11-27 · розмова Claude Code (термінал), 2026-11-27 · index .engine/journeys/INDEX.md · sha256 7a66f2ad5c7400ddad1b8a22af365a62027024b35d292338d7106e9dfe2465e7 · «J-1 так, Б, 30; J-5 так; J-6 так; 1 так, 2 список, 3 так, 4 так»
 - 2026-11-27 · розмова Claude Code (термінал), 2026-11-27 · interference .engine/journeys/interference.md · sha256 74df9d7b7f6fde73786ea6ce8024683964fffae69addfd3fff7a5a5e0122b218 · «J-1 так, Б, 30; J-5 так; J-6 так; 1 так, 2 список, 3 так, 4 так»
+- 2026-12-01 · сесія Claude Code 2026-12-01 · j-2 .engine/journeys/J-2-zminyty-chy-vydalyty.md · sha256 fc747e48777ea0efe958884ec22ef6957c49f934caaf9e07c186ae08db89f28c · «Добре, я погоджуюсь з твоїми правками»
