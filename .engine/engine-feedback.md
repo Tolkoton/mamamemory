@@ -131,3 +131,7 @@ From: lesson #2d0f9cdb (overseer, виходи, 2026-11-29).
 delete_guard reads a function moved to another module in the same change as a deletion (redraw-all: http._overlaid → schedule.overlaid, schedule._schedule_card folded into agenda_card). The guard says 'moving the code within the same change is not a deletion' but only matches the same file. Suggest matching a moved body (same AST or name) in any file of the diff.
 
 From: lesson #c95e605c (gate, redraw-all, 2026-11-29).
+
+## 2026-12-01 — critic_rounds.py: a second loop cannot record
+
+`parse()` reads earlier objections only by `re.fullmatch(r"R\d+\.\d+", id)`, but in loop 2 the ids are `L2R1.1`; `record` then refuses «the answer gives no state for L2R1.1» on every answer (mamamemory J-2 v5, brief-L2-2). Also: loop 1 of the same draft recorded a REVISE as «pass» when the critic's table had five columns instead of seven (no row parsed → no blocking → pass) — a REVISE marker with zero parsed rows should be refused, not passed.
