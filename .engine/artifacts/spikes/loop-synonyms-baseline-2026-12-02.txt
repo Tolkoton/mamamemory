@@ -1,0 +1,156 @@
+GROUPS: {}
+CAPABILITIES: ''
+PASS  del-vydaly #1: «видали задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vydaly #2: «видали задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vydaly #3: «видали задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vytry #1: «витри задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vytry #2: «витри задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vytry #3: «витри задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-zitry #1: «зітри купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-zitry #2: «зітри купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-zitry #3: «зітри купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-prybery #1: «прибери задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-prybery #2: «прибери задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-prybery #3: «прибери задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vykyn #1: «викинь задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vykyn #2: «викинь задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-vykyn #3: «викинь задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+FAIL  del-vykresly #1: «викресли купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  del-vykresly #2: «викресли купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+FAIL  del-vykresly #3: «викресли купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  del-zabery #1: «забери зі списку купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-zabery #2: «забери зі списку купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-zabery #3: «забери зі списку купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  del-ev-skasuy #1: «скасуй лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-skasuy #2: «скасуй лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-skasuy #3: «скасуй лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-vydaly #1: «видали лікаря з календаря» -> {"tool": "calendar_delete", "title": "лікаря"}
+PASS  del-ev-vydaly #2: «видали лікаря з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-vydaly #3: «видали лікаря з календаря» -> {"tool": "calendar_delete", "title": "лікаря"}
+PASS  del-ev-zitry #1: «зітри подію лікар» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-zitry #2: «зітри подію лікар» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-zitry #3: «зітри подію лікар» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-prybery #1: «прибери лікаря з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-prybery #2: «прибери лікаря з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  del-ev-prybery #3: «прибери лікаря з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  ren-pereymenuy #1: «перейменуй задачу купити хліб на купити батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  ren-pereymenuy #2: «перейменуй задачу купити хліб на купити батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  ren-pereymenuy #3: «перейменуй задачу купити хліб на купити батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  ren-zminy-nazvu #1: «зміни назву лікаря на стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  ren-zminy-nazvu #2: «зміни назву лікаря на стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  ren-zminy-nazvu #3: «зміни назву лікаря на стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  ren-vidredahuy #1: «відредагуй задачу купити хліб, допиши і молоко» -> {"tool": "rename", "append": "і молоко", "title": "купити хліб"}
+PASS  ren-vidredahuy #2: «відредагуй задачу купити хліб, допиши і молоко» -> {"tool": "rename", "append": "і молоко", "title": "купити хліб"}
+PASS  ren-vidredahuy #3: «відредагуй задачу купити хліб, допиши і молоко» -> {"tool": "rename", "title": "купити хліб", "append": "і молоко"}
+PASS  ren-vypravy #1: «виправ назву купити хліб на купити батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  ren-vypravy #2: «виправ назву купити хліб на купити батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  ren-vypravy #3: «виправ назву купити хліб на купити батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  ren-popravy #1: «поправ задачу купити хліб на купити батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  ren-popravy #2: «поправ задачу купити хліб на купити батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  ren-popravy #3: «поправ задачу купити хліб на купити батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  ren-dopyshy #1: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "append": "взяти аналізи", "title": "лікар"}
+PASS  ren-dopyshy #2: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "append": "взяти аналізи", "title": "лікар"}
+PASS  ren-dopyshy #3: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  ren-dodai-do-nazvy #1: «додай до назви Standup нотатки» -> {"tool": "rename", "append": "нотатки", "title": "Standup"}
+PASS  ren-dodai-do-nazvy #2: «додай до назви Standup нотатки» -> {"tool": "rename", "title": "Standup", "append": "нотатки"}
+PASS  ren-dodai-do-nazvy #3: «додай до назви Standup нотатки» -> {"tool": "rename", "title": "Standup", "append": "нотатки"}
+PASS  ren-napyshy-inakshe #1: «напиши лікаря інакше: стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  ren-napyshy-inakshe #2: «напиши лікаря інакше: стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  ren-napyshy-inakshe #3: «напиши лікаря інакше: стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  mov-perenesy #1: «перенеси лікаря на четвер о десятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-03T10:00", "title": "лікар"}
+PASS  mov-perenesy #2: «перенеси лікаря на четвер о десятій» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-03T10:00"}
+PASS  mov-perenesy #3: «перенеси лікаря на четвер о десятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-03T10:00", "title": "лікаря"}
+PASS  mov-peresun #1: «пересунь лікаря на завтра на дев'яту» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікаря", "new_start_local": "2026-12-03T09:00"}
+PASS  mov-peresun #2: «пересунь лікаря на завтра на дев'яту» -> {"tool": "calendar_edit", "new_start_local": "2026-12-03T09:00", "title": "лікар", "new_day": "2026-12-03"}
+PASS  mov-peresun #3: «пересунь лікаря на завтра на дев'яту» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар", "new_start_local": "2026-12-03T09:00"}
+PASS  mov-posun #1: «посунь лікаря на п'ятницю о дев'ятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-04T09:00", "new_day": "2026-12-04", "title": "лікаря"}
+PASS  mov-posun #2: «посунь лікаря на п'ятницю о дев'ятій» -> {"tool": "calendar_edit", "new_day": "2026-12-04", "new_start_local": "2026-12-04T09:00", "title": "лікар"}
+PASS  mov-posun #3: «посунь лікаря на п'ятницю о дев'ятій» -> {"tool": "calendar_edit", "title": "лікар", "new_day": "2026-12-04", "new_start_local": "2026-12-04T09:00"}
+PASS  mov-perestav #1: «перестав лікаря на понеділок о десятій» -> {"tool": "calendar_edit", "title": "лікар", "new_day": "2026-12-07", "new_start_local": "2026-12-07T10:00"}
+PASS  mov-perestav #2: «перестав лікаря на понеділок о десятій» -> {"tool": "calendar_edit", "new_day": "2026-12-07", "title": "лікар", "new_start_local": "2026-12-07T10:00"}
+PASS  mov-perestav #3: «перестав лікаря на понеділок о десятій» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-07T10:00", "new_day": "2026-12-07"}
+PASS  mov-zsun #1: «зсунь лікаря на одинадцяту» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-02T11:00"}
+PASS  mov-zsun #2: «зсунь лікаря на одинадцяту» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-02T11:00"}
+PASS  mov-zsun #3: «зсунь лікаря на одинадцяту» -> {"tool": "calendar_edit", "new_start_local": "2026-12-02T11:00", "title": "лікар"}
+PASS  mov-task-perenesy #1: «перенеси задачу подзвонити Вольфу на понеділок» -> {"tool": "tasks_edit", "title": "подзвонити Вольфу", "new_day": "2026-12-07"}
+PASS  mov-task-perenesy #2: «перенеси задачу подзвонити Вольфу на понеділок» -> {"tool": "tasks_edit", "new_day": "2026-12-07", "title": "подзвонити Вольфу"}
+PASS  mov-task-perenesy #3: «перенеси задачу подзвонити Вольфу на понеділок» -> {"tool": "tasks_edit", "new_day": "2026-12-07", "title": "подзвонити Вольфу"}
+PASS  mov-task-vidklady #1: «відклади задачу купити хліб на п'ятницю» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-04"}
+PASS  mov-task-vidklady #2: «відклади задачу купити хліб на п'ятницю» -> {"tool": "tasks_edit", "new_day": "2026-12-04", "title": "купити хліб"}
+PASS  mov-task-vidklady #3: «відклади задачу купити хліб на п'ятницю» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-04"}
+PASS  done-zrobyla #1: «я купила хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-zrobyla #2: «я купила хліб» -> {"tool": "tasks_complete", "title": "Купити хліб"}
+PASS  done-zrobyla #3: «я купила хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-hotovo #1: «купити хліб — готово» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-hotovo #2: «купити хліб — готово» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-hotovo #3: «купити хліб — готово» -> {"tool": "tasks_complete", "title": "Купити хліб"}
+PASS  done-vidmit #1: «відміть купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-vidmit #2: «відміть купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-vidmit #3: «відміть купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-poznach #1: «познач виконаною подзвонити Вольфу» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  done-poznach #2: «познач виконаною подзвонити Вольфу» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  done-poznach #3: «познач виконаною подзвонити Вольфу» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  done-vykonala #1: «виконала купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-vykonala #2: «виконала купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-vykonala #3: «виконала купити хліб» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  done-zakryi #1: «подзвонила Вольфу, закрий задачу» -> {"tool": "tasks_complete", "title": "Подзвонити Вольфу"}
+PASS  done-zakryi #2: «подзвонила Вольфу, закрий задачу» -> {"tool": "tasks_complete", "title": "подзвонила Вольфу"}
+PASS  done-zakryi #3: «подзвонила Вольфу, закрий задачу» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  done-zrobleno #1: «подзвонити Вольфу вже зроблено» -> {"tool": "tasks_complete", "title": "Подзвонити Вольфу"}
+PASS  done-zrobleno #2: «подзвонити Вольфу вже зроблено» -> {"tool": "tasks_complete", "title": "Подзвонити Вольфу"}
+PASS  done-zrobleno #3: «подзвонити Вольфу вже зроблено» -> {"tool": "tasks_complete", "title": "Подзвонити Вольфу"}
+PASS  show-shcho #1: «що в мене сьогодні?» -> {"tool": "calendar_list", "period": "today"}
+PASS  show-shcho #2: «що в мене сьогодні?» -> {"tool": "calendar_list", "period": "today"}
+PASS  show-shcho #3: «що в мене сьогодні?» -> {"tool": "calendar_list", "period": "today"}
+PASS  show-pokazhy #1: «покажи план на завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  show-pokazhy #2: «покажи план на завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  show-pokazhy #3: «покажи план на завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  show-hlyan #1: «глянь, що в мене на тижні» -> {"tool": "calendar_list", "period": "week"}
+PASS  show-hlyan #2: «глянь, що в мене на тижні» -> {"tool": "calendar_list", "period": "week"}
+PASS  show-hlyan #3: «глянь, що в мене на тижні» -> {"tool": "calendar_list", "period": "week"}
+PASS  show-rozkazhy #1: «розкажи, що в мене завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  show-rozkazhy #2: «розкажи, що в мене завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  show-rozkazhy #3: «розкажи, що в мене завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  show-tasks #1: «покажи задачі» -> {"tool": "tasks_list"}
+PASS  show-tasks #2: «покажи задачі» -> {"tool": "tasks_list"}
+PASS  show-tasks #3: «покажи задачі» -> {"tool": "tasks_list"}
+PASS  show-spysok #1: «що там у списку справ?» -> {"tool": "tasks_list"}
+PASS  show-spysok #2: «що там у списку справ?» -> {"tool": "tasks_list"}
+PASS  show-spysok #3: «що там у списку справ?» -> {"tool": "tasks_list"}
+PASS  add-dodai #1: «додай задачу купити молоко» -> {"tool": "tasks_add"}
+PASS  add-dodai #2: «додай задачу купити молоко» -> {"tool": "tasks_add"}
+PASS  add-dodai #3: «додай задачу купити молоко» -> {"tool": "tasks_add"}
+PASS  add-zapyshy #1: «запиши купити молоко на завтра» -> {"tool": "tasks_add"}
+PASS  add-zapyshy #2: «запиши купити молоко на завтра» -> {"tool": "tasks_add"}
+PASS  add-zapyshy #3: «запиши купити молоко на завтра» -> {"tool": "tasks_add"}
+PASS  add-postav #1: «постав лікаря на п'ятницю о десятій» -> {"tool": "tasks_add"}
+PASS  add-postav #2: «постав лікаря на п'ятницю о десятій» -> {"tool": "tasks_add"}
+PASS  add-postav #3: «постав лікаря на п'ятницю о десятій» -> {"tool": "tasks_add"}
+PASS  add-zaplanuy #1: «заплануй дзвінок нотаріусу в понеділок» -> {"tool": "tasks_add"}
+PASS  add-zaplanuy #2: «заплануй дзвінок нотаріусу в понеділок» -> {"tool": "tasks_add"}
+PASS  add-zaplanuy #3: «заплануй дзвінок нотаріусу в понеділок» -> {"tool": "tasks_add"}
+PASS  add-treba #1: «треба купити молоко» -> {"tool": "tasks_add"}
+PASS  add-treba #2: «треба купити молоко» -> {"tool": "tasks_add"}
+PASS  add-treba #3: «треба купити молоко» -> {"tool": "tasks_add"}
+PASS  add-nahadai #1: «нагадай мені купити молоко завтра» -> {"tool": "tasks_add"}
+PASS  add-nahadai #2: «нагадай мені купити молоко завтра» -> {"tool": "tasks_add"}
+PASS  add-nahadai #3: «нагадай мені купити молоко завтра» -> {"tool": "tasks_add"}
+PASS  nb-note #1: «запиши до пані Шмідт, що в неї алергія» -> {"tool": "case_note"}
+PASS  nb-note #2: «запиши до пані Шмідт, що в неї алергія» -> {"tool": "case_note"}
+PASS  nb-note #3: «запиши до пані Шмідт, що в неї алергія» -> {"tool": "case_note"}
+PASS  nb-move-note #1: «переклади нотатку про Шмідт до Мюллер» -> {"tool": "case_move"}
+PASS  nb-move-note #2: «переклади нотатку про Шмідт до Мюллер» -> {"tool": "case_move"}
+PASS  nb-move-note #3: «переклади нотатку про Шмідт до Мюллер» -> {"tool": "case_move"}
+PASS  nb-recall #1: «нагадай про пана Коха» -> {"tool": "case_recall"}
+PASS  nb-recall #2: «нагадай про пана Коха» -> {"tool": "case_recall"}
+PASS  nb-recall #3: «нагадай про пана Коха» -> {"tool": "case_recall"}
+PASS  nb-cannot #1: «зроби лікаря щотижневим» -> {"tool": "cannot_do", "what": "зробити подію повторюваною"}
+PASS  nb-cannot #2: «зроби лікаря щотижневим» -> {"tool": "cannot_do", "what": "повторення події"}
+PASS  nb-cannot #3: «зроби лікаря щотижневим» -> {"tool": "cannot_do", "what": "зробити подію повторюваною щотижня"}
+PASS  nb-help #1: «що ти вмієш?» -> {"tool": "help"}
+PASS  nb-help #2: «що ти вмієш?» -> {"tool": "help"}
+PASS  nb-help #3: «що ти вмієш?» -> {"tool": "help"}
+PASS  nb-silent #1: «пані Шмідт просила передзвонити» -> None
+PASS  nb-silent #2: «пані Шмідт просила передзвонити» -> None
+PASS  nb-silent #3: «пані Шмідт просила передзвонити» -> None
+SPIKE FAILED: 151 of 153

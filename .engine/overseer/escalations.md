@@ -1126,3 +1126,8 @@ one; do not reopen the old one in conversation.
   69/69; full eval rerun on the fixed code (named in the report).
 - The sealed contract is unchanged (the board refused an owner card: engine process, decide and log). Cost to
   reverse: drop one sentence and one test.
+
+## 2026-12-02 — loop-synonyms (f11 S5, card 1725): scope narrowed to a standing eval (AUTONOMOUS)
+- Evidence: the loop model on today's descriptions maps 76 of 77 synonym phrases of six groups 3/3 (229 of 231 calls; spikes loop-synonyms-baseline*-2026-12-02.txt). The only miss, «викресли …», is a meaning question for the owner (tasks/blocked/1735), not a missing synonym.
+- Decision: no synonym groups in tool descriptions and no capability list in the loop instruction (nothing to fix; each such sentence can move other phrases — cannot-do's `rename-add-to` 0/3). Built instead: evals/synonyms.jsonl (76 cases) so the phrases stay guarded on every pre-deploy eval.
+- Cost to reverse: low — the spike `poc/spike_synonyms.py` already takes `GROUPS` / `CAPABILITIES`; a failing synonym later is one sentence and one eval run away.

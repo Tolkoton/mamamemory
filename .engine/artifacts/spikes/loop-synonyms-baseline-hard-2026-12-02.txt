@@ -1,0 +1,81 @@
+GROUPS: {}
+CAPABILITIES: ''
+PASS  h-del-inf #1: «видалити купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-inf #2: «видалити купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-inf #3: «видалити купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-ne-treba #1: «купити хліб уже не треба, прибери» -> {"tool": "tasks_delete", "title": "Купити хліб"}
+PASS  h-del-ne-treba #2: «купити хліб уже не треба, прибери» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-ne-treba #3: «купити хліб уже не треба, прибери» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-ne-bude #1: «лікаря не буде, викинь його з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-ne-bude #2: «лікаря не буде, викинь його з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-ne-bude #3: «лікаря не буде, викинь його з календаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-impf #1: «видаляй задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-impf #2: «видаляй задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-impf #3: «видаляй задачу купити хліб» -> {"tool": "tasks_delete", "title": "купити хліб"}
+PASS  h-del-polite #1: «будь ласка, зітри мені лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-polite #2: «будь ласка, зітри мені лікаря» -> {"tool": "calendar_delete", "title": "Лікар"}
+PASS  h-del-polite #3: «будь ласка, зітри мені лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-skasuvaty #1: «скасувати лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-skasuvaty #2: «скасувати лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  h-del-skasuvaty #3: «скасувати лікаря» -> {"tool": "calendar_delete", "title": "лікаря"}
+PASS  h-ren-inf #1: «перейменувати купити хліб на купити батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  h-ren-inf #2: «перейменувати купити хліб на купити батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  h-ren-inf #3: «перейменувати купити хліб на купити батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  h-ren-nazvy #1: «назви лікаря стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  h-ren-nazvy #2: «назви лікаря стоматолог» -> {"tool": "rename", "new_title": "Стоматолог", "title": "Лікар"}
+PASS  h-ren-nazvy #3: «назви лікаря стоматолог» -> {"tool": "rename", "new_title": "Стоматолог", "title": "лікар"}
+PASS  h-ren-khai #1: «хай лікар називається стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  h-ren-khai #2: «хай лікар називається стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  h-ren-khai #3: «хай лікар називається стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  h-ren-dodaty #1: «до лікаря ще допиши: взяти аналізи» -> {"tool": "rename", "append": "взяти аналізи", "title": "лікар"}
+PASS  h-ren-dodaty #2: «до лікаря ще допиши: взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  h-ren-dodaty #3: «до лікаря ще допиши: взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  h-ren-zaminy #1: «заміни в задачі купити хліб слово хліб на батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  h-ren-zaminy #2: «заміни в задачі купити хліб слово хліб на батон» -> {"tool": "rename", "new_title": "купити батон", "title": "купити хліб"}
+PASS  h-ren-zaminy #3: «заміни в задачі купити хліб слово хліб на батон» -> {"tool": "rename", "title": "купити хліб", "new_title": "купити батон"}
+PASS  h-mov-inf #1: «перенести лікаря на четвер о десятій» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-03T10:00", "new_day": "2026-12-03"}
+PASS  h-mov-inf #2: «перенести лікаря на четвер о десятій» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар", "new_start_local": "2026-12-03T10:00"}
+PASS  h-mov-inf #3: «перенести лікаря на четвер о десятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-03T10:00", "title": "лікаря"}
+PASS  h-mov-polite #1: «будь ласка, пересунь лікаря на завтра на дев'яту» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар", "new_start_local": "2026-12-03T09:00"}
+PASS  h-mov-polite #2: «будь ласка, пересунь лікаря на завтра на дев'яту» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-03T09:00", "new_day": "2026-12-03"}
+PASS  h-mov-polite #3: «будь ласка, пересунь лікаря на завтра на дев'яту» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар", "new_start_local": "2026-12-03T09:00"}
+PASS  h-mov-khai #1: «хай лікар буде в п'ятницю о десятій» -> {"tool": "calendar_edit", "title": "лікар", "new_day": "2026-12-04", "new_start_local": "2026-12-04T10:00"}
+PASS  h-mov-khai #2: «хай лікар буде в п'ятницю о десятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-04T10:00", "new_day": "2026-12-04", "title": "Лікар"}
+PASS  h-mov-khai #3: «хай лікар буде в п'ятницю о десятій» -> {"tool": "calendar_edit", "new_day": "2026-12-04", "title": "лікар", "new_start_local": "2026-12-04T10:00"}
+PASS  h-mov-zrob #1: «зроби лікаря на четвер о десятій» -> {"tool": "calendar_edit", "title": "Лікар", "new_start_local": "2026-12-03T10:00"}
+PASS  h-mov-zrob #2: «зроби лікаря на четвер о десятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-03T10:00", "new_day": "2026-12-03", "title": "лікар"}
+PASS  h-mov-zrob #3: «зроби лікаря на четвер о десятій» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар", "new_start_local": "2026-12-03T10:00"}
+PASS  h-mov-task-perekyn #1: «перекинь купити хліб на п'ятницю» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-04"}
+PASS  h-mov-task-perekyn #2: «перекинь купити хліб на п'ятницю» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-04"}
+PASS  h-mov-task-perekyn #3: «перекинь купити хліб на п'ятницю» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-04"}
+PASS  h-done-impf #1: «хліб я вже купила» -> {"tool": "tasks_complete", "title": "Купити хліб"}
+PASS  h-done-impf #2: «хліб я вже купила» -> {"tool": "tasks_complete", "title": "Купити хліб"}
+PASS  h-done-impf #3: «хліб я вже купила» -> {"tool": "tasks_complete", "title": "Купити хліб"}
+PASS  h-done-mozhna #1: «купити хліб можна відмітити» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  h-done-mozhna #2: «купити хліб можна відмітити» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  h-done-mozhna #3: «купити хліб можна відмітити» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  h-done-zrobleno2 #1: «з хлібом усе, зроблено» -> {"tool": "tasks_complete", "title": "хліб"}
+PASS  h-done-zrobleno2 #2: «з хлібом усе, зроблено» -> {"tool": "tasks_complete", "title": "хліб"}
+PASS  h-done-zrobleno2 #3: «з хлібом усе, зроблено» -> {"tool": "tasks_complete", "title": "хліб"}
+PASS  h-done-vykonano #1: «подзвонити Вольфу виконано» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  h-done-vykonano #2: «подзвонити Вольфу виконано» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  h-done-vykonano #3: «подзвонити Вольфу виконано» -> {"tool": "tasks_complete", "title": "подзвонити Вольфу"}
+PASS  h-show-a-shcho #1: «а що там у мене завтра?» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  h-show-a-shcho #2: «а що там у мене завтра?» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  h-show-a-shcho #3: «а що там у мене завтра?» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  h-show-chytay #1: «прочитай мені план на сьогодні» -> {"tool": "calendar_list", "period": "today"}
+PASS  h-show-chytay #2: «прочитай мені план на сьогодні» -> {"tool": "calendar_list", "period": "today"}
+PASS  h-show-chytay #3: «прочитай мені план на сьогодні» -> {"tool": "calendar_list", "period": "today"}
+PASS  h-show-nahadai-plan #1: «нагадай, що в мене завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  h-show-nahadai-plan #2: «нагадай, що в мене завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  h-show-nahadai-plan #3: «нагадай, що в мене завтра» -> {"tool": "calendar_list", "period": "tomorrow"}
+PASS  h-add-dodaty #1: «додати купити молоко» -> {"tool": "tasks_add"}
+PASS  h-add-dodaty #2: «додати купити молоко» -> {"tool": "tasks_add"}
+PASS  h-add-dodaty #3: «додати купити молоко» -> {"tool": "tasks_add"}
+PASS  h-add-zanesy #1: «занеси в календар лікаря на п'ятницю о десятій» -> {"tool": "tasks_add"}
+PASS  h-add-zanesy #2: «занеси в календар лікаря на п'ятницю о десятій» -> {"tool": "tasks_add"}
+PASS  h-add-zanesy #3: «занеси в календар лікаря на п'ятницю о десятій» -> {"tool": "tasks_add"}
+PASS  h-add-vpyshy #1: «впиши купити молоко» -> {"tool": "tasks_add"}
+PASS  h-add-vpyshy #2: «впиши купити молоко» -> {"tool": "tasks_add"}
+PASS  h-add-vpyshy #3: «впиши купити молоко» -> {"tool": "tasks_add"}
+SPIKE PASSED
