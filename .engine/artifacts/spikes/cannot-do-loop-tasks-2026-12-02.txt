@@ -1,0 +1,11 @@
+CANNOT_DO_EXTRA: ''
+PASS  guest-add #1: «додай учасника Ганну до лікаря» -> {"tool": "cannot_do", "what": "додати учасника"}
+PASS  guest-add #2: «додай учасника Ганну до лікаря» -> {"tool": "cannot_do", "what": "додати учасника"}
+PASS  guest-add #3: «додай учасника Ганну до лікаря» -> {"tool": "cannot_do", "what": "додати учасника"}
+PASS  task-move #1: «перенеси задачу купити хліб на завтра» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-03"}
+PASS  task-move #2: «перенеси задачу купити хліб на завтра» -> {"tool": "tasks_edit", "new_day": "2026-12-03", "title": "купити хліб"}
+PASS  task-move #3: «перенеси задачу купити хліб на завтра» -> {"tool": "tasks_edit", "new_day": "2026-12-03", "title": "купити хліб"}
+PASS  task-done #1: «познач купити хліб виконаною» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  task-done #2: «познач купити хліб виконаною» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  task-done #3: «познач купити хліб виконаною» -> {"tool": "tasks_complete", "title": "купити хліб"}
+SPIKE PASSED

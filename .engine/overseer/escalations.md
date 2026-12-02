@@ -1095,3 +1095,10 @@ one; do not reopen the old one in conversation.
   `corpus-loop-14` 2/3. History: 5fed448 — both 2/3; 83eb019 runs — `corpus-loop-14` 2/3 once, `unclear-whatever`
   2/3 once (193003Z), 3/3 other runs. Both flip on commits with no S2 code → model noise, not a regression of S2.
 - Decision: accept the eval as exit evidence; cost to reverse: one re-run of the two cases (~1 min).
+
+## 2026-12-02 — cannot-do cold reader 1 REVISE — AUTONOMOUS, CLOSED
+- C1.1 (blocking): the regression bases did not hold S2's five `rename-week-*` cases → added the S2 run
+  (`.engine/artifacts/spikes/name-by-time-full-eval-2026-12-02.json`) as a third named base. Notes folded: rule cites
+  `regressions` names (C1.4); I1 Domain narrowed to no question / rename / delete question, move at stage `when` out
+  with its reason (C1.2); smoke wording «title and time» (C1.3); task-side spike `task-repeat` 3/3 and eval case (C1.5).
+- Cost to reverse: an edit of the contract before the seal.
