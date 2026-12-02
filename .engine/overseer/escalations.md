@@ -1053,3 +1053,6 @@ one; do not reopen the old one in conversation.
   2026-11-28 (card 1711, «б»).
 - Cost to reverse: low — contract text before the seal.
 - CLOSED.
+
+## 2026-12-02 — AUTONOMOUS — f11-rename: план після двох кіл критика
+- Друге коло: усі 9 заперечень першого CLOSED; нове N2.1 (повернення з фону й текст у полі під «Що дописати до …?», P-BACKGROUND) виправлено за порадою критика в S3a; примітки N2.2–N2.4 внесено (примітка в плані f9, тест контракту для `via: "press"`, ціна P-CLASSIFY під P1). Третього кола немає (правило власника). Двосторонні двері: cost-to-reverse — правка тексту плану.
