@@ -1010,7 +1010,7 @@
 - Запис `.engine/bugs/002-old-proposal-swallows-new.md` (скриншот власника 2026-12-02 13:01).
 - Пропозиція «додай …» чи питання «Коли…?» без відповіді понад 10 хвилин більше не поглинає нову справу (J-5 S3/S5/S6); `planning.start`, `_silent`. Тест `tests/test_bug_002_old_proposal.py` (4), доказ PROVED, аудит PASS. Викладка — з наступною.
 
-## Slice назвати справу часом з картки тижня чи дня — name-by-time (CODE COMPLETE — SMOKE PENDING)
+## Slice назвати справу часом з картки тижня чи дня — name-by-time (DONE 2026-12-02)
 
 - Викладка: разом із cannot-do, коміт d8b9563, запит Сонькові `~/sonko/requests/2026-12-02-mamamemory-name-by-time-cannot-do-deploy.md` (тег `cannot-d8b9563`, смоук `scripts/smoke_name_by_time.py`).
 
@@ -1023,8 +1023,9 @@
   (`Event.cancelled`) — «Вже немає». Опис `rename` — речення Q4. Запечатані тести rename-core — supersede (6, усі
   `superseded`, тестувальник переписав). Eval: 5 нових випадків, усі 17 rename 3/3, регресій немає (два не-rename
   2/3 проти c4ccbcc — шум, escalations.md). Смоук `scripts/smoke_name_by_time.py` — у наступній викладці (Сонько).
+- 2026-12-02: смоук `scripts/smoke_name_by_time.py` на тегу `cannot-d8b9563` (ревізія 00076) — `SMOKE PASSED`, звіт Сонька `~/sonko/done/2026-12-03-mamamemory-name-by-time-cannot-do-smoke.md`.
 
-## Slice «Цього я ще не вмію» — cannot-do (CODE COMPLETE — SMOKE PENDING)
+## Slice «Цього я ще не вмію» — cannot-do (DONE 2026-12-02)
 
 - Викладка: коміт d8b9563 (ADR-0010), запит Сонькові `~/sonko/requests/2026-12-02-mamamemory-name-by-time-cannot-do-deploy.md` (тег `cannot-d8b9563`, смоук `scripts/smoke_cannot_do.py`). Пункт (b): catch-up контрактних тестів — зараз (tester); інтеграція й journey — до закриття фічі.
 
@@ -1041,3 +1042,4 @@
   `evals/local/results/20261202T211259Z-bad490f-dirty.json` (копія `.engine/artifacts/spikes/cannot-do-full-eval-2026-12-02.json`):
   23 `cannot-do-*` 3/3, усі `rename-*` 3/3, регресій немає проти трьох баз (83eb019, name-by-time, c4ccbcc).
   Смоук `scripts/smoke_cannot_do.py` — у наступній викладці (Сонько).
+- 2026-12-02: смоук `scripts/smoke_cannot_do.py` на тегу `cannot-d8b9563` (ревізія 00076) — `SMOKE PASSED`, той самий звіт Сонька.
