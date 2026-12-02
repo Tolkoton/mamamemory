@@ -26,3 +26,9 @@ memory pollution and confabulation amplification.
 PROGRESS marks a slice DONE only when every line of its sealed exit criterion is met or parked on the board; until then CODE COMPLETE — SMOKE PENDING/PARKED.
 
 Cited: c3974d9a; 4d5a1f1f. Origin: lesson #c3974d9a (overseer, tools-speed, 2026-11-16).
+
+## 2026-12-02 — A change to a tool description or prompt is proven only by the full eval run (scripts/eval
+
+A change to a tool description or prompt is proven only by the full eval run (scripts/eval_run.py), not by an isolated spike of the one case: the move-both regression passed 10/10 alone and failed in full runs; and two full runs with no S2 code flip unrelated cases 3/3↔2/3 — read the runner's ok (more than half), not k==runs.
+
+Cited: 2026-12-02 rename-core-move-both (BLOCK #1, then PASS on full eval); 2026-12-02 name-by-time (PASS, full eval 20261202T195740Z). Origin: lesson #48779b15 (overseer, name-by-time, 2026-12-02).

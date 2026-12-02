@@ -553,14 +553,23 @@ def test_I4_a_newer_week_card_wins_over_an_older_today_card() -> None:
 
 
 @pytest.mark.parametrize(
-    ("events", "exchanges", "day", "answer"),
+    ("events", "exchanges", "day", "answer", "opening", "question"),
     [
-        (standup(30, 2), [shown("week", MON, standup(30, 2))], "2026-12-03", "Standup, середа"),
+        (
+            standup(30, 2),
+            [shown("week", MON, standup(30, 2))],
+            "2026-12-03",
+            "Standup, середа",
+            "У четвер о 16:00 нічого немає. Котру: «Standup», понеділок, чи «Standup», середа?",
+            "Змінити назву лише цього разу (середа, 16:00): «Standup» на «Standup, нотатки»?",
+        ),
         (
             [ev("y", "Йога", local(12, 1, 16))],
             [shown("today", local(12, 1, 9), [ev("y", "Йога", local(12, 1, 16))])],
             "2026-12-02",
             None,
+            "У середу о 16:00 нічого немає. Змінити назву (сьогодні, 16:00): «Йога» на «Йога, нотатки»?",
+            "У середу о 16:00 нічого немає. Змінити назву (сьогодні, 16:00): «Йога» на «Йога, нотатки»?",
         ),
         (
             [ev("y", "Йога", local(12, 1, 16)), ev("d", "Лікар", local(12, 1, 16))],
@@ -573,16 +582,23 @@ def test_I4_a_newer_week_card_wins_over_an_older_today_card() -> None:
             ],
             "2026-12-04",
             "Йога",
+            "У пʼятницю о 16:00 нічого немає. Котру: «Йога» чи «Лікар»?",
+            "Змінити назву (сьогодні, 16:00): «Йога» на «Йога, нотатки»?",
         ),
     ],
     ids=["week-choice-days", "today-card-one-row", "today-card-choice-rows"],
 )
 def test_I5_a_named_day_without_a_row_opens_with_nothing_there_and_the_question_names_the_day(
-    events: list[Ev], exchanges: list[dict[str, Any]], day: str, answer: str | None
+    events: list[Ev],
+    exchanges: list[dict[str, Any]],
+    day: str,
+    answer: str | None,
+    opening: str,
+    question: str,
 ) -> None:
     run = Run(events, exchanges, now=TUE)
     first = run.say(at_time="16:00", day=day)
-    weekday = actions.ACCUSATIVE[date.fromisoformat(day).weekday()]
-    assert first.text.startswith(f"У {weekday} о 16:00 нічого немає. ")
-    question = run.answer(first, answer) if answer else first
-    assert question is not None and "16:00): «" in question.text
+    assert first.text == opening  # the day's form written by hand, not taken from actions.ACCUSATIVE
+    asked = run.answer(first, answer) if answer else first
+    assert asked is not None and asked.text == question  # the chosen row's own day
+    assert run.google.writes == []
