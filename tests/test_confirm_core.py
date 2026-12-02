@@ -419,8 +419,12 @@ def test_tools_are_the_read_tools_and_the_proposing_tools_and_the_loop_gets_them
     # calendar_delete, calendar_edit, tasks_edit, case_show_material) + `tasks_add, plan_week, case_note,
     # case_move, case_recall, journal_working_on, journal_ask, help` у цьому порядку».
     # Superseded by find-document: «`TOOLS` += `document_find`, `documents_list` у кінці».
+    # Superseded by rename-core: «Інструмент циклу `tools.rename` (у `tools.TOOLS`)» — the contract names no
+    # place for it, so `rename` is held once in the register and every earlier tool keeps its order around it.
     # The order among the three tools added by confirm-edit and show-document stays a set, as before.
-    registry = all_tools()
+    full = all_tools()
+    assert [t.name for t in full].count("rename") == 1
+    registry = [t for t in full if t.name != "rename"]
     kept = [*READ_TOOLS, tool("tasks_delete"), tool("tasks_complete"), tool("calendar_delete")]
     assert registry[: len(kept)] == kept
     old_names = [t.name for t in registry[len(READ_TOOLS) : len(kept)]]
@@ -447,7 +451,7 @@ def test_tools_are_the_read_tools_and_the_proposing_tools_and_the_loop_gets_them
     ai = ToolsAI(Reply("картка"))
     say(world, "видали задачу aSXSA", None, ai)
     assert len(ai.run_tools_calls) == 1
-    assert ai.run_tools_calls[0].tools == registry
+    assert ai.run_tools_calls[0].tools == full
 
 
 def test_descriptions_carry_the_ukrainian_examples_and_the_title_parameter() -> None:

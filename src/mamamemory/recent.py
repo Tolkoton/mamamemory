@@ -43,7 +43,10 @@ def remember(
 ) -> None:
     """Дописати обмін до розмови (інша розмова — з порожнього), лишити останні `KEEP`; повтор того самого
     `message_id` — нічого. Збій — рядок журналу, без винятку."""
-    exchange = {"said": cut(said), "answered": cut(reply.text), "at": at.isoformat()}
+    exchange: dict[str, Any] = {"said": cut(said), "answered": cut(reply.text), "at": at.isoformat()}
+    card = _agenda_card(reply)
+    if card is not None:
+        exchange["card"] = card
     if message_id:
         exchange["message_id"] = message_id
     try:
@@ -102,7 +105,47 @@ def _items(document: Any, conversation: str) -> list[dict[str, Any]]:
     if not isinstance(document, dict) or document.get("conversation") != conversation:
         return []
     items = document.get("items")
-    return [item for item in items if _lawful(item)] if isinstance(items, list) else []
+    if not isinstance(items, list):
+        return []
+    return [_without_bad_card(item) for item in items if _lawful(item)]
+
+
+def _agenda_card(reply: Reply) -> dict[str, Any] | None:
+    """Картка дня чи тижня відповіді в формі контракту rename-core (рядок — `time`, `title`, `row_id`), без
+    обрізання; інша відповідь — `None`."""
+    card = reply.card
+    if card is None or not card.source or card.source.get("kind") != "agenda":
+        return None
+    sections = [
+        {
+            "heading": s.heading,
+            "rows": [{"time": i.time, "title": i.text, "row_id": i.row_id} for i in s.items],
+        }
+        for s in card.sections
+    ]
+    return {"source": dict(card.source), "sections": sections}
+
+
+def _without_bad_card(item: dict[str, Any]) -> dict[str, Any]:
+    """Обмін з карткою не тієї форми — як без картки."""
+    if "card" not in item or _card_shape(item["card"]):
+        return item
+    return {key: value for key, value in item.items() if key != "card"}
+
+
+def _card_shape(card: Any) -> bool:
+    if not isinstance(card, dict) or not isinstance(card.get("source"), dict):
+        return False
+    sections = card.get("sections")
+    if not isinstance(sections, list):
+        return False
+    for section in sections:
+        rows = section.get("rows") if isinstance(section, dict) else None
+        if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and isinstance(r.get("title"), str) for r in rows
+        ):
+            return False
+    return True
 
 
 def _lawful(item: Any) -> bool:

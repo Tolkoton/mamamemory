@@ -139,6 +139,7 @@ def _loop(case: Case, ai: WatchingAI, config: Config, deadline: datetime) -> Ste
         _calendar(now, value["zone"], config),
         ai,
         config,
+        exchanges=list(value["exchanges"]),
     )
     ai.run_tools("tools", system, case.phrase, [_recording(t, called) for t in tools.TOOLS], context)
     return ({"tool": called[0][0], "args": called[0][1]} if called else {"no_tool": True}), None

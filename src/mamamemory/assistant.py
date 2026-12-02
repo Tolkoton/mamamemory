@@ -20,10 +20,10 @@ from mamamemory.errors import LoginExpired, MissingScopes, NotSignedIn
 from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import Store
+from mamamemory.replies import CANNOT_TEXT as CANNOT_TEXT
 from mamamemory.replies import Question, Reply, ReplyTo
 from mamamemory.tools import ToolContext
 
-CANNOT_TEXT = "Не зрозуміла. Скажіть «що ти вмієш?» — розкажу."
 GUIDE_PATH = "settings/guide_shown"
 TOOLS_FLAG_PATH = "settings/use_tools"
 
@@ -101,10 +101,11 @@ def handle_message(
             return pending
         reply_to = None
     if reply_to is None and _use_tools(session, store, config):
-        context = ToolContext(
-            session, text, now, deadline, store, calendar, ai, config, message_id, clock=clock
-        )
         prepared = _loop_system(session, store, calendar, now, conversation)
+        context = ToolContext(
+            session, text, now, deadline, store, calendar, ai, config, message_id, clock=clock,
+            exchanges=list(prepared[1]["exchanges"]) if prepared is not None else [],
+        )  # fmt: skip
         found = None
         if prepared is not None:
             found = ai.run_tools("tools", prepared[0], text, tools.TOOLS, context)

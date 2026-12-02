@@ -11,13 +11,13 @@ import time
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from mamamemory import matching, planning
 from mamamemory.access import Session
 from mamamemory.errors import LoginExpired, MissingScopes
-from mamamemory.integrations.google_work import GoogleWork, TaskItem
+from mamamemory.integrations.google_work import UNTITLED, GoogleWork, TaskItem
 from mamamemory.integrations.store import Store
 from mamamemory.replies import Question, Reply
 
@@ -164,6 +164,8 @@ def _answer_claimed(
     ai: Any,
 ) -> Reply | None:
     """Відповідь на захоплену пропозицію (action-ui): усі записи — через `_Guarded`."""
+    if proposal["kind"] == RENAME:
+        return _answer_rename(session, proposal, said, store=store, calendar=calendar)
     if proposal["kind"] in EDIT_KINDS:
         return _answer_edit(session, proposal, said, store=store, calendar=calendar, now=now, ai=ai)
     words = matching.normal(said)
@@ -301,7 +303,7 @@ def _question(proposal: dict[str, Any], *, prefix: str = "") -> Reply:
 
 
 def _element_id(proposal: dict[str, Any]) -> str:
-    if proposal["kind"] in EDIT_KINDS:
+    if proposal["kind"] in EDIT_KINDS or proposal["kind"] == RENAME:
         return f"{proposal['id']}:{proposal['step']}"
     return f"{proposal['id']}:{proposal['index']}"
 
@@ -362,7 +364,11 @@ def propose_edit(
 def labels(session: Session, store: Store) -> list[str]:
     """Мітки кнопок поточного кроку «котрий?» (для `POST /api/action/answer`)."""
     proposal = store.get(session.account_id, ACTION_PATH)
-    if proposal is None or proposal.get("kind") not in EDIT_KINDS or proposal.get("stage") != "choose":
+    if (
+        proposal is None
+        or proposal.get("kind") not in (*EDIT_KINDS, RENAME)
+        or proposal.get("stage") != "choose"
+    ):
         return []
     return _labels(proposal, ZoneInfo(proposal.get("zone") or "UTC"))
 
@@ -426,7 +432,7 @@ def _picked(proposal: dict[str, Any], said: str, words: str, zone: str) -> list[
     for number, ordinal in enumerate(ORDINALS):
         if plain == ordinal and number < len(items):
             return [number]
-    if proposal["kind"] == "edit_event":
+    if proposal["kind"] == "edit_event" or (proposal["kind"] == RENAME and items[0].get("type") == "event"):
         starts = [datetime.fromisoformat(i["start"]).astimezone(ZoneInfo(zone)) for i in items]
         for day, names in enumerate(zip(WEEKDAYS, GENITIVE, ACCUSATIVE, strict=True)):
             if any(name in plain.split() for name in names):
@@ -564,12 +570,17 @@ def _save_edit(
 def _edit_question(proposal: dict[str, Any], zone: str, *, prefix: str = "") -> Reply:
     stage, items = proposal["stage"], proposal["items"]
     question = Question("action", _element_id(proposal), None)
-    if stage == "choose":
-        asked = (
-            f"Котрий «{items[0]['title']}»?"
-            if proposal["kind"] == "edit_event"
-            else f"Котра задача «{items[0]['title']}»?"
+    if proposal["kind"] == RENAME and stage == "confirm":
+        item = items[proposal["chosen"]]
+        asked = (ONCE if item.get("recurring") else ASK_RENAME).format(
+            item["title"], _renamed(proposal, item)
         )
+        return Reply(_join(prefix, asked), question, choices=list(YES_NO))
+    if stage == "choose":
+        event = proposal["kind"] == "edit_event" or (
+            proposal["kind"] == RENAME and items[0].get("type") == "event"
+        )
+        asked = f"Котрий «{items[0]['title']}»?" if event else f"Котра задача «{items[0]['title']}»?"
         return Reply(_join(prefix, asked), question, choices=_labels(proposal, ZoneInfo(zone)))
     item = items[proposal["chosen"]]
     if stage == "when":
@@ -597,7 +608,10 @@ def _labels(proposal: dict[str, Any], zone: ZoneInfo) -> list[str]:
     чи «X — без дати»; однакові — « (1)», « (2)» за порядком."""
     raw: list[str] = []
     for item in proposal["items"]:
-        if proposal["kind"] == "edit_event":
+        if proposal["kind"] == RENAME and item.get("type") == "event":
+            when = _when_text(datetime.fromisoformat(item["start"]), zone.key, WEEKDAYS)
+            raw.append(f"{item['title']} — {when}")
+        elif proposal["kind"] == "edit_event":
             raw.append(_when_text(datetime.fromisoformat(item["start"]), zone.key, WEEKDAYS))
         elif item.get("due"):
             due = datetime.fromisoformat(item["due"]).date()
@@ -684,3 +698,153 @@ class _Guarded:
             return {k: v for k, v in current.items() if k != "busy"}
 
         self._store.transact(account_id, ACTION_PATH, drop)
+
+
+# ------------------------------------------------------------------ зміна назви (f11 rename-core)
+
+RENAME = "rename"
+ASK_RENAME = "Змінити назву «{}» на «{}»?"
+ONCE = "Змінити назву лише цього разу: «{}» на «{}»?"
+RENAMED = "Змінила назву: «{}»."
+RENAMED_ONCE = "Змінила назву (лише цього разу): «{}»."
+RENAMED_PRESS = "Перейменувала «{}» на «{}»."
+ALREADY_DONE = "Вже виконано «{}»."
+NO_APPEND = re.compile(r"^\s*(?:ні|не)\W+(?:допиши|дописати|додай до назви)\s+(.*\S)\s*$", re.IGNORECASE)
+NO_RENAME = re.compile(r"^\s*(?:ні|не)\W+(?:перейменуй на|зміни назву на)\s+(.*\S)\s*$", re.IGNORECASE)
+
+
+def propose_rename(
+    context: Any,
+    items: list[dict[str, Any]],
+    new_title: str | None,
+    append: str | None,
+    via: Literal["voice", "press"],
+) -> Reply:
+    """Пропозиція зміни назви (J-2 1l): кілька — «Котрий …?»; одна — «Змінити назву «…» на «…»?» з назвою з
+    Google на момент питання (виконає `answer`)."""
+    proposal = {
+        "id": uuid.uuid4().hex,
+        "kind": RENAME,
+        "items": items,
+        "chosen": None,
+        "new_title": new_title,
+        "append": append,
+        "via": via,
+        "stage": "choose",
+        "step": 0,
+        "repeats": 0,
+        "created": context.now.isoformat(),
+    }
+    print(json.dumps({"event": "action", "kind": RENAME, "count": len(items)}))
+    zone = context.calendar.timezone()
+    if len(items) > 1:
+        return _save_edit(context.session, context.store, proposal, zone)
+    return _rename_confirm(context.session, context.store, context.calendar, proposal | {"chosen": 0}, zone)
+
+
+def renamed_title(old: str, append: str | None, new_title: str | None) -> str:
+    """«<стара>, X» (X як сказано; порожня назва чи `UNTITLED` — сам X) чи Y з великою першою літерою (J-2
+    1l)."""
+    if append:
+        return append if not old or old == UNTITLED else f"{old}, {append}"
+    text = new_title or ""
+    for n, char in enumerate(text):
+        if char.isalpha():
+            return text[:n] + char.upper() + text[n + 1 :]
+    return text
+
+
+def _renamed(proposal: dict[str, Any], item: dict[str, Any]) -> str:
+    return renamed_title(item["title"], proposal.get("append"), proposal.get("new_title"))
+
+
+def _current(calendar: GoogleWork, item: dict[str, Any]) -> tuple[str, bool] | str:
+    """Назва предмета в Google зараз і чи це входження повторюваної; `"gone"` чи `"completed"`."""
+    if item["type"] == "event":
+        event = calendar.get_event(item["id"])
+        return "gone" if event is None else (event.title, event.recurring)
+    task = calendar.get_task(item["id"])
+    return task if isinstance(task, str) else (task.title, False)
+
+
+def _rename_confirm(
+    session: Session, store: Store, calendar: GoogleWork, proposal: dict[str, Any], zone: str
+) -> Reply:
+    """Питання «Змінити назву …?» з назвою з Google зараз (`items[chosen].title` — вона ж); предмета немає —
+    «Вже немає …» / «Вже виконано …», пропозиції немає."""
+    chosen = proposal["chosen"]
+    item = proposal["items"][chosen]
+    current = _current(calendar, item)
+    if isinstance(current, str):
+        store.delete(session.account_id, ACTION_PATH)
+        return Reply((ALREADY_DONE if current == "completed" else "Вже немає «{}».").format(item["title"]))
+    title, recurring = current
+    items = [*proposal["items"]]
+    items[chosen] = item | {"title": title, "recurring": recurring}
+    return _save_edit(session, store, proposal | {"items": items, "stage": "confirm", "repeats": 0}, zone)
+
+
+def _answer_rename(
+    session: Session, proposal: dict[str, Any], said: str, *, store: Store, calendar: GoogleWork
+) -> Reply | None:
+    """Відповідь на питання зміни назви: «так» — перечитати й записати (Q5); «ні, допиши Z» / «ні, перейменуй
+    на Y» — нове питання про той самий предмет (Q3); NO — «Добре, нічого не змінюю.»; перепитує — те саме;
+    інше — пропозиція знята, `None`."""
+    zone = proposal.get("zone") or calendar.timezone()
+    words = matching.normal(said)
+    if words in NO:
+        return _end(session, store)
+    if words in REPEAT:
+        return _repeat(session, store, proposal, zone)
+    if proposal["stage"] == "choose":
+        names = _labels(proposal, ZoneInfo(zone))
+        picked = [names.index(said)] if said in names else _picked(proposal, said, words, zone)
+        if picked is None:
+            store.delete(session.account_id, ACTION_PATH)
+            return None
+        if len(picked) != 1:
+            return _repeat(session, store, proposal, zone)
+        return _rename_confirm(session, store, calendar, proposal | {"chosen": picked[0]}, zone)
+    if words in YES:
+        return _execute_rename(session, store, proposal, calendar, zone)
+    appended, renamed = NO_APPEND.match(said), NO_RENAME.match(said)
+    if appended or renamed:
+        changed = (
+            {"append": appended.group(1), "new_title": None}
+            if appended
+            else {"append": None, "new_title": renamed.group(1) if renamed else None}
+        )
+        return _rename_confirm(session, store, calendar, proposal | changed, zone)
+    store.delete(session.account_id, ACTION_PATH)
+    return None
+
+
+def _execute_rename(
+    session: Session, store: Store, proposal: dict[str, Any], calendar: GoogleWork, zone: str
+) -> Reply:
+    """«так»: назва в Google інша, ніж у питанні, — питання ще раз (Q5); та сама — запис і звіт за `via`."""
+    item = proposal["items"][proposal["chosen"]]
+    current = _current(calendar, item)
+    if isinstance(current, str) or current[0] != item["title"]:
+        return _rename_confirm(session, store, calendar, proposal, zone)
+    new = _renamed(proposal, item)
+    try:
+        if item["type"] == "event":
+            done = calendar.patch_event(item["id"], new)
+        else:
+            done = calendar.patch_task(item["id"], title=new)
+    except (LoginExpired, MissingScopes):
+        raise
+    except Exception as exc:
+        print(
+            json.dumps(
+                {"event": "error", "kind": "ActionFailed", "action": RENAME, "error": type(exc).__name__}
+            )
+        )
+        return replace(_edit_question(proposal, zone, prefix=FAILED), state="error")
+    store.delete(session.account_id, ACTION_PATH)
+    if not done:
+        return Reply(f"Вже немає «{item['title']}».")
+    if proposal.get("via") == "press":
+        return Reply(RENAMED_PRESS.format(item["title"], new))
+    return Reply((RENAMED_ONCE if item.get("recurring") else RENAMED).format(new))

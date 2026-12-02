@@ -274,10 +274,13 @@ def overlaid_events(
     вставлені."""
     deleted = {item_id for op, item_id, _ in event_changes if op == "delete_event"}
     moved = {item_id: fields for op, item_id, fields in event_changes if op == "move_event"}
+    titled = {item_id: fields["title"] for op, item_id, fields in event_changes if op == "patch_event"}
     found: list[AgendaItem] = []
     for item in reread:
         if item.id in deleted:
             continue
+        if item.id in titled:
+            item = dataclasses.replace(item, title=titled[item.id])
         if item.id in moved:
             item = _moved(item, moved[item.id], tz)
             if not _in_window(item, window_start, window_end):
@@ -292,6 +295,7 @@ def overlaid_events(
             AgendaItem(fields.get("title", ""), None, window_start.date(), False, item_id), fields, tz
         )
         item = _moved(item, moved[item_id], tz) if item_id in moved else item
+        item = dataclasses.replace(item, title=titled[item_id]) if item_id in titled else item
         if _in_window(item, window_start, window_end):
             found.append(item)
     return sorted(found, key=lambda item: _order(item, tz))
@@ -350,6 +354,8 @@ def stale_record(
                 patch[item_id] = patch.get(item_id, {}) | {"time": f"{moved:%H:%M}"}
             else:
                 drop.append(item_id)
+        elif op == "patch_event":
+            patch[item_id] = patch.get(item_id, {}) | {"title": fields["title"]}
     drop = list(dict.fromkeys(drop))
     patch = {item_id: fields for item_id, fields in patch.items() if item_id not in drop}
     if not drop and not patch:

@@ -28,6 +28,8 @@ class Event:
     end: datetime
     title: str = ""
     """Назва події (proposal-content: рядок «У цей час уже є …»); порожня в Google — `UNTITLED`."""
+    recurring: bool = False
+    """Входження повторюваної події (`recurringEventId`, rename-core: «лише цього разу»)."""
 
 
 @dataclass(frozen=True)
@@ -118,8 +120,8 @@ class GoogleWork:
             params = params | {"pageToken": page["nextPageToken"]}
 
     def get_event(self, event_id: str) -> Event | None:
-        response = self._call("GET", f"{EVENTS_URL}/{event_id}", allow=(404,))
-        if response.status_code == 404:
+        response = self._call("GET", f"{EVENTS_URL}/{event_id}", allow=GONE)
+        if response.status_code in GONE:
             return None
         return _event(response.json())
 
@@ -233,7 +235,7 @@ class GoogleWork:
         return bool(done)
 
     def patch_task(self, task_id: str, *, title: str | None = None, due: date | None = None) -> bool:
-        """Змінити лише названі поля; 404 — `False`."""
+        """Змінити лише названі поля; 404 / 410 — `False`."""
         body: dict[str, str] = {}
         if title is not None:
             body["title"] = title
@@ -241,11 +243,26 @@ class GoogleWork:
             body["due"] = f"{due.isoformat()}T00:00:00.000Z"
         if not body:
             raise ValueError("patch_task: no field named")
-        done = self._call("PATCH", f"{TASKS_URL}/{task_id}", json=body, allow=(404,)).status_code != 404
+        done = self._call("PATCH", f"{TASKS_URL}/{task_id}", json=body, allow=GONE).status_code not in GONE
         if done:
             fields = {"title": title} if title is not None else {}
             self.changes.append(("patch_task", task_id, fields | ({"due": due.isoformat()} if due else {})))
         return bool(done)
+
+    def patch_event(self, event_id: str, title: str) -> bool:
+        """Змінити назву події (rename-core); без листів учасникам; 404 / 410 — `False`."""
+        response = self._call(
+            "PATCH",
+            f"{EVENTS_URL}/{event_id}",
+            params={"sendUpdates": "none"},
+            json={"summary": title},
+            allow=GONE,
+        )
+        done = response.status_code not in GONE
+        if done:
+            self.changes.append(("patch_event", event_id, {}))
+            self.event_changes.append(("patch_event", event_id, {"title": title}))
+        return done
 
     def move_event(self, event_id: str, start: datetime, end: datetime) -> bool:
         """Перенести подію; без листів учасникам; 404 / 410 — `False`."""
@@ -290,7 +307,8 @@ def _is_busy(item: dict[str, Any]) -> bool:
 
 def _event(item: dict[str, Any]) -> Event:
     title = str(item.get("summary") or UNTITLED)
-    return Event(str(item["id"]), _moment(item.get("start", {})), _moment(item.get("end", {})), title)
+    start, end = _moment(item.get("start", {})), _moment(item.get("end", {}))
+    return Event(str(item["id"]), start, end, title, bool(item.get("recurringEventId")))
 
 
 def _agenda_item(item: dict[str, Any], zone: str | None) -> AgendaItem:

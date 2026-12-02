@@ -93,7 +93,11 @@ def test_seam2_with_the_flag_and_no_reply_to_the_tool_reply_is_the_answer() -> N
     # calendar_delete, calendar_edit, tasks_edit, case_show_material) + `tasks_add, plan_week, case_note,
     # case_move, case_recall, journal_working_on, journal_ask, help` у цьому порядку.»
     # superseded by find-document: «`TOOLS` += `document_find`, `documents_list` у кінці.»
-    names = [t.name for t in sent.tools]
+    # superseded by rename-core: «Інструмент циклу `tools.rename` (у `tools.TOOLS`)» — one more tool; the
+    # contract names no place for it, so it is checked present once and the rest keep their order.
+    all_names = [t.name for t in sent.tools]
+    assert all_names.count("rename") == 1, all_names
+    names = [n for n in all_names if n != "rename"]
     assert names[:5] == [t.name for t in READ_TOOLS] + ["tasks_delete", "tasks_complete", "calendar_delete"]
     assert sorted(names[5:8]) == ["calendar_edit", "case_show_material", "tasks_edit"], names
     assert names[8:] == [

@@ -6,7 +6,7 @@
 
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -19,7 +19,7 @@ from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork, TaskItem
 from mamamemory.integrations.store import Store
 from mamamemory.planning import schedule
-from mamamemory.replies import Reply
+from mamamemory.replies import CANNOT_TEXT, Reply
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,8 @@ class ToolContext:
     message_id: str | None = None
     pending_action: Any = None
     clock: Callable[[], datetime] | None = None
+    exchanges: list[dict[str, Any]] = field(default_factory=list)
+    """Ті самі обміни, що в підказці циклу (rename-core: картка дня для «таски на 16:00»)."""
 
 
 @dataclass(frozen=True)
@@ -318,6 +320,105 @@ tasks_edit = Tool(
 )
 
 
+def _rename(context: ToolContext, args: dict[str, Any]) -> ToolResult:
+    """Зміна назви задачі чи події (rename-core): предмет — час із сьогоднішньої картки дня, назва чи «це»;
+    лише запропонувати (виконає `actions.answer`). Чого S1 не розв'язує — NO_SUBJECT."""
+    append = _text(args.get("append"))
+    new_title = _text(args.get("new_title"))
+    if not append and not new_title:
+        return NO_SUBJECT
+    zone = context.calendar.timezone()
+    if _text(args.get("at_time")):
+        row = _row_at(context, str(args["at_time"]).strip(), _text(args.get("day")), ZoneInfo(zone))
+        if row is None:
+            return NO_SUBJECT
+        event = context.calendar.get_event(row)
+        if event is None:
+            return NO_SUBJECT
+        items = [_event_item(event.id, event.title, event.start, event.end)]
+    else:
+        title = _text(args.get("title"))
+        if not title:
+            return NO_SUBJECT
+        today = datetime.combine(context.now.astimezone(ZoneInfo(zone)).date(), time(), tzinfo=ZoneInfo(zone))
+        events = [
+            e for e in context.calendar.find_events(title, today, today + timedelta(days=SEARCH_DAYS))
+            if not e.all_day and e.start is not None and e.end is not None
+        ]  # fmt: skip
+        found_tasks = context.calendar.find_tasks(title)
+        if events and found_tasks:
+            return NO_SUBJECT
+        if not events and not found_tasks:
+            return _not_found(title)
+        items = (
+            [_event_item(e.id, e.title, e.start, e.end) for e in events if e.start and e.end]
+            if events
+            else [{"type": "task", "id": t.id, "title": t.title, "due": t.due.isoformat() if t.due else None,
+                   "recurring": False} for t in found_tasks]
+        )  # fmt: skip
+    reply = actions.propose_rename(context, items, new_title, append, "voice")
+    return ToolResult(reply, reply.text)
+
+
+NO_SUBJECT = ToolResult(Reply(CANNOT_TEXT), "no subject")
+"""Предмет S1 не визначено: хід закінчується цією відповіддю, інші інструменти не виконуються (rename-core).
+"""
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _event_item(event_id: str, title: str, start: datetime, end: datetime) -> dict[str, Any]:
+    times = {"start": start.isoformat(), "end": end.isoformat()}
+    return {"type": "event", "id": event_id, "title": title, **times, "recurring": False}  # fmt: skip
+
+
+def _row_at(context: ToolContext, at_time: str, day: str, tz: ZoneInfo) -> str | None:
+    """`row_id` єдиного рядка з цим часом у найновішій картці агенди з обмінів, коли це сьогоднішня «На
+    сьогодні» і день не названо чи він сьогоднішній; інакше `None`."""
+    today = context.now.astimezone(tz).date()
+    if day and day != today.isoformat():
+        return None
+    card = next((e["card"] for e in reversed(context.exchanges) if isinstance(e.get("card"), dict)), None)
+    if card is None or card["source"].get("title") != schedule.HEADERS["today"]:
+        return None
+    try:
+        shown = datetime.fromisoformat(str(card["source"].get("start"))).astimezone(tz).date()
+    except ValueError:
+        return None
+    if shown != today:
+        return None
+    rows = [
+        r for s in card["sections"] for r in s.get("rows", []) if r.get("time") == at_time and r.get("row_id")
+    ]
+    return str(rows[0]["row_id"]) if len(rows) == 1 else None
+
+
+rename = Tool(
+    "rename",
+    "Propose changing the title of Mom's task or calendar event; nothing changes until she says «так». "
+    "Use for «допиши до … X», «додай до назви … X», «відредагуй …, допиши X», «перейменуй … на Y», "
+    "«зміни назву … на Y», «виправ назву …». The item is named by its title, by «це» / «його», "
+    "or by its time on the plan just shown («таска на 16:00», «та, що о четвертій»). "
+    "«додай задачу X» or «додай X» without an existing item is a new task (tasks_add), not this.",
+    {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "The item's name as Mom said it, if she named it"},
+            "at_time": {
+                "type": "string",
+                "description": "HH:MM — the item's time on the shown plan, if named by time",
+            },
+            "day": {"type": "string", "description": "YYYY-MM-DD, if she named the item's day"},
+            "append": {"type": "string", "description": "Text to add at the end of the title («допиши X»)"},
+            "new_title": {"type": "string", "description": "The whole new title («перейменуй на Y»)"},
+        },
+    },
+    _rename,
+)
+
+
 def _case_show_material(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     """Документ справи (show-document): названої чи тієї, про яку щойно розповідали."""
     name = args.get("case_name")
@@ -352,6 +453,7 @@ TOOLS = READ_TOOLS + [
     calendar_delete,
     calendar_edit,
     tasks_edit,
+    rename,
     case_show_material,
 ]
 

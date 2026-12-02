@@ -21,6 +21,10 @@ QuestionKind = Literal[
 ]
 
 
+CANNOT_TEXT = "Не зрозуміла. Скажіть «що ти вмієш?» — розкажу."
+"""Загальна відповідь, коли зрозуміти не вдалося (assistant; rename-core NO_SUBJECT — та сама)."""
+
+
 @dataclass(frozen=True)
 class Question:
     kind: QuestionKind

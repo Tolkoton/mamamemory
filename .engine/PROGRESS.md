@@ -984,10 +984,20 @@
   чіпав; нові `s4-…` — 3/3); на тегу `content-255f591` смоуки S4, S2, S1 — SMOKE PASSED з першого разу; робочий —
   `mamamemory-00074-gxs` на 100%; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
 
-## Slice змінити назву голосом — rename-core (SEALED 2026-12-02)
+## Slice змінити назву голосом — rename-core (IN PROGRESS)
 
 - Фіча f11-rename, S1, TRACER BULLET. Рамку затвердив власник 2026-12-02 «1 так, 2 так, 3 так.»; J-2 v5.
 - Контракт `.engine/slices/rename-core.md`: п'ять фаз з критиком (по три кола), чотири холодні читачі (REVISE ×3 —
   проба «ні, допиши Z»: за часом модель мовчить 2 з 3 → цей шаблон розбирає код; шаблон звужено до дієслів J-2 1l;
   поправка в f11), PASS, печатка.
 - Спайки: `poc/spike_rename.py` — 33/33, картка «На завтра» 3/3, «ні, допиши Z» 4/6.
+- Код 2026-12-02 (тести контракту — будівник, політика ризику): `tools.rename` (час із сьогоднішньої картки дня,
+  назва, «це»; NO_SUBJECT — `CANNOT_TEXT`, інші інструменти не виконуються), `actions.propose_rename` /
+  `_answer_rename` (вибір, «Змінити назву …?», «лише цього разу», перечитування на «так» — Q5, «ні, допиши Z» /
+  «ні, перейменуй на Y» кодом — Q3, звіт за `via`), `GoogleWork.patch_event`, `Event.recurring`, `get_event` /
+  `patch_task` — 410, `recent` зберігає картку агенди, `ToolContext.exchanges`, накладання `patch_event` у
+  `overlaid_events` і `stale_record`, «Змінюю…» на сторінці; `CANNOT_TEXT` — у `replies`. Тести
+  `tests/test_rename_core.py` (37), `web/rename_core.test.js`; eval `evals/rename.jsonl` (12,
+  `scripts/build_rename_eval.py`); рядок корпусу «зміни задачу … на …» → `rename`. Supersede (тестувальник):
+  confirm-core, tools-all, tools-loop — реєстр інструментів без закріпленого місця `rename`.
+- Перевірка: 2325 pytest, 192 node, ruff, mypy чисті. Смоук: `scripts/smoke_rename_core.py` — чекає викладки.
