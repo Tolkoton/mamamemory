@@ -20,8 +20,8 @@ from mamamemory.errors import LoginExpired, MissingScopes, NotSignedIn
 from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork
 from mamamemory.integrations.store import Store
+from mamamemory.replies import CANNOT_DO_TEXT, Question, Reply, ReplyTo
 from mamamemory.replies import CANNOT_TEXT as CANNOT_TEXT
-from mamamemory.replies import Question, Reply, ReplyTo
 from mamamemory.tools import ToolContext
 
 GUIDE_PATH = "settings/guide_shown"
@@ -315,6 +315,9 @@ def _dispatch(
             session, text, message_id or uuid.uuid4().hex, ai=ai, store=store, now=now, config=config,
             deadline=deadline, clock=clock,
         )  # fmt: skip
+    # живий план відповів раніше (answer_pending): зміна, якої не вміє — J-2 S17 (cannot-do)
+    if intent == "edit":
+        return Reply(CANNOT_DO_TEXT, state="no-match")
     return Reply(CANNOT_TEXT)
 
 

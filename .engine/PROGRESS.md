@@ -1022,10 +1022,18 @@
   `superseded`, тестувальник переписав). Eval: 5 нових випадків, усі 17 rename 3/3, регресій немає (два не-rename
   2/3 проти c4ccbcc — шум, escalations.md). Смоук `scripts/smoke_name_by_time.py` — у наступній викладці (Сонько).
 
-## Slice «Цього я ще не вмію» — cannot-do (PLANNED)
+## Slice «Цього я ще не вмію» — cannot-do (CODE COMPLETE — SMOKE PENDING)
 
 - Контракт `.engine/slices/cannot-do.md`, запечатано 2026-12-02 (f11 S4, залежить від rename-core): інструмент
   циклу `cannot_do` і маршрут `edit` без живого плану → «Цього я ще не вмію. Можу перенести, змінити назву,
   позначити виконаною чи видалити.» (J-2 S17, AC-57), нічого не записано. Спайк P-LOOP-CANNOT: 21 фраза × 3 —
   `SPIKE PASSED`. Критик: фази 2–5 по два кола; холодний читач REVISE → PASS.
-- Наступне: точка (a) тестування, збірка.
+- 2026-12-02: збірка. Точка (a): NOT A RISK, будівник; `tests/test_cannot_do.py` — B1–B8, I1 (8 рядків), перший
+  RED — B1 (немає `cannot_do`), далі маршрут `edit` RED → GREEN. Код: `tools.cannot_do` (останнім), `replies.CANNOT_DO_TEXT`,
+  гілка `edit` у `assistant._dispatch`, рядок корпусу `evaluation.CORPUS`; harness — черга відповідей за `task_type`,
+  `delete_event`, `list_events`. Запечатані тести реєстру (confirm-core, tools-all, tools-loop, find-document) —
+  supersede, усі `superseded`. Перший повний eval знайшов регресію `rename-add-to` («додай до … нотатки» → «не вмію»,
+  0/3) → B8: речення в описі `rename` (відхилення від «Does NOT do», escalations.md), спайк 69/69. Повторний eval
+  `evals/local/results/20261202T211259Z-bad490f-dirty.json` (копія `.engine/artifacts/spikes/cannot-do-full-eval-2026-12-02.json`):
+  23 `cannot-do-*` 3/3, усі `rename-*` 3/3, регресій немає проти трьох баз (83eb019, name-by-time, c4ccbcc).
+  Смоук `scripts/smoke_cannot_do.py` — у наступній викладці (Сонько).

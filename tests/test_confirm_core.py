@@ -422,9 +422,13 @@ def test_tools_are_the_read_tools_and_the_proposing_tools_and_the_loop_gets_them
     # Superseded by rename-core: «Інструмент циклу `tools.rename` (у `tools.TOOLS`)» — the contract names no
     # place for it, so `rename` is held once in the register and every earlier tool keeps its order around it.
     # The order among the three tools added by confirm-edit and show-document stays a set, as before.
+    # Superseded by cannot-do: «Signature: tool `cannot_do`, appended last to `tools.TOOLS`» — held once and
+    # last; every earlier pin is kept over the register without it.
     full = all_tools()
     assert [t.name for t in full].count("rename") == 1
-    registry = [t for t in full if t.name != "rename"]
+    assert [t.name for t in full].count("cannot_do") == 1
+    assert full[-1].name == "cannot_do"
+    registry = [t for t in full if t.name not in ("rename", "cannot_do")]
     kept = [*READ_TOOLS, tool("tasks_delete"), tool("tasks_complete"), tool("calendar_delete")]
     assert registry[: len(kept)] == kept
     old_names = [t.name for t in registry[len(READ_TOOLS) : len(kept)]]

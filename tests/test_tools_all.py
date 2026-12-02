@@ -40,6 +40,9 @@ PREVIOUS = [
 ]
 FIND_DOCUMENT = ["document_find", "documents_list"]
 RENAME = "rename"  # rename-core: «Інструмент циклу `tools.rename` (у `tools.TOOLS`)»
+# Superseded by cannot-do: «Signature: tool `cannot_do`, appended last to `tools.TOOLS`» — held once and last;
+# every earlier pin is kept over the register without it.
+CANNOT_DO = "cannot_do"
 NO_PARAMETERS = {"type": "object", "properties": {}}
 MEMORY = "memory/current"
 
@@ -236,7 +239,9 @@ def test_a_move_that_moved_and_failed_answers_it_is_already_there_by_the_route(
 def test_seam3_tools_are_the_previous_then_the_eight_in_order_each_without_parameters() -> None:
     names = [tool.name for tool in TOOLS]
     assert names.count(RENAME) == 1
-    assert [name for name in names if name != RENAME] == PREVIOUS + NEW_TOOLS + FIND_DOCUMENT
+    assert names.count(CANNOT_DO) == 1
+    assert names[-1] == CANNOT_DO
+    assert [name for name in names if name not in (RENAME, CANNOT_DO)] == PREVIOUS + NEW_TOOLS + FIND_DOCUMENT
     by_name = {tool.name: tool for tool in TOOLS}
     for name in NEW_TOOLS:
         assert by_name[name].parameters_json_schema == NO_PARAMETERS, name
@@ -251,7 +256,9 @@ def test_seam3_the_loop_is_given_every_tool_of_the_register() -> None:
     assert len(made.ai.loop_runs) == 1
     given = made.ai.loop_runs[0]["names"]
     assert given.count(RENAME) == 1
-    assert [name for name in given if name != RENAME] == PREVIOUS + NEW_TOOLS + FIND_DOCUMENT
+    assert given.count(CANNOT_DO) == 1
+    assert given[-1] == CANNOT_DO
+    assert [name for name in given if name not in (RENAME, CANNOT_DO)] == PREVIOUS + NEW_TOOLS + FIND_DOCUMENT
 
 
 # --- the invariants -------------------------------------------------------------------------------

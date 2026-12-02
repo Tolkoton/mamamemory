@@ -95,9 +95,13 @@ def test_seam2_with_the_flag_and_no_reply_to_the_tool_reply_is_the_answer() -> N
     # superseded by find-document: «`TOOLS` += `document_find`, `documents_list` у кінці.»
     # superseded by rename-core: «Інструмент циклу `tools.rename` (у `tools.TOOLS`)» — one more tool; the
     # contract names no place for it, so it is checked present once and the rest keep their order.
+    # superseded by cannot-do: «Signature: tool `cannot_do`, appended last to `tools.TOOLS`» — held once and
+    # last; every earlier pin is kept over the register without it.
     all_names = [t.name for t in sent.tools]
     assert all_names.count("rename") == 1, all_names
-    names = [n for n in all_names if n != "rename"]
+    assert all_names.count("cannot_do") == 1, all_names
+    assert all_names[-1] == "cannot_do", all_names
+    names = [n for n in all_names if n not in ("rename", "cannot_do")]
     assert names[:5] == [t.name for t in READ_TOOLS] + ["tasks_delete", "tasks_complete", "calendar_delete"]
     assert sorted(names[5:8]) == ["calendar_edit", "case_show_material", "tasks_edit"], names
     assert names[8:] == [

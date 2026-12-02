@@ -1102,3 +1102,27 @@ one; do not reopen the old one in conversation.
   `regressions` names (C1.4); I1 Domain narrowed to no question / rename / delete question, move at stage `when` out
   with its reason (C1.2); smoke wording «title and time» (C1.3); task-side spike `task-repeat` 3/3 and eval case (C1.5).
 - Cost to reverse: an edit of the contract before the seal.
+
+## 2026-12-02 — cannot-do: «existing test files unchanged» falsified by the register pins — AUTONOMOUS, CLOSED
+- Premise shown false: the sealed Exit criterion says «existing test files unchanged (only the harness …)». Adding a
+  tool to `tools.TOOLS` (the Seam) necessarily fails the sealed tests that pin the whole register:
+  `test_confirm_core`, `test_tools_all` (×2), `test_tools_loop_flag`, `test_find_document` — the same four files
+  rename-core's supersede rewrote on 2026-12-02. The planner missed them.
+- Done: none edited by the builder; four supersede packages `.engine/slices/cannot-do-supersede-<slug>.md` →
+  `testing.py request <slug> --tester supersede --by cannot-do`. Two corpus tests (`test_eval_switch_corpus`,
+  `test_f6_tools_feature_close`) wanted a row per tool in `evaluation.CORPUS` (code, not a test) → one row added, as
+  rename-core did. Harness `tests/rename_core_world.py` also gained `list_events` (B6's plan refresh needs it).
+- Cost to reverse: none for the product; the contract's sentence stays as sealed (re-plan not warranted for a
+  test-bookkeeping miss).
+
+## 2026-12-02 — cannot-do: one sentence in rename's description, against the contract's «Does NOT do» — AUTONOMOUS, CLOSED
+- Premise shown false: the sealed contract says S4 changes no other tool description; its spike (63 runs) had no
+  «додай до <item> <word>» phrase. The full eval on the built code: `rename-add-to` («додай до Prep Codecentric
+  нотатки») 0/3 → `cannot_do`, a regression against both newer bases (83eb019, name-by-time).
+- Decision: one sentence at the end of `rename`'s description (behaviours B8; test `test_b8_…`). Why it outranks the
+  contract line: «додай до <наявної> X» is a title change by the owner-approved J-2 1l (2026-12-01); the «Does NOT
+  do» line was the planner's own technical boundary. Rejected: changing `cannot_do`'s sealed description (moves the
+  boundary for every measured phrase). Evidence: `.engine/artifacts/spikes/cannot-do-loop-add-to-fix-2026-12-02.txt`
+  69/69; full eval rerun on the fixed code (named in the report).
+- The sealed contract is unchanged (the board refused an owner card: engine process, decide and log). Cost to
+  reverse: drop one sentence and one test.

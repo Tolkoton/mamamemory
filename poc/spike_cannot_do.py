@@ -2,7 +2,8 @@
 
 Does the loop model, as `load_config` runs it, call a new tool `cannot_do` for a change no tool makes (repeat,
 reminder, colour, guests, description) — and keep move / rename / add / delete / help on their own tools, and
-silence on an unclear phrase? `cannot_do` is a draft declaration; every tool's `run` records its name and args.
+silence on an unclear phrase? `cannot_do` is a draft declaration; every tool's `run` records its name and
+args.
 
     GCP_PROJECT=pocket-lawyer-431614 VERTEX_LOCATION=eu uv run python poc/spike_cannot_do.py
 """
@@ -55,6 +56,7 @@ CANNOT_DO = Tool(
 )
 DOCTOR_CARD = "На сьогодні:\n• 10:00 Лікар\n• 16:00 Standup"
 DAY = [("що в мене сьогодні?", DOCTOR_CARD)]
+PLAN_CARD = [("Так, які там у нас плани на сьогодні?", TODAY_CARD)]
 TASKS = [("які в мене задачі?", "Задачі в списку:\n• Купити хліб\n• Подзвонити Вольфу")]
 NONE: dict[str, Any] = {"tool": None}
 CASES: list[tuple[str, list[tuple[str, str]], str, dict[str, Any]]] = [
@@ -78,6 +80,8 @@ CASES: list[tuple[str, list[tuple[str, str]], str, dict[str, Any]]] = [
     ("guest-add", DAY, "додай учасника Ганну до лікаря", {"tool": "cannot_do"}),
     ("task-move", TASKS, "перенеси задачу купити хліб на завтра", {"tool": "tasks_edit"}),
     ("task-done", TASKS, "познач купити хліб виконаною", {"tool": "tasks_complete"}),
+    ("add-to", PLAN_CARD, "додай до Prep Codecentric нотатки", {"tool": "rename"}),
+    ("add-to-text", PLAN_CARD, "додай до Sam read doc розказати Сему", {"tool": "rename"}),
     ("task-repeat", TASKS, "нехай задача купити хліб повторюється щотижня", {"tool": "cannot_do"}),
 ]
 
@@ -144,7 +148,15 @@ def main() -> int:
     extra = os.environ.get("CANNOT_DO_EXTRA", "")
     print(f"CANNOT_DO_EXTRA: {extra!r}")
     draft = dataclasses.replace(CANNOT_DO, description=(CANNOT_DO.description + " " + extra).strip())
-    real = [t for t in tools.TOOLS if t.name != "cannot_do"]
+    rename_extra = os.environ.get("RENAME_EXTRA", "")
+    print(f"RENAME_EXTRA: {rename_extra!r}")
+    real = [
+        dataclasses.replace(t, description=(t.description + " " + rename_extra).strip())
+        if t.name == "rename"
+        else t
+        for t in tools.TOOLS
+        if t.name != "cannot_do"
+    ]
     declared = [_recording(tool) for tool in [*real, draft]]
     right = total = 0
     for name, exchanges, text, expected in CASES:

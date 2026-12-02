@@ -93,6 +93,11 @@ class RenameWork:
             self._item(e, self.google.lag.get(e.id)) for e in live if e.end > time_min and e.start < time_max
         ]
 
+    def list_events(self, time_min: datetime, time_max: datetime) -> list[Event]:
+        """Busy time for a plan draft (cannot-do B6): the live events in the window."""
+        live = [e for e in self.google.events if e.id not in self.google.gone]
+        return [Event(e.id, e.start, e.end, e.title) for e in live if e.end > time_min and e.start < time_max]
+
     def find_events(self, text: str, time_min: datetime, time_max: datetime) -> list[AgendaItem]:
         return [i for i in self.list_agenda(time_min, time_max) if matching.matches(text, i.title)]
 
@@ -147,6 +152,13 @@ class RenameWork:
         self.changes.append(("delete_task", task_id, {"due": due}))
         return True
 
+    def delete_event(self, event_id: str) -> bool:
+        done = self._write("delete_event", event_id, "")
+        if done:
+            self.google.gone.add(event_id)
+            self.changes.append(("delete_event", event_id, {}))
+        return done
+
     def patch_task(self, task_id: str, *, title: str | None = None, due: date | None = None) -> bool:
         done = self._write("patch_task", task_id, title or "")
         if done and title is not None:
@@ -170,16 +182,21 @@ def tool(name: str) -> Tool:
 
 class ScriptAI:
     """The loop: each `run_tools` takes the next `(tool name, args)` and runs that real tool; `None` — no
-    call. `generate_json` (the route) answers `{"intent": "other"}`."""
+    call. `generate_json` takes the next answer queued for its `task_type` in `answers` and counts the call in
+    `asked`; an empty queue answers `{"intent": "other"}` (cannot-do: the route and `parse_edit` scripted)."""
 
     def __init__(self) -> None:
         self.script: list[tuple[str, dict[str, Any]] | None] = []
         self.contexts: list[ToolContext] = []
         self.results: list[Any] = []
         """What each scripted tool returned (its `ToolResult`), in order."""
+        self.answers: dict[str, list[dict[str, Any]]] = {}
+        self.asked: dict[str, int] = {}
 
     def generate_json(self, task_type: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
-        return {"intent": "other"}
+        self.asked[task_type] = self.asked.get(task_type, 0) + 1
+        queue = self.answers.get(task_type) or []
+        return queue.pop(0) if queue else {"intent": "other"}
 
     def run_tools(
         self,

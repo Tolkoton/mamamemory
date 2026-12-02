@@ -658,7 +658,8 @@ def _context(world: Finds, text: str) -> ToolContext:
 
 
 def test_tools_document_find_and_documents_list_close_the_list_with_their_schemas_and_examples() -> None:
-    assert tools.TOOLS[-2:] == [tools.document_find, tools.documents_list]
+    assert tools.TOOLS[-1].name == "cannot_do"
+    assert tools.TOOLS[-3:-1] == [tools.document_find, tools.documents_list]
     find = tools.document_find
     assert find.name == "document_find"
     assert find.parameters_json_schema["properties"] == {"what": {"type": "string"}}

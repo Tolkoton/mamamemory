@@ -56,6 +56,7 @@ CORPUS: tuple[Case, ...] = (
     Case("прибери з календаря зустріч з нотаріусом", None, "calendar_delete"),
     Case("перенеси лікаря в календарі на четвер о десятій", None, "calendar_edit"),
     Case("зміни задачу купити ліки на купити вітаміни", None, "rename"),
+    Case("зроби лікаря повторюваним щотижня", None, "cannot_do"),  # cannot-do: J-2 S17
     Case("перенеси задачу купити ліки на пʼятницю", None, "tasks_edit"),
     Case("покажи мені сам документ", None, "case_show_material"),
     Case("додай задачу купити хліб", "new_task", "tasks_add"),

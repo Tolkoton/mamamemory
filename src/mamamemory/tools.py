@@ -20,7 +20,7 @@ from mamamemory.integrations.ai import AI
 from mamamemory.integrations.google_work import GoogleWork, TaskItem
 from mamamemory.integrations.store import Store
 from mamamemory.planning import schedule
-from mamamemory.replies import CANNOT_TEXT, Reply
+from mamamemory.replies import CANNOT_DO_TEXT, CANNOT_TEXT, Reply
 
 
 @dataclass(frozen=True)
@@ -574,7 +574,10 @@ rename = Tool(
     "Only when she names the item by a time that is on several days of a week plan: "
     "still call it with at_time "
     "(and day only if she said one), the app picks the row or asks which. For «це» / «його» still put the "
-    "item's title from the exchanges into title.",
+    "item's title from the exchanges into title. "
+    # cannot-do Q5: without it «додай до Prep Codecentric нотатки» goes to cannot_do (eval 0/3; with it 69/69)
+    "Whatever X is — «нотатки», a word, a note — «додай до <item> X» and «допиши X» add X to the title: "
+    "this tool, never cannot_do.",
     {
         "type": "object",
         "properties": {
@@ -858,3 +861,20 @@ documents_list = Tool(
     _documents_list,
 )
 TOOLS = TOOLS + [document_find, documents_list]
+
+
+def _cannot_do(context: ToolContext, args: dict[str, Any]) -> ToolResult:
+    """Зміна, якої жоден інструмент не робить (J-2 S17): лише текст, нічого не читає й не пише (cannot-do)."""
+    return ToolResult(Reply(CANNOT_DO_TEXT, state="no-match"), "cannot do")
+
+
+cannot_do = Tool(
+    "cannot_do",
+    "Mom asks to change something about an existing task or event that no other tool can change: make it "
+    "repeat, add or change a reminder, a colour, guests or attendees, a description, a location. Nothing is "
+    "changed; the app tells her what it can do instead. Not for moving or changing its time or day "
+    "(calendar_edit / tasks_edit), its title (rename), deleting, completing, or adding a new task.",
+    {"type": "object", "properties": {"what": {"type": "string", "description": "What she asked to change"}}},
+    _cannot_do,
+)
+TOOLS = TOOLS + [cannot_do]  # останнім — порядок, у якому спайк P-LOOP-CANNOT оголошував інструменти
