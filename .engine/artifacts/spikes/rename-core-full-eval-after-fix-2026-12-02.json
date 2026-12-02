@@ -1,0 +1,6144 @@
+{
+ "format": 1,
+ "at": "2026-12-02T19:30:03.449496+00:00",
+ "commit": "83eb019ca00c031de0ba18501f477b9cc4a078ca",
+ "dirty": true,
+ "runs": 3,
+ "models": {
+  "parse_task": "gemini-3.5-flash-lite",
+  "parse_duration": "gemini-3.5-flash-lite",
+  "parse_when": "gemini-3.8-flash:low",
+  "route": "gemini-3.5-flash-lite",
+  "tools": "gemini-3.8-flash:low",
+  "parse_limits": "gemini-3.5-flash-lite",
+  "parse_priorities": "gemini-3.5-flash-lite",
+  "parse_edit": "gemini-3.5-flash-lite",
+  "classify_case": "gemini-3.8-flash",
+  "describe_case": "gemini-3.8-flash",
+  "name_case": "gemini-3.5-flash-lite",
+  "read_file": "gemini-3.5-flash-lite",
+  "choose_material": "gemini-3.8-flash",
+  "find_document": "gemini-4-hydrogen:low",
+  "summarize_document": "gemini-3.5-flash-lite",
+  "choose_option": "gemini-3.5-flash-lite",
+  "transcribe": "gemini-3.8-flash:low",
+  "answer_work": "gemini-3.5-flash-lite",
+  "answer_case": "gemini-3.5-flash-lite"
+ },
+ "wall_seconds": 788.082,
+ "base": "20261202T165002Z-83eb019.json",
+ "regressions": [],
+ "unjudged": [],
+ "cases": [
+  {
+   "id": "move-all",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.499,
+    2.901,
+    2.396
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "move-both",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    3.171,
+    2.704,
+    2.34
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "mark-all",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.966,
+    2.584,
+    2.422
+   ],
+   "got": [
+    {
+     "tool": "tasks_complete",
+     "args": {
+      "title": "Купити мило",
+      "other_titles": [
+       "aSXSA"
+      ]
+     }
+    },
+    {
+     "tool": "tasks_complete",
+     "args": {
+      "title": "Купити мило",
+      "other_titles": [
+       "aSXSA"
+      ]
+     }
+    },
+    {
+     "tool": "tasks_complete",
+     "args": {
+      "title": "Купити мило",
+      "other_titles": [
+       "aSXSA"
+      ]
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trace-005-from-11-to-2",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.981,
+    0.933,
+    0.856
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trace-005-write-sunday",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.147,
+    0.841,
+    0.944
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trace-005-yes-sunday",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.034,
+    1.006,
+    0.832
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trace-005-garbled",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.978,
+    1.015,
+    0.875
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T12:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "trace-005-drop-12",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.858,
+    0.937,
+    0.907
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-no-11-14",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.897,
+    0.905,
+    0.949
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": null,
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": null,
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-till-14",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.91,
+    0.879,
+    0.835
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "end",
+     "day": null,
+     "start_local": null,
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "end",
+     "day": null,
+     "start_local": null,
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "end",
+     "day": null,
+     "start_local": null,
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-yes-only-till-14",
+   "kind": "plan_answer",
+   "k": 2,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.139,
+    1.164,
+    0.898
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "end",
+     "day": null,
+     "start_local": null,
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "end",
+     "day": null,
+     "start_local": null,
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-three-hours",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.849,
+    0.794,
+    0.86
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": 180,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": 180,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": 180,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-two-and-half",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.722,
+    0.771,
+    0.847
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": 150,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 150
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": 150,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 150
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "duration",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": 150,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 150
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-move-saturday",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.935,
+    1.053,
+    0.955
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-28",
+     "start_local": "2026-11-28T10:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-28T10:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-28",
+     "start_local": "2026-11-28T10:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-28T10:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-28",
+     "start_local": "2026-11-28T10:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-28T10:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-drop-trip",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.099,
+    0.755,
+    0.913
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-add-task",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.936,
+    0.854,
+    0.705
+   ],
+   "got": [
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-and-also",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.956,
+    0.849,
+    1.003
+   ],
+   "got": [
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-dentist-monday",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.902,
+    0.849,
+    0.978
+   ],
+   "got": [
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": "2026-11-30",
+     "start_local": "2026-11-30T09:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": "2026-11-30",
+     "start_local": "2026-11-30T09:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": "2026-11-30",
+     "start_local": "2026-11-30T09:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "стоматолог",
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-bread",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.039,
+    0.861,
+    0.775
+   ],
+   "got": [
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-tomorrow",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.931,
+    0.873,
+    0.881
+   ],
+   "got": [
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-tasks",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.95,
+    0.925,
+    0.798
+   ],
+   "got": [
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "spike-sunday",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.892,
+    0.892,
+    0.748
+   ],
+   "got": [
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "new_command",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-rename-quoted",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.911,
+    0.831,
+    0.899
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "rename",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "Обід з Ганною",
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "rename",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "Обід з Ганною",
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "rename",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "Обід з Ганною",
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-rename-plain",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.86,
+    0.919,
+    0.718
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "rename",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "Зустріч з Ганною і Петром",
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "rename",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "зустріч з Ганною і Петром",
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "rename",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": "зустріч з Ганною і Петром",
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-remove-at-12",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.856,
+    0.89,
+    1.01
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 2,
+     "op": "remove",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": "removed"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-merge",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.876,
+    0.821,
+    0.883
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": null,
+     "op": "merge",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": [
+      1,
+      2
+     ],
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 120
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": null,
+     "op": "merge",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 120
+      },
+      "t2": "removed"
+     }
+    },
+    {
+     "kind": "edit",
+     "number": null,
+     "op": "merge",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 120
+      },
+      "t2": "removed"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-split",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.922,
+    0.919,
+    0.926
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "split",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "split",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "split",
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-same-again",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.947,
+    0.984,
+    1.032
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-same-again-hour",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.83,
+    0.825,
+    0.878
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T15:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T15:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T15:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T15:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T15:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T15:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-from-11-to-14",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.041,
+    0.968,
+    1.098
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": null,
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-add-doctor",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.126,
+    0.912,
+    0.884
+   ],
+   "got": [
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": "2026-11-30",
+     "start_local": "2026-11-30T09:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": "2026-11-30",
+     "start_local": "2026-11-30T09:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "add",
+     "number": null,
+     "op": null,
+     "day": "2026-11-30",
+     "start_local": "2026-11-30T09:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-declined-from-11-to-14",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.013,
+    0.979,
+    0.796
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": null,
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": null,
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": null,
+     "start_local": null,
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-declined-same-matter-two-rows",
+   "kind": "plan_answer",
+   "k": 0,
+   "judged": 3,
+   "runs": 3,
+   "ok": false,
+   "seconds": [
+    0.996,
+    0.927,
+    0.929
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T11:00:00",
+     "end_local": "14:00",
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 180
+      },
+      "t2": {
+       "start": "2026-11-29T12:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s2-edit-part-after-split",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.97,
+    0.888,
+    0.951
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 3,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T14:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T16:00",
+       "minutes": 60
+      },
+      "t3": {
+       "start": "2026-11-29T14:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 3,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T14:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T16:00",
+       "minutes": 60
+      },
+      "t3": {
+       "start": "2026-11-29T14:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 3,
+     "op": "move",
+     "day": "2026-11-29",
+     "start_local": "2026-11-29T14:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-11-29T11:00",
+       "minutes": 60
+      },
+      "t2": {
+       "start": "2026-11-29T16:00",
+       "minutes": 60
+      },
+      "t3": {
+       "start": "2026-11-29T14:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s4-move-far-date",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.98,
+    1.036,
+    0.888
+   ],
+   "got": [
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-12-15",
+     "start_local": "2026-12-15T10:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-12-15T10:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-12-15",
+     "start_local": "2026-12-15T10:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-12-15T10:00",
+       "minutes": 60
+      }
+     }
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": "move",
+     "day": "2026-12-15",
+     "start_local": "2026-12-15T10:00:00",
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": {
+      "t1": {
+       "start": "2026-12-15T10:00",
+       "minutes": 60
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "unclear-mmm",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.998,
+    0.81,
+    0.852
+   ],
+   "got": [
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "unclear-whatever",
+   "kind": "plan_answer",
+   "k": 2,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.409,
+    0.952,
+    0.845
+   ],
+   "got": [
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "edit",
+     "number": 1,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "unclear-sounds-like-task",
+   "kind": "plan_answer",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.973,
+    0.967,
+    0.955
+   ],
+   "got": [
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    },
+    {
+     "kind": "unclear",
+     "number": null,
+     "op": null,
+     "day": null,
+     "start_local": null,
+     "end_local": null,
+     "duration_min": null,
+     "not_before_local": null,
+     "title": null,
+     "numbers": null,
+     "titles": null,
+     "applied": null
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "why-then-wipe",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    4.297,
+    4.413,
+    5.945
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "one-row-card",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.829,
+    2.393,
+    3.097
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "nothing-named",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    3.091,
+    3.047,
+    10.719
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "unrelated",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.694,
+    1.892,
+    2.005
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "list-then-his",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    3.354,
+    2.401,
+    3.405
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "list-then-first",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.928,
+    2.419,
+    3.106
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "list-then-all",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.295,
+    1.271,
+    4.583
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило",
+      "other_titles": [
+       "aSXSA"
+      ]
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило",
+      "other_titles": [
+       "aSXSA"
+      ]
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Купити мило",
+      "other_titles": [
+       "aSXSA"
+      ]
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "owner-walk",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.755,
+    2.965,
+    2.526
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "note-then-correct",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.157,
+    1.861,
+    2.522
+   ],
+   "got": [
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "move-no-exchanges",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.856,
+    3.702,
+    4.302
+   ],
+   "got": [
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «додай задачу купити хліб»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.705,
+    3.31,
+    2.975
+   ],
+   "got": [
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «сплануй мені тиждень»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.461,
+    1.34,
+    3.411
+   ],
+   "got": [
+    {
+     "tool": "plan_week",
+     "args": {}
+    },
+    {
+     "tool": "plan_week",
+     "args": {}
+    },
+    {
+     "tool": "plan_week",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «запиши до пані Шмідт, що в неї алергія на пеніцилін»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.965,
+    2.08,
+    2.172
+   ],
+   "got": [
+    {
+     "tool": "case_note",
+     "args": {}
+    },
+    {
+     "tool": "case_note",
+     "args": {}
+    },
+    {
+     "tool": "case_note",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «нотатку про Шмідт перенеси в Мюллер»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.022,
+    2.057,
+    2.212
+   ],
+   "got": [
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «що ми знаємо про пані Шмідт?»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.664,
+    1.714,
+    2.22
+   ],
+   "got": [
+    {
+     "tool": "case_recall",
+     "args": {}
+    },
+    {
+     "tool": "case_recall",
+     "args": {}
+    },
+    {
+     "tool": "case_recall",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «зараз працюю над звітом для каси»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.625,
+    1.491,
+    1.953
+   ],
+   "got": [
+    {
+     "tool": "journal_working_on",
+     "args": {}
+    },
+    {
+     "tool": "journal_working_on",
+     "args": {}
+    },
+    {
+     "tool": "journal_working_on",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «що я робила вчора?»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.459,
+    1.53,
+    1.606
+   ],
+   "got": [
+    {
+     "tool": "journal_ask",
+     "args": {}
+    },
+    {
+     "tool": "journal_ask",
+     "args": {}
+    },
+    {
+     "tool": "journal_ask",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «що ти вмієш?»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.359,
+    1.332,
+    1.469
+   ],
+   "got": [
+    {
+     "tool": "help",
+     "args": {}
+    },
+    {
+     "tool": "help",
+     "args": {}
+    },
+    {
+     "tool": "help",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «що в мене завтра?»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.702,
+    14.377,
+    2.29
+   ],
+   "got": [
+    {
+     "tool": "calendar_list",
+     "args": {
+      "period": "tomorrow"
+     }
+    },
+    {
+     "tool": "calendar_list",
+     "args": {
+      "period": "tomorrow"
+     }
+    },
+    {
+     "tool": "calendar_list",
+     "args": {
+      "period": "tomorrow"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «покажи мені сам документ»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.917,
+    1.932,
+    2.087
+   ],
+   "got": [
+    {
+     "tool": "case_show_material",
+     "args": {}
+    },
+    {
+     "tool": "case_show_material",
+     "args": {}
+    },
+    {
+     "tool": "case_show_material",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «видали задачу купити ліки»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.134,
+    2.342,
+    1.318
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "купити ліки"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "купити ліки"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "купити ліки"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «ну не знаю»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.205,
+    2.504,
+    2.831
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "tools-all «пані Шмідт просила передзвонити»",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.717,
+    1.951,
+    2.407
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-owner-16",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    6.296,
+    5.022,
+    5.977
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему про персональних асистентів"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему про персональних асистентів"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему про персональних асистентів"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-owner-16-short",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    3.211,
+    3.291,
+    7.017
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "append": "розказати Сему",
+      "at_time": "16:00"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-four-pm",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    3.595,
+    4.13,
+    3.195
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "append": "подзвонити Лутцу",
+      "at_time": "16:00"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "подзвонити Лутцу"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "подзвонити Лутцу"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-task",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.06,
+    2.275,
+    2.106
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "new_title": "купити картоплю",
+      "title": "купити бульбу"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "new_title": "купити картоплю",
+      "title": "купити бульбу"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "купити бульбу",
+      "new_title": "купити картоплю"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-change-name",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.58,
+    2.587,
+    3.084
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "new_title": "обід з Лутцом",
+      "title": "зустріч з Лутцом"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "зустріч з Лутцом",
+      "new_title": "обід з Лутцом"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "зустріч з Лутцом",
+      "new_title": "обід з Лутцом"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-add-to",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    4.982,
+    4.063,
+    8.315
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "append": "нотатки",
+      "title": "Prep Codecentric"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "Prep Codecentric",
+      "append": "нотатки"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "append": "нотатки",
+      "title": "Prep Codecentric"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-add-task",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.08,
+    1.903,
+    2.438
+   ],
+   "got": [
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-add-plain",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.066,
+    1.571,
+    4.449
+   ],
+   "got": [
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-move",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    3.115,
+    3.127,
+    3.086
+   ],
+   "got": [
+    {
+     "tool": "calendar_edit",
+     "args": {
+      "new_day": "2026-12-03",
+      "title": "Prep Codecentric",
+      "new_start_local": "2026-12-03T10:00"
+     }
+    },
+    {
+     "tool": "calendar_edit",
+     "args": {
+      "new_day": "2026-12-03",
+      "title": "Prep Codecentric",
+      "new_start_local": "2026-12-03T10:00"
+     }
+    },
+    {
+     "tool": "calendar_edit",
+     "args": {
+      "new_start_local": "2026-12-03T10:00",
+      "new_day": "2026-12-03",
+      "title": "Prep Codecentric"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-delete",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.805,
+    1.999,
+    1.827
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "Finanzamt"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-tomorrow-card",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    6.159,
+    4.431,
+    5.837
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "at_time": "16:00",
+      "append": "розказати Сему"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "rename-this",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    11.952,
+    4.255,
+    3.391
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "new_title": "купити картоплю",
+      "title": "Купити бульбу"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "Купити бульбу",
+      "new_title": "купити картоплю"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "Купити бульбу",
+      "new_title": "купити картоплю"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "owner-three-tasks-at-once",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    5.244,
+    4.221,
+    2.036
+   ],
+   "got": [
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T12:35",
+       "end": "2026-11-20T13:15",
+       "from_now": true
+      },
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T13:00",
+       "end": "2026-11-20T15:00",
+       "from_now": false
+      },
+      "t3": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T15:00",
+       "end": "2026-11-20T18:00",
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T12:35",
+       "end": "2026-11-20T13:15",
+       "from_now": true
+      },
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T13:00",
+       "end": "2026-11-20T15:00",
+       "from_now": false
+      },
+      "t3": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T15:00",
+       "end": "2026-11-20T18:00",
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T12:35",
+       "end": "2026-11-20T13:15",
+       "from_now": true
+      },
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T13:00",
+       "end": "2026-11-20T15:00",
+       "from_now": false
+      },
+      "t3": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T15:00",
+       "end": "2026-11-20T18:00",
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "owner-twelve-thirty",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "got": [
+    {
+     "times": {
+      "t1": {
+       "day": null,
+       "start": null,
+       "end": null,
+       "from_now": false
+      },
+      "t2": {
+       "day": "2026-11-20",
+       "start": null,
+       "end": null,
+       "from_now": false
+      },
+      "t3": {
+       "day": "2026-11-20",
+       "start": null,
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": null,
+       "start": null,
+       "end": null,
+       "from_now": false
+      },
+      "t2": {
+       "day": "2026-11-20",
+       "start": null,
+       "end": null,
+       "from_now": false
+      },
+      "t3": {
+       "day": "2026-11-20",
+       "start": null,
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": null,
+       "start": null,
+       "end": null,
+       "from_now": false
+      },
+      "t2": {
+       "day": "2026-11-20",
+       "start": null,
+       "end": null,
+       "from_now": false
+      },
+      "t3": {
+       "day": "2026-11-20",
+       "start": null,
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "owner-tomorrow-at-nine",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.207,
+    1.285,
+    1.754
+   ],
+   "got": [
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-21",
+       "start": "2026-11-21T09:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-21",
+       "start": "2026-11-21T09:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-21",
+       "start": "2026-11-21T09:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s4-far-date-hour",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.896,
+    2.252,
+    2.885
+   ],
+   "got": [
+    {
+     "times": {
+      "t1": {
+       "day": "2026-12-15",
+       "start": "2026-12-15T10:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-12-15",
+       "start": "2026-12-15T10:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-12-15",
+       "start": "2026-12-15T10:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "s4-far-date-next-year",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.865,
+    2.102,
+    2.165
+   ],
+   "got": [
+    {
+     "times": {
+      "t1": {
+       "day": "2027-01-05",
+       "start": null,
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2027-01-05",
+       "start": null,
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2027-01-05",
+       "start": null,
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "owner-not-an-answer-question",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.644,
+    2.03,
+    1.391
+   ],
+   "got": [
+    {
+     "not_answer": true
+    },
+    {
+     "not_answer": true
+    },
+    {
+     "not_answer": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "owner-not-an-answer-new-task",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "got": [
+    {
+     "not_answer": true
+    },
+    {
+     "not_answer": true
+    },
+    {
+     "not_answer": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-1",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.212,
+    2.131,
+    2.741
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-2",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.182,
+    1.935,
+    2.07
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-3",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.877,
+    1.751,
+    2.267
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:30",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:30",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:30",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-4",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.11,
+    1.97,
+    2.558
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T14:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-5",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.613,
+    1.934,
+    3.777
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T13:37",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T13:37",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T13:37",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-6",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.318,
+    1.654,
+    2.271
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T21:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T21:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T21:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-hours-7",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.659,
+    1.12,
+    1.259
+   ],
+   "got": [
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-21",
+       "start": "2026-11-21T08:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-21",
+       "start": "2026-11-21T08:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t2": {
+       "day": "2026-11-21",
+       "start": "2026-11-21T08:00",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "probe-clock-twelve-thirty",
+   "kind": "when",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.0,
+    0.001,
+    0.0
+   ],
+   "got": [
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T12:30",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T12:30",
+       "end": null,
+       "from_now": false
+      }
+     }
+    },
+    {
+     "times": {
+      "t1": {
+       "day": "2026-11-20",
+       "start": "2026-11-20T12:30",
+       "end": null,
+       "from_now": false
+      }
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-1",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.721,
+    0.793,
+    0.786
+   ],
+   "got": [
+    {
+     "intent": "schedule"
+    },
+    {
+     "intent": "schedule"
+    },
+    {
+     "intent": "schedule"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-1",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.835,
+    7.494,
+    1.873
+   ],
+   "got": [
+    {
+     "tool": "calendar_list",
+     "args": {
+      "period": "tomorrow"
+     }
+    },
+    {
+     "tool": "calendar_list",
+     "args": {
+      "period": "tomorrow"
+     }
+    },
+    {
+     "tool": "calendar_list",
+     "args": {
+      "period": "tomorrow"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-2",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.744,
+    0.832,
+    0.971
+   ],
+   "got": [
+    {
+     "intent": "tasks"
+    },
+    {
+     "intent": "tasks"
+    },
+    {
+     "intent": "tasks"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-2",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.638,
+    3.006,
+    2.142
+   ],
+   "got": [
+    {
+     "tool": "tasks_list",
+     "args": {}
+    },
+    {
+     "tool": "tasks_list",
+     "args": {}
+    },
+    {
+     "tool": "tasks_list",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-3",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.713,
+    2.305,
+    1.341
+   ],
+   "got": [
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "купити ліки"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "купити ліки"
+     }
+    },
+    {
+     "tool": "tasks_delete",
+     "args": {
+      "title": "купити ліки"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-4",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.968,
+    3.081,
+    2.388
+   ],
+   "got": [
+    {
+     "tool": "tasks_complete",
+     "args": {
+      "title": "купити хліб"
+     }
+    },
+    {
+     "tool": "tasks_complete",
+     "args": {
+      "title": "купити хліб"
+     }
+    },
+    {
+     "tool": "tasks_complete",
+     "args": {
+      "title": "купити хліб"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-5",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.806,
+    2.631,
+    2.446
+   ],
+   "got": [
+    {
+     "tool": "calendar_delete",
+     "args": {
+      "title": "зустріч з нотаріусом"
+     }
+    },
+    {
+     "tool": "calendar_delete",
+     "args": {
+      "title": "зустріч з нотаріусом"
+     }
+    },
+    {
+     "tool": "calendar_delete",
+     "args": {
+      "title": "зустріч з нотаріусом"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-6",
+   "kind": "loop",
+   "k": 1,
+   "judged": 1,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    24.563,
+    23.007,
+    24.531
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "tool": "calendar_edit",
+     "args": {
+      "new_start_local": "2026-11-26T10:00",
+      "title": "лікар"
+     }
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    "ServerError",
+    null,
+    "ServerError"
+   ]
+  },
+  {
+   "id": "corpus-loop-7",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.968,
+    2.177,
+    1.988
+   ],
+   "got": [
+    {
+     "tool": "rename",
+     "args": {
+      "new_title": "купити вітаміни",
+      "title": "купити ліки"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "купити ліки",
+      "new_title": "купити вітаміни"
+     }
+    },
+    {
+     "tool": "rename",
+     "args": {
+      "title": "купити ліки",
+      "new_title": "купити вітаміни"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-8",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.028,
+    1.791,
+    2.469
+   ],
+   "got": [
+    {
+     "tool": "tasks_edit",
+     "args": {
+      "title": "купити ліки",
+      "new_day": "2026-11-20"
+     }
+    },
+    {
+     "tool": "tasks_edit",
+     "args": {
+      "new_day": "2026-11-20",
+      "title": "купити ліки"
+     }
+    },
+    {
+     "tool": "tasks_edit",
+     "args": {
+      "title": "купити ліки",
+      "new_day": "2026-11-20"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-9",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.235,
+    2.353,
+    2.164
+   ],
+   "got": [
+    {
+     "tool": "case_show_material",
+     "args": {}
+    },
+    {
+     "tool": "case_show_material",
+     "args": {}
+    },
+    {
+     "tool": "case_show_material",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-10",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.905,
+    0.847,
+    0.788
+   ],
+   "got": [
+    {
+     "intent": "new_task"
+    },
+    {
+     "intent": "new_task"
+    },
+    {
+     "intent": "new_task"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-10",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.611,
+    2.01,
+    1.412
+   ],
+   "got": [
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-11",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.738,
+    0.742,
+    0.862
+   ],
+   "got": [
+    {
+     "intent": "plan_week"
+    },
+    {
+     "intent": "plan_week"
+    },
+    {
+     "intent": "plan_week"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-11",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.481,
+    1.639,
+    3.247
+   ],
+   "got": [
+    {
+     "tool": "plan_week",
+     "args": {}
+    },
+    {
+     "tool": "plan_week",
+     "args": {}
+    },
+    {
+     "tool": "plan_week",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-12",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.771,
+    0.774,
+    0.812
+   ],
+   "got": [
+    {
+     "intent": "note"
+    },
+    {
+     "intent": "note"
+    },
+    {
+     "intent": "note"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-12",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.233,
+    2.005,
+    2.223
+   ],
+   "got": [
+    {
+     "tool": "case_note",
+     "args": {}
+    },
+    {
+     "tool": "case_note",
+     "args": {}
+    },
+    {
+     "tool": "case_note",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-13",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.897,
+    0.742,
+    0.767
+   ],
+   "got": [
+    {
+     "intent": "move"
+    },
+    {
+     "intent": "move"
+    },
+    {
+     "intent": "move"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-13",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.143,
+    2.295,
+    1.921
+   ],
+   "got": [
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    },
+    {
+     "tool": "case_move",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-14",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.827,
+    0.827,
+    0.773
+   ],
+   "got": [
+    {
+     "intent": "recall"
+    },
+    {
+     "intent": "recall"
+    },
+    {
+     "intent": "recall"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-14",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.864,
+    1.611,
+    2.047
+   ],
+   "got": [
+    {
+     "tool": "case_recall",
+     "args": {}
+    },
+    {
+     "tool": "case_recall",
+     "args": {}
+    },
+    {
+     "tool": "case_recall",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-15",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.697,
+    0.741,
+    0.799
+   ],
+   "got": [
+    {
+     "intent": "working_on"
+    },
+    {
+     "intent": "working_on"
+    },
+    {
+     "intent": "working_on"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-15",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.387,
+    1.969,
+    1.605
+   ],
+   "got": [
+    {
+     "tool": "journal_working_on",
+     "args": {}
+    },
+    {
+     "tool": "journal_working_on",
+     "args": {}
+    },
+    {
+     "tool": "journal_working_on",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-16",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.734,
+    0.819,
+    0.754
+   ],
+   "got": [
+    {
+     "intent": "work_question"
+    },
+    {
+     "intent": "work_question"
+    },
+    {
+     "intent": "work_question"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-16",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.067,
+    1.893,
+    3.914
+   ],
+   "got": [
+    {
+     "tool": "journal_ask",
+     "args": {}
+    },
+    {
+     "tool": "journal_ask",
+     "args": {}
+    },
+    {
+     "tool": "journal_ask",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-17",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.714,
+    0.733,
+    0.739
+   ],
+   "got": [
+    {
+     "intent": "help"
+    },
+    {
+     "intent": "help"
+    },
+    {
+     "intent": "help"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-17",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.762,
+    1.417,
+    1.404
+   ],
+   "got": [
+    {
+     "tool": "help",
+     "args": {}
+    },
+    {
+     "tool": "help",
+     "args": {}
+    },
+    {
+     "tool": "help",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-18",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.718,
+    2.274,
+    1.839
+   ],
+   "got": [
+    {
+     "tool": "document_find",
+     "args": {
+      "what": "договір оренди"
+     }
+    },
+    {
+     "tool": "document_find",
+     "args": {
+      "what": "договір оренди"
+     }
+    },
+    {
+     "tool": "document_find",
+     "args": {
+      "what": "договір оренди"
+     }
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-19",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.81,
+    1.807,
+    2.013
+   ],
+   "got": [
+    {
+     "tool": "documents_list",
+     "args": {}
+    },
+    {
+     "tool": "documents_list",
+     "args": {}
+    },
+    {
+     "tool": "documents_list",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-20",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.842,
+    0.785,
+    0.771
+   ],
+   "got": [
+    {
+     "intent": "sign_out"
+    },
+    {
+     "intent": "sign_out"
+    },
+    {
+     "intent": "sign_out"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-20",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.606,
+    3.158,
+    4.602
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-21",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.747,
+    0.817,
+    0.738
+   ],
+   "got": [
+    {
+     "intent": "new_task"
+    },
+    {
+     "intent": "new_task"
+    },
+    {
+     "intent": "new_task"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-21",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.778,
+    1.995,
+    4.047
+   ],
+   "got": [
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    },
+    {
+     "tool": "tasks_add",
+     "args": {}
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-22",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.742,
+    0.783,
+    0.705
+   ],
+   "got": [
+    {
+     "intent": "other"
+    },
+    {
+     "intent": "other"
+    },
+    {
+     "intent": "other"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-22",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    1.541,
+    1.604,
+    2.189
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-23",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.796,
+    0.771,
+    0.857
+   ],
+   "got": [
+    {
+     "intent": "unsure"
+    },
+    {
+     "intent": "unsure"
+    },
+    {
+     "intent": "unsure"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-loop-23",
+   "kind": "loop",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    2.239,
+    7.77,
+    2.682
+   ],
+   "got": [
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    },
+    {
+     "no_tool": true
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-24",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.815,
+    0.792,
+    0.676
+   ],
+   "got": [
+    {
+     "intent": "yes"
+    },
+    {
+     "intent": "yes"
+    },
+    {
+     "intent": "yes"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-25",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.824,
+    0.829,
+    0.73
+   ],
+   "got": [
+    {
+     "intent": "edit"
+    },
+    {
+     "intent": "edit"
+    },
+    {
+     "intent": "edit"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-26",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.832,
+    0.699,
+    0.903
+   ],
+   "got": [
+    {
+     "intent": "yes"
+    },
+    {
+     "intent": "yes"
+    },
+    {
+     "intent": "yes"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-27",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.715,
+    0.701,
+    0.79
+   ],
+   "got": [
+    {
+     "intent": "no"
+    },
+    {
+     "intent": "no"
+    },
+    {
+     "intent": "no"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-28",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.754,
+    0.655,
+    0.729
+   ],
+   "got": [
+    {
+     "intent": "not_needed"
+    },
+    {
+     "intent": "not_needed"
+    },
+    {
+     "intent": "not_needed"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "id": "corpus-route-29",
+   "kind": "route",
+   "k": 3,
+   "judged": 3,
+   "runs": 3,
+   "ok": true,
+   "seconds": [
+    0.746,
+    1.161,
+    0.882
+   ],
+   "got": [
+    {
+     "intent": "case_name"
+    },
+    {
+     "intent": "case_name"
+    },
+    {
+     "intent": "case_name"
+    }
+   ],
+   "error": [
+    null,
+    null,
+    null
+   ]
+  }
+ ]
+}

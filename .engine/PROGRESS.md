@@ -1002,8 +1002,17 @@
   confirm-core, tools-all, tools-loop — реєстр інструментів без закріпленого місця `rename`.
 - Перевірка: 2325 pytest, 192 node, ruff, mypy чисті. Смоук: `scripts/smoke_rename_core.py` — чекає викладки.
 - 2026-12-02: коміт `6320656`; аудит PASS (три прогалини тестів закрито — 45 тестів); точка (b): catch-up тестувальником — зараз; викладка — Сонько (`~/sonko/requests/2026-12-02-mamamemory-rename-core-deploy.md`, з копії `mamamemory-deploy-6320656`).
+- 2026-12-02: третя викладка (Сонько, коміт 83eb019) — eval: усі 12 випадків rename 3/3, регресія `move-both` («перенеси обидві на завтра» після списку з двох: переносить одну). Заміри: до rename-core 15/15 без інструмента, з ним 14/15 окремо й 3/11 у повних прогонах (`.engine/artifacts/spikes/rename-core-move-both-*-2026-12-02.txt`). Виправлення: речення в описі `tasks_edit` «One task per call: «обидві», «усі», «їх» після списку … do not call it.» — move-both 10/10, move-all 9/10, corpus-loop-6/8 і rename-move 10/10 (`…-move-both-2026-12-02.txt`). Аудит BLOCK #1: окремий прогін не відтворює провалу повних — повний eval на дереві з правкою (`evals/local/results/20261202T193003Z-83eb019-dirty.json`, копія `.engine/artifacts/spikes/rename-core-full-eval-after-fix-2026-12-02.json`): move-both 3/3, move-all 3/3, усі 12 rename 3/3, `regressions == []`; і проти бази c4ccbcc (29.11) — жодного випадку, що був зеленим, а став червоним. Червоний лише `s2-declined-same-matter-two-rows` — відомий залишок Q7 proposal-content (рядок вище «33/35»), не в базі. Тест опису `tests/test_tasks_edit_several.py`. Далі — четверта викладка.
 
 ## Bugfix 002-old-proposal-swallows-new — DONE
 
 - Запис `.engine/bugs/002-old-proposal-swallows-new.md` (скриншот власника 2026-12-02 13:01).
 - Пропозиція «додай …» чи питання «Коли…?» без відповіді понад 10 хвилин більше не поглинає нову справу (J-5 S3/S5/S6); `planning.start`, `_silent`. Тест `tests/test_bug_002_old_proposal.py` (4), доказ PROVED, аудит PASS. Викладка — з наступною.
+
+## Slice назвати справу часом з картки тижня чи дня — name-by-time (PLANNED)
+
+- Контракт `.engine/slices/name-by-time.md`, запечатано 2026-12-02 (f11 S2, залежить від rename-core). «допиши до
+  таски на 16:00 …» під карткою тижня, «На завтра», учорашньої «На сьогодні»; вибір із двох днів чи рядків; «У
+  <день> о <час> нічого немає.»; тексти «Не бачу вище плану …», «У плані вище о … нічого немає»; видалена подія.
+- Наступне: точка (a) тестування (`testing.py request name-by-time --point a`), потім збірка — після викладки
+  rename-core (S1 у Сонька).

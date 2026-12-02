@@ -157,6 +157,24 @@ CASES: list[tuple[str, list[tuple[str, str]], str, dict[str, Any]]] = [
         {"tool": "rename", "at_time": "16:00", "append": "нотатки", "day": "-12-02"},
     ),
     (
+        "week-day-empty",
+        WEEK,
+        "допиши до таски у четвер о 16:00 нотатки",
+        {"tool": "rename", "at_time": "16:00", "append": "нотатки", "day": "-12-03"},
+    ),
+    (
+        "next-week-two-days",
+        [
+            (
+                "що в мене наступного тижня?",
+                "На наступний тиждень:\nВівторок, 8 грудня:\n• 15:00 перевірка дня abc1234\n"
+                "Четвер, 10 грудня:\n• 15:00 перевірка дня abc1234",
+            )
+        ],
+        "допиши до таски на 15:00 тест",
+        {"tool": "rename", "at_time": "15:00", "append": "тест"},
+    ),
+    (
         "week-no-day",
         WEEK,
         "допиши до таски на 16:00 нотатки",
@@ -237,6 +255,7 @@ def main() -> int:
     )  # fmt: skip
     ai = AI(lambda: client, config)
     extra = os.environ.get("RENAME_EXTRA", "")
+    print(f"RENAME_EXTRA: {extra!r}")
     if extra:
         tools.TOOLS[:] = [
             dataclasses.replace(t, description=t.description + " " + extra) if t.name == "rename" else t

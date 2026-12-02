@@ -1,0 +1,13 @@
+PASS  week-two-days-not-today #1: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  week-two-days-not-today #2: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  week-two-days-not-today #3: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  week-day #1: «допиши до таски у середу о 16:00 нотатки» -> {"tool": "rename", "day": "2026-12-02", "append": "нотатки", "at_time": "16:00"}
+PASS  week-day #2: «допиши до таски у середу о 16:00 нотатки» -> {"tool": "rename", "day": "2026-12-02", "at_time": "16:00", "append": "нотатки"}
+PASS  week-day #3: «допиши до таски у середу о 16:00 нотатки» -> {"tool": "rename", "day": "2026-12-02", "append": "нотатки", "at_time": "16:00"}
+PASS  week-day-empty #1: «допиши до таски у четвер о 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки", "day": "2026-12-03"}
+PASS  week-day-empty #2: «допиши до таски у четвер о 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "day": "2026-12-03", "append": "нотатки"}
+PASS  week-day-empty #3: «допиши до таски у четвер о 16:00 нотатки» -> {"tool": "rename", "day": "2026-12-03", "at_time": "16:00", "append": "нотатки"}
+PASS  week-no-day #1: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "append": "нотатки", "at_time": "16:00"}
+PASS  week-no-day #2: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  week-no-day #3: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+SPIKE PASSED

@@ -4332,3 +4332,14 @@ Written by `.claude/hooks/testing.py` only: every decision of the testing manage
 
 ## 2026-12-02T10:34:03Z — rename-core — sealed after the answers
 - tests/test_rename_core_contract_disputed.py: its questions were answered with the reading the test took
+
+## 2026-12-02T19:31:33Z — name-by-time — the slice opens
+- the code before it: 83eb019ca00c
+- the board task: none
+<!-- row: {"utc": "2026-12-02T19:31:33Z", "type": "opened", "slice": "name-by-time", "base": "83eb019ca00c031de0ba18501f477b9cc4a078ca", "task": ""} -->
+
+## 2026-12-02T19:31:33Z — name-by-time — the manager's decision, point (a)
+- invariants: 5 (I1, I2, I3, I5, I4)
+- decided by the script, TESTING_POLICY is not set: the default, `risk`; no manager was started
+- NOT SWITCHING — the builder writes the tests: risk policy: no risk signal: neither the title, «Goal» nor «Seam» names money, user data kept, deleted or migrated, sign-in, rights or security, or a public contract, no path it names matches the risk paths, and the feature does not mark the output public
+<!-- row: {"utc": "2026-12-02T19:31:33Z", "type": "decision", "point": "a", "slice": "name-by-time", "decision": "builder", "reason": "risk policy: no risk signal: neither the title, «Goal» nor «Seam» names money, user data kept, deleted or migrated, sign-in, rights or security, or a public contract, no path it names matches the risk paths, and the feature does not mark the output public", "by_policy": "risk", "request": "20261202T193133Z-2fccf4-policy", "mandatory": {}, "events_due": [], "block": "f11-rename", "feature": "f11-rename", "policy": "risk", "invariants": {"section": "named", "count": 5, "ids": ["I1", "I2", "I3", "I5", "I4"]}} -->

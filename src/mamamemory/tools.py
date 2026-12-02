@@ -314,7 +314,11 @@ calendar_edit = Tool(
 tasks_edit = Tool(
     "tasks_edit",
     "Propose a new due date for Mom's Google Task; nothing changes until she says «так». "
-    "Use for «перенеси задачу купити ліки на п'ятницю».",
+    "Use for «перенеси задачу купити ліки на п'ятницю». "
+    # rename-core eval 2026-12-02: with `rename` declared, «перенеси обидві на завтра» after a list of two
+    # moved one task (3 of 11 right in full runs; 15/15 before) — moving several is not offered, so no call
+    "One task per call: «обидві», «усі», «їх» after a list of several mean several tasks — "
+    "then do not call it.",
     NEW_DAY,
     _tasks_edit,
 )

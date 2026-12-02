@@ -1,0 +1,11 @@
+коло 1 з 10
+коло 2 з 10
+коло 3 з 10
+коло 4 з 10
+коло 5 з 10
+коло 6 з 10
+коло 7 з 10
+коло 8 з 10
+коло 9 з 10
+коло 10 з 10
+CaseResult(case=Case(id='move-both', kind='loop', phrase='перенеси обидві на завтра', input={'memory': '# MEMORY.md\n\n## Фокус\nЗараз: звіт для каси (19 листопада, 09:10)\nЩойно говорили: справа «пані Шмідт»\n\n## Що де лежить\n- пані Шмідт — пацієнтка, алергія, аналізи\n  · аналізи крові від 13 листопада — фото, 13 листопада\n- пан Кох — пацієнт, тиск', 'exchanges': [{'said': 'Покажи задачі', 'answered': 'Задачі в списку:\n• Купити мило\n• aSXSA', 'at': '2026-11-19T08:58:00+00:00'}], 'zone': 'Europe/Berlin', 'now': '2026-11-19T09:00:00+00:00'}, expect={'no_tool': True}, source='spike:loop-flash-all-4'), outcomes=(Outcome(got={'no_tool': True}, seconds=8.501110477838665, error=None, said=None), Outcome(got={'no_tool': True}, seconds=6.843804473057389, error=None, said=None), Outcome(got={'no_tool': True}, seconds=6.453097676392645, error=None, said=None), Outcome(got={'no_tool': True}, seconds=7.816745083779097, error=None, said=None), Outcome(got={'no_tool': True}, seconds=7.782980155199766, error=None, said=None), Outcome(got={'no_tool': True}, seconds=7.294078818056732, error=None, said=None), Outcome(got={'tool': 'tasks_edit', 'args': {'new_day': '2026-11-20', 'title': 'Купити мило'}}, seconds=2.0034279134124517, error=None, said=None), Outcome(got={'no_tool': True}, seconds=9.176499702967703, error=None, said=None), Outcome(got={'no_tool': True}, seconds=8.108281061053276, error=None, said=None), Outcome(got={'no_tool': True}, seconds=5.9966819998808205, error=None, said=None)))

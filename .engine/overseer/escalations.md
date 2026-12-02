@@ -1074,3 +1074,13 @@ one; do not reopen the old one in conversation.
 
 ## 2026-12-02 — AUTONOMOUS — name-by-time Q6 (замінює запис «name-by-time Q6: картка минулого тижня» вище)
 - Правило цілої картки: картка, чиє вікно скінчилось до понеділка поточного тижня (`source.end` ≤ понеділок 00:00 у поясі календаря), — як без картки («Не бачу вище плану з <час>. …»), хоч би які рядки без дати в ній були («Задачі без часу», «нічого»). Прогалина запечатаного J-2 1k / S5; наступна версія J-2 має назвати випадок (і картку «На наступний тиждень» без дати в day_label — так само прийнято: картка, яку мама бачить, називає тиждень). Cost-to-reverse: одна умова в `resolve_by_time` і тест.
+
+## 2026-12-02 — name-by-time phase 3: loop L3 closed by the planner (AUTONOMOUS)
+- Objection L3R2.1 (I5 Domain wider than the Seam: ≥ 3 rows and NO_SUBJECT give `CANNOT_TEXT` without «У <день> …») — fixed: Domain narrowed to `Row` / `Choice` of two leading to a question, Seam 15f added. Notes L3R2.2 (`missed` into the f11 contract — done), L3R2.3 (eval case «week-day-empty» — goes into the build's eval).
+- Why no round 3 through the script: `critic_rounds.py record` matches prior ids with `R\d+\.\d+`, so the loop-prefixed ids `L3R1.1` are never read («gives no state»); the loop cannot advance (reported earlier to engine-feedback). Earlier this phase two `pass` records (L1, L2) came from my mis-formatted tables, not from the critic — L3 was opened to check those fixes honestly; it found R2.1/R2.2/R2.4 (Q7 reworked onto J-2 AC-61 text) and then one domain fix.
+- Cost to reverse: low — the cold reader reads the whole contract fresh before the seal. Rollback: reopen phase 3.
+
+## 2026-12-02 — name-by-time Q5, Q7: J-2 gaps decided by the planner (AUTONOMOUS)
+- Q5: the day in the rename question and report («Змінити назву (<день>, 16:00): …?», «Змінила назву (<день>): …») also for a one-off event and for the «На завтра» / yesterday's «На сьогодні» card, not only for a week card (J-2 1l names it only for the week card). Why: a question about a not-today occurrence without its day lets mama confirm the wrong one. Cost to reverse: low — one condition in `day_label`; texts only.
+- Q7: a named day with no row at that time, while other days have one → «У <день> о <час> нічого немає.» before the rename question or the choice among the remaining rows (J-2 S18 / AC-61 has this text only before «Котрий день …?»). Why: silently dropping the day renames a day she did not name; «У плані вище … нічого немає» would be false. Spike: the model gives `day` for such a phrase 3/3 (name-by-time-week-day-empty-2026-12-02.txt). Cost to reverse: low — a prefix string.
+- Both go into the next J-2 version: tasks/proposed/1732-open-item-j2-past-week-card.md (extended). Gaps, not readings.

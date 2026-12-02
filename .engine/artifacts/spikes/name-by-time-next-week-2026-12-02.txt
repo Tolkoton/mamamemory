@@ -1,0 +1,4 @@
+PASS  next-week-two-days #1: «допиши до таски на 15:00 тест» -> {"tool": "rename", "append": "тест", "at_time": "15:00"}
+PASS  next-week-two-days #2: «допиши до таски на 15:00 тест» -> {"tool": "rename", "at_time": "15:00", "append": "тест"}
+PASS  next-week-two-days #3: «допиши до таски на 15:00 тест» -> {"tool": "rename", "at_time": "15:00", "append": "тест"}
+SPIKE PASSED
