@@ -1,0 +1,5 @@
+RENAME_EXTRA: ''
+FAIL  day-three-rows #1: «допиши до таски на 16:00 нотатки» -> None
+FAIL  day-three-rows #2: «допиши до таски на 16:00 нотатки» -> None
+PASS  day-three-rows #3: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "append": "нотатки", "at_time": "16:00"}
+SPIKE FAILED: 1 of 3

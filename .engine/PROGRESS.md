@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Design — next step
-Design next: build rename-narrow-name · turn: session · not before: — · needs: — · after: contract:rename-narrow-name · at: 2026-12-02T22:50:29Z · notified: —
+Design next: build rename-narrow-time · turn: session · not before: — · needs: — · after: contract:rename-narrow-time · at: 2026-12-02T23:37:37Z · notified: —
 
 ## Slice S1 — access-shell (CODE COMPLETE — SMOKE PENDING, 2026-11-05)
 
@@ -1066,3 +1066,11 @@ Design next: build rename-narrow-name · turn: session · not before: — · nee
   (`cancel`, `expired`). Supersede тестувальником: f8 eval (вид `rename_answer`), rename-core (шостий аргумент `ask`).
   Eval `evals/rename-narrow.jsonl` (43). Аудит PASS ×2 (прогалини закрито). Повний eval і смоук
   `scripts/smoke_rename_narrow_name.py` — далі (Сонько).
+
+## Slice «Котрий день …?», «О <час> кілька …» — rename-narrow-time (IN PROGRESS)
+
+- Контракт `.engine/slices/rename-narrow-time.md`, запечатано 2026-12-02 (f11 S3b, залежить від name-by-time і
+  rename-narrow-name). Час у трьох і більше днях тижня — «Котрий день — «…» о <час>? Скажіть день.»; три й більше
+  рядків о годині — «О <час> кілька. Яку саме? Скажіть назву.»; відповіді читає код (без моделі). Спайк: на картці дня
+  з трьома рядками модель мовчала 2/3 → речення в описі `rename`, 3/3. Критик: фази 2–5 PASS; холодний читач
+  REVISE → PASS.

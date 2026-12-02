@@ -1,0 +1,17 @@
+RENAME_EXTRA: 'The same when several items share that time on one day of the plan: still call it with at_time, the app asks which.'
+PASS  owner-16 #1: «Відредагуй таску на 16:00, допиши е-е розказати Сему про персональних асистентів.» -> {"tool": "rename", "at_time": "16:00", "append": "розказати Сему про персональних асистентів"}
+PASS  owner-16 #2: «Відредагуй таску на 16:00, допиши е-е розказати Сему про персональних асистентів.» -> {"tool": "rename", "append": "розказати Сему про персональних асистентів", "at_time": "16:00"}
+PASS  owner-16 #3: «Відредагуй таску на 16:00, допиши е-е розказати Сему про персональних асистентів.» -> {"tool": "rename", "append": "розказати Сему про персональних асистентів", "at_time": "16:00"}
+PASS  owner-16-short #1: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "append": "розказати Сему", "at_time": "16:00"}
+PASS  owner-16-short #2: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "at_time": "16:00", "append": "розказати Сему"}
+PASS  owner-16-short #3: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "append": "розказати Сему", "at_time": "16:00"}
+PASS  day-three-rows #1: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "append": "нотатки", "at_time": "16:00"}
+PASS  day-three-rows #2: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  day-three-rows #3: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  week-no-day #1: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "append": "нотатки", "at_time": "16:00"}
+PASS  week-no-day #2: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "at_time": "16:00", "append": "нотатки"}
+PASS  week-no-day #3: «допиши до таски на 16:00 нотатки» -> {"tool": "rename", "append": "нотатки", "at_time": "16:00"}
+PASS  this #1: «перейменуй це на купити картоплю» -> {"tool": "rename", "new_title": "купити картоплю", "title": "Купити бульбу"}
+PASS  this #2: «перейменуй це на купити картоплю» -> {"tool": "rename", "new_title": "купити картоплю", "title": "Купити бульбу"}
+PASS  this #3: «перейменуй це на купити картоплю» -> {"tool": "rename", "title": "Купити бульбу", "new_title": "купити картоплю"}
+SPIKE PASSED

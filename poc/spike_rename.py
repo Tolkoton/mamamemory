@@ -175,6 +175,18 @@ CASES: list[tuple[str, list[tuple[str, str]], str, dict[str, Any]]] = [
         {"tool": "rename", "at_time": "15:00", "append": "тест"},
     ),
     (
+        "day-three-rows",
+        [
+            (
+                "що в мене сьогодні?",
+                "На сьогодні:\n• 10:00 Prep Codecentric\n• 16:00 Standup\n• 16:00 Обід з Ганною\n"
+                "• 16:00 Sam read doc\n• 17:00 ping Lutz",
+            )
+        ],
+        "допиши до таски на 16:00 нотатки",
+        {"tool": "rename", "at_time": "16:00", "append": "нотатки"},
+    ),
+    (
         "week-no-day",
         WEEK,
         "допиши до таски на 16:00 нотатки",

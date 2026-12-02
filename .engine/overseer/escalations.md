@@ -1134,3 +1134,9 @@ one; do not reopen the old one in conversation.
 
 ## 2026-12-02 — rename-narrow-name cold reader 1: four blocking fixed by the planner (AUTONOMOUS)
 - O1 the `rename` sentence placed before the cannot-do sentence (b8 keeps it last), re-spiked 99/99; O2 `expect.args_empty` for the loop eval; O3 🔊 moves the page deadline only after an ok `/api/speak`; O4 the J-2 S18 interference rows in the classify eval, re-spiked 99/99. Notes O5–O8 applied (single final period, more repeat words, f9 S7 note on S18, the `rename_answer` judge). Cost to reverse: low — contract text before any code.
+
+## 2026-12-02 — rename-narrow-time Q4, Q6, Q7: J-2 gaps decided by the planner (AUTONOMOUS)
+- Q4: mixed titles at one hour on three or more days — «Котрий день — «<first row's title>» о <час>?»; the question may name another row's title, the confirm shows the real one, nothing is renamed wrongly. Q6: three or more rows on two dates — the day is asked first (J-2 texts only). Q7: four or more equal titles — «Першу, другу, третю чи четверту?» (list form). Cost to reverse: low — texts and one branch. Q8: equal titles among others, a title said → those rows as a group: two → S2's «Котру: першу чи другу?», three or more → «Першу, другу чи третю?». Q3: «Сьогодні / Завтра о <час> нічого немає.» on a card that does not hold that date (J-2 has «У <день> …» only). The answers of S3b are read by its own `parse_which` (code, no model), not S3a's `parse_answer` (f11 S3b says «того самого розбору»: the mechanism is shared, the reader is not — P1). Into the next J-2: proposal 1732, item (5).
+
+## 2026-12-02 — rename-narrow-time cold reader 1: three blocking fixed by the planner (AUTONOMOUS)
+- The AC-64 smoke text with the «На завтра» day label; ordinals asked and read to «десяту» (more than ten rows → `NO_SUBJECT`); «завтра» on a «На наступний тиждень» card on a Sunday is Monday (Q3). Plus a no-text eval case. Cost to reverse: low — contract text before code.
