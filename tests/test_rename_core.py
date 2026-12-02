@@ -218,29 +218,44 @@ def test_seam5_a_task_and_an_event_of_one_name_answer_cannot_text_and_write_noth
     assert google.writes == [] and store.get(session().account_id, actions.ACTION_PATH) is None
 
 
-# ------------------------------------------------------------------ Seam 6: not the today card, not one row
+# ------------------------------------------- Seam 6 (name-by-time): a time on any card shown
+
+
+def _week_card() -> dict[str, Any]:
+    """A week card recorded at NOW (Wednesday), one 16:00 row today."""
+    exchange = today_card_exchange(("16:00", SAM, "e16"), title=schedule.HEADERS["week"])
+    exchange["card"]["source"]["end"] = "2026-12-07T00:00:00+01:00"
+    exchange["card"]["sections"][0]["heading"] = "Середа, 2 грудня"
+    return exchange
+
+
+EMPTY_AT = tools.EMPTY_AT.format("16:00")
+NO_PLAN = tools.NO_PLAN.format("16:00")
 
 
 @pytest.mark.parametrize(
-    "exchanges",
+    ("exchanges", "expected"),
     [
-        [today_card_exchange(("16:00", SAM, "e16"), title="На завтра")],
-        [today_card_exchange(("16:00", SAM, "e16"), title="На цей тиждень")],
-        [today_card_exchange(("17:00", "ping Lutz", "e17"))],
-        [today_card_exchange(("16:00", SAM, "e16"), ("16:00", "ping Lutz", "e17"))],
-        [today_card_exchange(("16:00", SAM, "e16"), day=1)],
-        [],
-        [{"said": "x", "answered": "y", "at": NOW.isoformat()}],
+        ([today_card_exchange(("16:00", SAM, "e16"), day=3, title="На завтра")],
+         f"Змінити назву (четвер, 16:00): «{SAM}» на «{SAM}, слайди»?"),
+        ([_week_card()], f"Змінити назву (сьогодні, 16:00): «{SAM}» на «{SAM}, слайди»?"),
+        ([today_card_exchange(("17:00", "ping Lutz", "e17"))], EMPTY_AT),
+        ([today_card_exchange(("16:00", SAM, "e16"), ("16:00", "ping Lutz", "e17"))],
+         f"Котру: «{SAM}» чи «ping Lutz»?"),
+        ([today_card_exchange(("16:00", SAM, "e16"), day=1)],
+         f"Змінити назву (вівторок, 16:00): «{SAM}» на «{SAM}, слайди»?"),
+        ([], NO_PLAN),
+        ([{"said": "x", "answered": "y", "at": NOW.isoformat()}], NO_PLAN),
     ],
     ids=["tomorrow", "week", "no-row", "two-rows", "yesterday", "no-exchange", "no-card"],
-)
-def test_seam6_a_time_without_one_row_of_todays_card_answers_cannot_text_and_writes_nothing(
-    exchanges: list[dict[str, Any]],
+)  # fmt: skip
+def test_seam6_a_time_on_a_shown_card_asks_by_the_row_or_says_why_not_and_writes_nothing(
+    exchanges: list[dict[str, Any]], expected: str
 ) -> None:
     google = sam()
     store = InMemoryStore()
     got = rename(google, store, {"at_time": "16:00", "append": "слайди"}, exchanges)
-    assert got is not None and got.text == CANNOT_TEXT and got.question is None
+    assert got is not None and got.text == expected
     assert google.writes == []
 
 
@@ -251,9 +266,9 @@ def test_seam6_the_turn_ends_on_rename_no_other_tool_runs() -> None:
         "допиши до таски на 16:00 слайди", ("rename", {"at_time": "16:00", "append": "слайди"})
     )
     assert status == 200
-    assert got["text"] == CANNOT_TEXT
+    assert got["text"] == NO_PLAN
     assert got.get("question") is None
-    assert app.ai.results == [tools.NO_SUBJECT]  # the rename tool itself ended the turn, not the fallback
+    assert [r.reply.text for r in app.ai.results] == [NO_PLAN]  # the rename tool itself ended the turn
     assert len(app.ai.contexts) == 1 and google.writes == []
 
 

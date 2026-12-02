@@ -1084,3 +1084,14 @@ one; do not reopen the old one in conversation.
 - Q5: the day in the rename question and report («Змінити назву (<день>, 16:00): …?», «Змінила назву (<день>): …») also for a one-off event and for the «На завтра» / yesterday's «На сьогодні» card, not only for a week card (J-2 1l names it only for the week card). Why: a question about a not-today occurrence without its day lets mama confirm the wrong one. Cost to reverse: low — one condition in `day_label`; texts only.
 - Q7: a named day with no row at that time, while other days have one → «У <день> о <час> нічого немає.» before the rename question or the choice among the remaining rows (J-2 S18 / AC-61 has this text only before «Котрий день …?»). Why: silently dropping the day renames a day she did not name; «У плані вище … нічого немає» would be false. Spike: the model gives `day` for such a phrase 3/3 (name-by-time-week-day-empty-2026-12-02.txt). Cost to reverse: low — a prefix string.
 - Both go into the next J-2 version: tasks/proposed/1732-open-item-j2-past-week-card.md (extended). Gaps, not readings.
+
+## 2026-12-02 — name-by-time behaviour list: a second critic REVISE folded in, not parked (AUTONOMOUS)
+- First pass: 4 blocking (AC-54 day card, `day` of another week, I2 early event, exit evidence) — folded in. Second pass: 1 new blocking (B12 must include a real redraw, Seam 12) and 3 notes — folded in. The skill parks on a second block of the same list to stop oscillation; this one is a new, smaller objection (not a repeat), the list only grows by contract lines. Cost to reverse: none — the list is the builder's test plan; the overseer audits the tests against the sealed contract anyway.
+
+## 2026-12-02 — name-by-time: full eval, two non-rename cases at 2/3 against c4ccbcc — AUTONOMOUS, CLOSED
+- Run `evals/local/results/20261202T195740Z-3dc199c-dirty.json` (copy `.engine/artifacts/spikes/name-by-time-full-eval-2026-12-02.json`):
+  all 17 `rename-*` 3/3 (the 5 new ones included), move-both/move-all 3/3; runner's own base 83eb019 — «Регресій немає».
+- Against c4ccbcc (the contract's base): `unclear-whatever` (plan_answer, no rename tool on its path) 2/3 and
+  `corpus-loop-14` 2/3. History: 5fed448 — both 2/3; 83eb019 runs — `corpus-loop-14` 2/3 once, `unclear-whatever`
+  2/3 once (193003Z), 3/3 other runs. Both flip on commits with no S2 code → model noise, not a regression of S2.
+- Decision: accept the eval as exit evidence; cost to reverse: one re-run of the two cases (~1 min).

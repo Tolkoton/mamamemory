@@ -30,6 +30,8 @@ class Event:
     """Назва події (proposal-content: рядок «У цей час уже є …»); порожня в Google — `UNTITLED`."""
     recurring: bool = False
     """Входження повторюваної події (`recurringEventId`, rename-core: «лише цього разу»)."""
+    cancelled: bool = False
+    """Видалена в Google (`status: cancelled`, name-by-time Seam 17); `get_event` її все одно повертає."""
 
 
 @dataclass(frozen=True)
@@ -308,7 +310,14 @@ def _is_busy(item: dict[str, Any]) -> bool:
 def _event(item: dict[str, Any]) -> Event:
     title = str(item.get("summary") or UNTITLED)
     start, end = _moment(item.get("start", {})), _moment(item.get("end", {}))
-    return Event(str(item["id"]), start, end, title, bool(item.get("recurringEventId")))
+    return Event(
+        str(item["id"]),
+        start,
+        end,
+        title,
+        bool(item.get("recurringEventId")),
+        item.get("status") == "cancelled",
+    )
 
 
 def _agenda_item(item: dict[str, Any], zone: str | None) -> AgendaItem:

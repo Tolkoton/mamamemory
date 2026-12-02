@@ -4,11 +4,12 @@
 Не робить: змін, видалень, документів (S3, S5).
 """
 
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
-from typing import Any
+from datetime import date, datetime, time, timedelta
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 from mamamemory import actions, cases, matching, planning
@@ -333,13 +334,7 @@ def _rename(context: ToolContext, args: dict[str, Any]) -> ToolResult:
         return NO_SUBJECT
     zone = context.calendar.timezone()
     if _text(args.get("at_time")):
-        row = _row_at(context, str(args["at_time"]).strip(), _text(args.get("day")), ZoneInfo(zone))
-        if row is None:
-            return NO_SUBJECT
-        event = context.calendar.get_event(row)
-        if event is None:
-            return NO_SUBJECT
-        items = [_event_item(event.id, event.title, event.start, event.end)]
+        return _rename_by_time(context, args, new_title, append, ZoneInfo(zone))
     else:
         title = _text(args.get("title"))
         if not title:
@@ -378,32 +373,180 @@ def _event_item(event_id: str, title: str, start: datetime, end: datetime) -> di
     return {"type": "event", "id": event_id, "title": title, **times, "recurring": False}  # fmt: skip
 
 
-def _row_at(context: ToolContext, at_time: str, day: str, tz: ZoneInfo) -> str | None:
-    """`row_id` єдиного рядка з цим часом у найновішій картці агенди з обмінів, коли це сьогоднішня «На
-    сьогодні» і день не названо чи він сьогоднішній; інакше `None`."""
-    today = context.now.astimezone(tz).date()
-    if day and day != today.isoformat():
-        return None
-    card = next(
-        (
-            e["card"]
-            for e in reversed(context.exchanges[-3:])
-            if isinstance(e, dict) and isinstance(e.get("card"), dict)
-        ),
-        None,
+def _rename_by_time(
+    context: ToolContext, args: dict[str, Any], new_title: str | None, append: str | None, tz: ZoneInfo
+) -> ToolResult:
+    """Предмет названо часом з картки (name-by-time): рядок — питання; два — вибір; інакше — текст без
+    питання."""
+    found = resolve_by_time(
+        _shown_card(context.exchanges), str(args["at_time"]), _text(args.get("day")) or "", context.now, tz
     )
-    rows = _card_rows(card)
-    source = card.get("source") if isinstance(card, dict) else None
-    if rows is None or not isinstance(source, dict) or source.get("title") != schedule.HEADERS["today"]:
+    if isinstance(found, NotFound):
+        return NO_SUBJECT if found.text == CANNOT_TEXT else ToolResult(Reply(found.text), "not on the plan")
+    rows = [found] if isinstance(found, Row) else list(found.rows)
+    if len(rows) > 2:
+        return NO_SUBJECT
+    items = _row_items(context, rows)
+    if items is None:
+        return NO_SUBJECT
+    choice = found.kind if isinstance(found, Choice) else None
+    reply = actions.propose_rename(
+        context, items, new_title, append, "voice", choice=choice, missed=found.missed
+    )
+    return ToolResult(reply, "rename proposed")
+
+
+def _row_items(context: ToolContext, rows: list["Row"]) -> list[dict[str, Any]] | None:
+    """Предмети пропозиції з рядків картки (`day_label` рядка); подія зникла чи видалена — `None`."""
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        event = context.calendar.get_event(row.row_id)
+        if event is None or event.cancelled:
+            return None
+        items.append(
+            _event_item(event.id, event.title, event.start, event.end) | {"day_label": row.day_label}
+        )
+    return items
+
+
+NO_PLAN = "Не бачу вище плану з {}. Спитайте «що в мене сьогодні?» і скажіть ще раз."
+EMPTY_AT = (
+    "У плані вище о {} нічого немає. Скажіть усе ще раз із назвою, наприклад: «допиши до Standup нотатки»."
+)
+
+
+@dataclass(frozen=True)
+class Row:
+    """Рядок картки, названий часом (контракт f11 «S2 → S3b», `Item`)."""
+
+    row_id: str
+    date: date
+    day_label: str | None
+    missed: str = ""
+
+
+@dataclass(frozen=True)
+class Choice:
+    """Кілька рядків з тим самим часом: різних днів — `days`, одного — `rows`."""
+
+    kind: Literal["days", "rows"]
+    rows: tuple[Row, ...]
+    missed: str = ""
+
+
+@dataclass(frozen=True)
+class NotFound:
+    text: str
+
+
+def _shown_card(exchanges: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Картка агенди форми S1 з найновішого з трьох останніх обмінів, де вона є (вік тут не перевіряється)."""
+    for exchange in reversed(exchanges[-3:]):
+        card = exchange.get("card") if isinstance(exchange, dict) else None
+        source = card.get("source") if isinstance(card, dict) else None
+        if (
+            _card_rows(card) is not None
+            and isinstance(source, dict)
+            and source.get("title") in schedule.HEADERS.values()
+        ):
+            return card
+    return None
+
+
+def resolve_by_time(
+    card: dict[str, Any] | None, at_time: str, day: str, now: datetime, tz: ZoneInfo
+) -> Row | Choice | NotFound:
+    """Рядок картки з цим часом (J-2 1k, name-by-time Seam): картки немає чи вона з минулого тижня — NO_PLAN;
+    о цій годині нічого — EMPTY_AT; названо день без рядка — `missed` і решта рядків; один — `Row`; кілька —
+    `Choice`."""
+    clock = _hhmm(at_time)
+    if clock is None:
+        return NotFound(CANNOT_TEXT)
+    said = f"{int(clock[:2])}:{clock[3:]}"
+    if card is None or _last_week(card, now, tz):
+        return NotFound(NO_PLAN.format(said))
+    at = [(row, when) for row, when in _dated_rows(card, tz) if row.get("time") == clock]
+    if not at:
+        return NotFound(EMPTY_AT.format(said))
+    at, missed = _on_day(at, day, said)
+    named = [(row, when) for row, when in at if row.get("row_id")]
+    if not named:
+        return NotFound(CANNOT_TEXT)
+    today = now.astimezone(tz).date()
+    picked = [pair for pair in named if pair[1] == today] or named
+    plain_today = card["source"].get("title") == schedule.HEADERS["today"] and not missed
+    rows = tuple(_row(row, when, today, said, plain_today, missed) for row, when in picked)
+    if len(rows) == 1:
+        return rows[0]
+    kind: Literal["days", "rows"] = "days" if len({r.date for r in rows}) > 1 else "rows"
+    return Choice(kind, rows, missed)
+
+
+def _hhmm(at_time: str) -> str | None:
+    """«9:00», «09:00», «9.00» → «09:00»; інше — `None`."""
+    found = re.fullmatch(r"\s*(\d{1,2})[:.](\d{2})\s*", at_time)
+    if found is None or int(found[1]) > 23 or int(found[2]) > 59:
         return None
+    return f"{int(found[1]):02d}:{found[2]}"
+
+
+def _last_week(card: dict[str, Any], now: datetime, tz: ZoneInfo) -> bool:
+    """Вікно картки скінчилось до понеділка поточного тижня (Q6)."""
+    today = now.astimezone(tz).date()
+    monday = datetime.combine(today - timedelta(days=today.weekday()), time(), tzinfo=tz)
     try:
-        shown = datetime.fromisoformat(str(source.get("start"))).astimezone(tz).date()
+        return datetime.fromisoformat(str(card["source"].get("end"))) <= monday
     except ValueError:
-        return None
-    if shown != today:
-        return None
-    at = [r for r in rows if r.get("time") == at_time]
-    return str(at[0]["row_id"]) if len(at) == 1 and at[0].get("row_id") else None
+        return True
+
+
+def _dated_rows(card: dict[str, Any], tz: ZoneInfo) -> list[tuple[dict[str, Any], date]]:
+    """Рядки картки з датою (Q1): картка дня — дата початку вікна; тижня — дата вікна з числом заголовка."""
+    source = card["source"]
+    try:
+        start = datetime.fromisoformat(str(source.get("start"))).astimezone(tz).date()
+        end = (
+            (datetime.fromisoformat(str(source.get("end"))) - timedelta(microseconds=1)).astimezone(tz).date()
+        )
+    except ValueError:
+        return []
+    window = [start + timedelta(days=n) for n in range((end - start).days + 1)]
+    week = source.get("title") in (schedule.HEADERS["week"], schedule.HEADERS["next_week"])
+    dated: list[tuple[dict[str, Any], date]] = []
+    for section in card["sections"]:
+        when = _section_date(section.get("heading"), window) if week else start
+        if when is not None:
+            dated += [(row, when) for row in section["rows"]]
+    return dated
+
+
+def _section_date(heading: Any, window: list[date]) -> date | None:
+    number = re.search(r"\d+", heading) if isinstance(heading, str) else None
+    return next((d for d in window if number is not None and d.day == int(number[0])), None)
+
+
+def _on_day(
+    at: list[tuple[dict[str, Any], date]], day: str, said: str
+) -> tuple[list[tuple[dict[str, Any], date]], str]:
+    """Названий день — рядки того дня тижня (Q7); їх немає — усі й «У <день> о <час> нічого немає. »."""
+    try:
+        weekday = date.fromisoformat(day[:10]).weekday() if day else None
+    except ValueError:
+        weekday = None
+    if weekday is None:
+        return at, ""
+    same = [pair for pair in at if pair[1].weekday() == weekday]
+    if same:
+        return same, ""
+    return at, f"У {actions.ACCUSATIVE[weekday]} о {said} нічого немає. "
+
+
+def _row(row: dict[str, Any], when: date, today: date, said: str, plain_today: bool, missed: str) -> Row:
+    if plain_today and when == today:
+        label = None
+    else:
+        label = f"{'сьогодні' if when == today else actions.WEEKDAYS[when.weekday()]}, {said}"
+    return Row(str(row["row_id"]), when, label, missed)
 
 
 def _card_rows(card: Any) -> list[dict[str, Any]] | None:
@@ -426,7 +569,12 @@ rename = Tool(
     "Use for «допиши до … X», «додай до назви … X», «відредагуй …, допиши X», «перейменуй … на Y», "
     "«зміни назву … на Y», «виправ назву …». The item is named by its title, by «це» / «його», "
     "or by its time on the plan just shown («таска на 16:00», «та, що о четвертій»). "
-    "«додай задачу X» or «додай X» without an existing item is a new task (tasks_add), not this.",
+    "«додай задачу X» or «додай X» without an existing item is a new task (tasks_add), not this. "
+    # name-by-time Q4: without it the model stays silent on a time on several days of a week card (3/3)
+    "Only when she names the item by a time that is on several days of a week plan: "
+    "still call it with at_time "
+    "(and day only if she said one), the app picks the row or asks which. For «це» / «його» still put the "
+    "item's title from the exchanges into title.",
     {
         "type": "object",
         "properties": {

@@ -47,6 +47,8 @@ class Ev:
     start: datetime
     end: datetime
     recurring: bool = False
+    cancelled: bool = False
+    """Deleted in Google: `get_event` still answers it with `status: cancelled` (name-by-time Seam 17)."""
 
 
 @dataclass
@@ -114,7 +116,7 @@ class RenameWork:
         if event_id in self.google.gone:
             return None
         e = self.google.event(event_id)
-        return Event(e.id, e.start, e.end, e.title or UNTITLED, e.recurring)
+        return Event(e.id, e.start, e.end, e.title or UNTITLED, e.recurring, cancelled=e.cancelled)
 
     def get_task(self, task_id: str) -> TaskItem | Literal["completed", "gone"]:
         self.google.reads.append(f"get_task:{task_id}")

@@ -13,18 +13,21 @@ from tests.rename_contract_world import (
     berlin,
     context,
     exchange,
-    is_no_subject,
     question_of,
     run_rename,
     shown_card,
 )
 
 
-def test_q1_two_rows_at_the_time_one_without_row_id_is_no_subject() -> None:
+def test_q1_two_rows_at_the_time_one_without_row_id_asks_about_the_one_with_it() -> None:
+    """Superseded by name-by-time (f11 S2): only rows with a row_id are candidates."""
     google = Google(events=[Ev("e-yoga", "Йога", berlin(16), berlin(17))])
     card = exchange(TODAY_SOURCE, ("16:00", "Йога", "e-yoga"), ("16:00", "Нагадування", None))
     result = run_rename(context(google, [card]), at_time="16:00", append="килимок")
-    assert is_no_subject(result), result
+    assert result.reply is not None
+    assert result.reply.text == "Змінити назву «Йога» на «Йога, килимок»?", result
+    assert result.reply.question is not None and result.reply.question.kind == "action"
+    assert result.reply.choices == YES_NO
     assert google.writes == []
 
 

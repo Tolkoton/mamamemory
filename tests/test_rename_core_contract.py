@@ -332,31 +332,80 @@ def test_seam5_task_and_event_of_one_title_is_exactly_cannot_text_and_nothing_wr
 # ------------------------------------------------------------------ Seam 6: not today's card, not one row
 
 
-def test_seam6_any_card_but_todays_with_one_row_is_no_subject() -> None:
+NO_PLAN_16 = "Не бачу вище плану з 16:00. Спитайте «що в мене сьогодні?» і скажіть ще раз."
+"""name-by-time NO_PLAN at 16:00, written by hand from that contract."""
+EMPTY_AT_16 = (
+    "У плані вище о 16:00 нічого немає. Скажіть усе ще раз із назвою, наприклад: «допиши до Standup нотатки»."
+)
+"""name-by-time EMPTY_AT at 16:00, written by hand from that contract."""
+
+
+def test_seam6_the_cards_by_time_answer_as_name_by_time_says() -> None:
+    """Superseded by name-by-time (f11 S2): every case but the row without row_id leaves NO_SUBJECT."""
     row = ("16:00", YOGA, "e-yoga")
     late_yesterday = source("На сьогодні", "2026-12-02T00:30:00+02:00", "2026-12-03T00:00:00+02:00")
-    cases: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {
-        "tomorrow card": ([exchange(TOMORROW_SOURCE, row)], {}),
-        "week card": ([exchange(WEEK_SOURCE, row, heading="Середа, 2 грудня")], {}),
-        "no row at the time": ([exchange(TODAY_SOURCE, ("15:00", YOGA, "e-yoga"))], {}),
-        "two rows at the time": ([exchange(TODAY_SOURCE, row, ("16:00", "Лікар", "e-doc"))], {}),
-        "yesterday's today card": ([exchange(YESTERDAY_TODAY_SOURCE, row)], {}),
-        "today card whose start is yesterday in Berlin": ([exchange(late_yesterday, row)], {}),
-        "no card at all": ([plain(), plain()], {}),
-        "no card, a title given too": ([plain()], {"title": YOGA}),
-        "the one row has no row_id": ([exchange(TODAY_SOURCE, ("16:00", YOGA, None))], {}),
-        "another day asked": ([exchange(TODAY_SOURCE, row)], {"day": "2026-12-03"}),
+    yoga_tuesday = "Змінити назву (вівторок, 16:00): «Йога» на «Йога, килимок»?"
+    # name → (exchanges, extra arguments, expected text, expected choices; None — no question)
+    cases: dict[str, tuple[list[dict[str, Any]], dict[str, Any], str, list[str] | None]] = {
+        "tomorrow card": (
+            [exchange(TOMORROW_SOURCE, row)],
+            {},
+            "Змінити назву (четвер, 16:00): «Йога» на «Йога, килимок»?",
+            YES_NO,
+        ),
+        "week card": (
+            [exchange(WEEK_SOURCE, row, heading="Середа, 2 грудня")],
+            {},
+            "Змінити назву (сьогодні, 16:00): «Йога» на «Йога, килимок»?",
+            YES_NO,
+        ),
+        "no row at the time": ([exchange(TODAY_SOURCE, ("15:00", YOGA, "e-yoga"))], {}, EMPTY_AT_16, None),
+        "two rows at the time": (
+            [exchange(TODAY_SOURCE, row, ("16:00", "Лікар", "e-doc"))],
+            {},
+            "Котру: «Йога» чи «Лікар»?",
+            [YOGA, "Лікар"],
+        ),
+        "yesterday's today card": ([exchange(YESTERDAY_TODAY_SOURCE, row)], {}, yoga_tuesday, YES_NO),
+        "today card whose start is yesterday in Berlin": (
+            [exchange(late_yesterday, row)],
+            {},
+            yoga_tuesday,
+            YES_NO,
+        ),
+        "no card at all": ([plain(), plain()], {}, NO_PLAN_16, None),
+        "no card, a title given too": ([plain()], {"title": YOGA}, NO_PLAN_16, None),
+        "another day asked": (
+            [exchange(TODAY_SOURCE, row)],
+            {"day": "2026-12-03"},
+            "У четвер о 16:00 нічого немає. Змінити назву (сьогодні, 16:00): «Йога» на «Йога, килимок»?",
+            YES_NO,
+        ),
     }
-    for name, (exchanges, extra) in cases.items():
+    for name, (exchanges, extra, text, choices) in cases.items():
         google = Google(
             events=[Ev("e-yoga", YOGA, berlin(16), berlin(17)), Ev("e-doc", "Лікар", berlin(16), berlin(17))]
         )
         result = run_rename(context(google, exchanges), at_time="16:00", append="килимок", **extra)
-        assert is_no_subject(result), (name, result)
+        assert result.reply is not None, name
+        assert result.reply.text == text, (name, result)
+        if choices is None:
+            assert result.reply.question is None, (name, result)
+        else:
+            assert result.reply.question is not None and result.reply.question.kind == "action", name
+            assert result.reply.choices == choices, (name, result)
         assert google.writes == [], name
 
+    # «the one row has no row_id» stays CANNOT_TEXT (NO_SUBJECT)
+    google = yoga_at_16()
+    result = run_rename(
+        context(google, [exchange(TODAY_SOURCE, ("16:00", YOGA, None))]), at_time="16:00", append="килимок"
+    )
+    assert is_no_subject(result), result
+    assert google.writes == []
 
-def test_seam6_a_card_of_the_wrong_form_in_the_exchanges_is_no_subject() -> None:
+
+def test_seam6_a_card_of_the_wrong_form_in_the_exchanges_is_no_plan() -> None:
     row = {"time": "16:00", "title": YOGA, "row_id": "e-yoga"}
     wrong: dict[str, Any] = {
         "sections not a list": {"source": dict(TODAY_SOURCE), "sections": "x"},
@@ -372,23 +421,27 @@ def test_seam6_a_card_of_the_wrong_form_in_the_exchanges_is_no_subject() -> None
         google = yoga_at_16()
         exchanges = [{"said": "що?", "answered": "картка", "at": NOW.isoformat(), "card": card}]
         result = run_rename(context(google, exchanges), at_time="16:00", append="килимок")
-        assert is_no_subject(result), (name, result)
+        assert result.reply is not None, name
+        assert result.reply.text == NO_PLAN_16, (name, result)
+        assert result.reply.question is None, (name, result)
         assert google.writes == [], name
 
 
-def test_seam6_http_tomorrow_card_answers_exactly_cannot_text_without_question_or_write() -> None:
+def test_seam6_http_tomorrow_card_asks_with_the_day_and_writes_only_after_yes() -> None:
     google = Google(events=[Ev("e-swim", "Басейн", berlin(16, day=3), berlin(17, day=3))])
     app = App(google)
     day = app.say("що в мене завтра?", ("calendar_list", {"period": "tomorrow"}))
     assert ("16:00", "Басейн", "e-swim") in rows_of(day["card"])
     got = app.say("допиши до таски на 16:00 рушник", ("rename", {"at_time": "16:00", "append": "рушник"}))
-    assert got["text"] == CANNOT
-    assert got.get("question") is None
+    assert got["text"] == "Змінити назву (четвер, 16:00): «Басейн» на «Басейн, рушник»?"
+    assert got["choices"] == YES_NO
     assert google.writes == []
-    assert app.loop.results[-1].summary == "no subject"
+    done = app.answer(question_of(got), "так", shown_card(day))
+    assert done["text"] == "Змінила назву (четвер): «Басейн, рушник»."
+    assert google.writes == [("patch_event", "e-swim", "Басейн, рушник")]
 
 
-def test_seam6_the_loop_ends_on_no_subject_and_runs_no_tool_after_rename() -> None:
+def test_seam6_the_loop_ends_on_no_plan_and_runs_no_tool_after_rename() -> None:
     google = Google(events=[Ev("e-yoga", YOGA, berlin(16, day=3), berlin(17, day=3))])
     recorder = Recorder()
     other = recorder.tool("tasks_add", ToolResult(Reply("Додати задачу «килимок»?"), "proposed"))
@@ -402,10 +455,10 @@ def test_seam6_the_loop_ends_on_no_subject_and_runs_no_tool_after_rename() -> No
         )
     )
     ai = AI(lambda: client, make_config())
-    ctx = context(google, [exchange(TOMORROW_SOURCE, ("16:00", YOGA, "e-yoga"))], ai=ai)
+    ctx = context(google, [plain()], ai=ai)
     reply = ai.run_tools("tools", "system", "допиши до таски на 16:00 килимок", [tool("rename"), other], ctx)
     assert reply is not None
-    assert reply.text == CANNOT
+    assert reply.text == NO_PLAN_16
     assert reply.question is None
     assert recorder.runs == []
     assert len(client.models.sent) == 1
@@ -449,7 +502,8 @@ def test_by_time_the_newest_card_of_the_last_three_exchanges_is_read() -> None:
     app.say("що в мене сьогодні?", ("calendar_list", {"period": "today"}))
     app.say("а завтра?", ("calendar_list", {"period": "tomorrow"}))
     got = app.say("допиши до таски на 16:00 килимок", rename_step)
-    assert got["text"] == CANNOT and got.get("question") is None
+    assert got["text"] == "Змінити назву (четвер, 16:00): «Басейн» на «Басейн, килимок»?"
+    assert google.writes == []
 
     google, app = world()  # tomorrow, then today: the newest is today's
     app.say("що в мене завтра?", ("calendar_list", {"period": "tomorrow"}))
@@ -469,7 +523,7 @@ def test_by_time_the_newest_card_of_the_last_three_exchanges_is_read() -> None:
     for _ in range(3):
         app.say("що ти вмієш?", ("help", {}))
     got = app.say("допиши до таски на 16:00 килимок", rename_step)
-    assert got["text"] == CANNOT and got.get("question") is None
+    assert got["text"] == NO_PLAN_16 and got.get("question") is None
     assert google.writes == []
 
 

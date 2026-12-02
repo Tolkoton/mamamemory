@@ -432,6 +432,8 @@ def _picked(proposal: dict[str, Any], said: str, words: str, zone: str) -> list[
     for number, ordinal in enumerate(ORDINALS):
         if plain == ordinal and number < len(items):
             return [number]
+    if proposal.get("choice") == "rows" and plain in FEMININE[: len(items)]:
+        return [FEMININE.index(plain)]
     if proposal["kind"] == "edit_event" or (proposal["kind"] == RENAME and items[0].get("type") == "event"):
         starts = [datetime.fromisoformat(i["start"]).astimezone(ZoneInfo(zone)) for i in items]
         for day, names in enumerate(zip(WEEKDAYS, GENITIVE, ACCUSATIVE, strict=True)):
@@ -572,10 +574,15 @@ def _edit_question(proposal: dict[str, Any], zone: str, *, prefix: str = "") -> 
     question = Question("action", _element_id(proposal), None)
     if proposal["kind"] == RENAME and stage == "confirm":
         item = items[proposal["chosen"]]
-        asked = (ONCE if item.get("recurring") else ASK_RENAME).format(
-            item["title"], _renamed(proposal, item)
-        )
+        new = _renamed(proposal, item)
+        if item.get("day_label"):
+            form = ONCE_DAY if item.get("recurring") else ASK_RENAME_DAY
+            asked = form.format(item["day_label"], item["title"], new)
+        else:
+            asked = (ONCE if item.get("recurring") else ASK_RENAME).format(item["title"], new)
         return Reply(_join(prefix, asked), question, choices=list(YES_NO))
+    if stage == "choose" and proposal.get("choice"):
+        return Reply(_join(prefix, _which(proposal)), question, choices=_labels(proposal, ZoneInfo(zone)))
     if stage == "choose":
         event = proposal["kind"] == "edit_event" or (
             proposal["kind"] == RENAME and items[0].get("type") == "event"
@@ -606,6 +613,8 @@ def _edit_question(proposal: dict[str, Any], zone: str, *, prefix: str = "") -> 
 def _labels(proposal: dict[str, Any], zone: ZoneInfo) -> list[str]:
     """Мітки кнопок «котрий?»: подія — «вівторок 10 листопада, 14:00»; задача — «X — до 10 листопада»
     чи «X — без дати»; однакові — « (1)», « (2)» за порядком."""
+    if proposal.get("choice"):
+        return _choice_labels(proposal)
     raw: list[str] = []
     for item in proposal["items"]:
         if proposal["kind"] == RENAME and item.get("type") == "event":
@@ -627,6 +636,33 @@ def _labels(proposal: dict[str, Any], zone: ZoneInfo) -> list[str]:
         else:
             named.append(label)
     return named
+
+
+def _choice_labels(proposal: dict[str, Any]) -> list[str]:
+    """Мітки вибору за часом (name-by-time): `days` — «<назва>, <день>»; `rows` — «<назва>», однакові —
+    «першу», «другу»."""
+    items = proposal["items"]
+    if proposal["choice"] == "days":
+        return [f"{i['title']}, {_day_of(i)}" for i in items]
+    titles = [str(i["title"]) for i in items]
+    return list(FEMININE[: len(items)]) if len(set(titles)) < len(titles) else titles
+
+
+def _which(proposal: dict[str, Any]) -> str:
+    """«Котру: «A», понеділок, чи «B», середа?» / «Котру: «A» чи «B»?» / «Котру: першу чи другу?»."""
+    items = proposal["items"]
+    if proposal["choice"] == "days":
+        first, second = (f"«{i['title']}», {_day_of(i)}" for i in items[:2])
+        return f"Котру: {first}, чи {second}?"
+    labels = _choice_labels(proposal)
+    if labels[0] in FEMININE:
+        return "Котру: першу чи другу?"
+    return f"Котру: «{labels[0]}» чи «{labels[1]}»?"
+
+
+def _day_of(item: dict[str, Any]) -> str:
+    """День з `day_label` («середа, 16:00» → «середа»)."""
+    return str(item.get("day_label") or "").split(",")[0]
 
 
 def _when_text(moment: datetime, zone: str, forms: tuple[str, ...]) -> str:
@@ -707,6 +743,11 @@ ASK_RENAME = "Змінити назву «{}» на «{}»?"
 ONCE = "Змінити назву лише цього разу: «{}» на «{}»?"
 RENAMED = "Змінила назву: «{}»."
 RENAMED_ONCE = "Змінила назву (лише цього разу): «{}»."
+ASK_RENAME_DAY = "Змінити назву ({}): «{}» на «{}»?"
+ONCE_DAY = "Змінити назву лише цього разу ({}): «{}» на «{}»?"
+RENAMED_DAY = "Змінила назву ({}): «{}»."
+RENAMED_ONCE_DAY = "Змінила назву ({}, лише цього разу): «{}»."
+FEMININE = ("першу", "другу")
 RENAMED_PRESS = "Перейменувала «{}» на «{}»."
 ALREADY_DONE = "Вже виконано «{}»."
 NO_APPEND = re.compile(r"^\s*(?:ні|не)\W+(?:допиши|дописати|додай до назви)\s+(.*\S)\s*$", re.IGNORECASE)
@@ -719,6 +760,9 @@ def propose_rename(
     new_title: str | None,
     append: str | None,
     via: Literal["voice", "press"],
+    *,
+    choice: Literal["days", "rows"] | None = None,
+    missed: str = "",
 ) -> Reply:
     """Пропозиція зміни назви (J-2 1l): кілька — «Котрий …?»; одна — «Змінити назву «…» на «…»?» з назвою з
     Google на момент питання (виконає `answer`)."""
@@ -734,12 +778,16 @@ def propose_rename(
         "step": 0,
         "repeats": 0,
         "created": context.now.isoformat(),
+        "choice": choice,
     }
     print(json.dumps({"event": "action", "kind": RENAME, "count": len(items)}))
     zone = context.calendar.timezone()
+    prefix = missed.strip()  # name-by-time Q7: лише перед першим показом питання
     if len(items) > 1:
-        return _save_edit(context.session, context.store, proposal, zone)
-    return _rename_confirm(context.session, context.store, context.calendar, proposal | {"chosen": 0}, zone)
+        return _save_edit(context.session, context.store, proposal, zone, prefix=prefix)
+    return _rename_confirm(
+        context.session, context.store, context.calendar, proposal | {"chosen": 0}, zone, prefix=prefix
+    )
 
 
 def renamed_title(old: str, append: str | None, new_title: str | None) -> str:
@@ -762,13 +810,19 @@ def _current(calendar: GoogleWork, item: dict[str, Any]) -> tuple[str, bool] | s
     """Назва предмета в Google зараз і чи це входження повторюваної; `"gone"` чи `"completed"`."""
     if item["type"] == "event":
         event = calendar.get_event(item["id"])
-        return "gone" if event is None else (event.title, event.recurring)
+        return "gone" if event is None or event.cancelled else (event.title, event.recurring)
     task = calendar.get_task(item["id"])
     return task if isinstance(task, str) else (task.title, False)
 
 
 def _rename_confirm(
-    session: Session, store: Store, calendar: GoogleWork, proposal: dict[str, Any], zone: str
+    session: Session,
+    store: Store,
+    calendar: GoogleWork,
+    proposal: dict[str, Any],
+    zone: str,
+    *,
+    prefix: str = "",
 ) -> Reply:
     """Питання «Змінити назву …?» з назвою з Google зараз (`items[chosen].title` — вона ж); предмета немає —
     «Вже немає …» / «Вже виконано …», пропозиції немає."""
@@ -781,7 +835,8 @@ def _rename_confirm(
     title, recurring = current
     items = [*proposal["items"]]
     items[chosen] = item | {"title": title, "recurring": recurring}
-    return _save_edit(session, store, proposal | {"items": items, "stage": "confirm", "repeats": 0}, zone)
+    confirm = proposal | {"items": items, "stage": "confirm", "repeats": 0}
+    return _save_edit(session, store, confirm, zone, prefix=prefix)
 
 
 def _answer_rename(
@@ -847,4 +902,6 @@ def _execute_rename(
         return Reply(f"Вже немає «{item['title']}».")
     if proposal.get("via") == "press":
         return Reply(RENAMED_PRESS.format(item["title"], new))
+    if item.get("day_label"):
+        return Reply((RENAMED_ONCE_DAY if item.get("recurring") else RENAMED_DAY).format(_day_of(item), new))
     return Reply((RENAMED_ONCE if item.get("recurring") else RENAMED).format(new))
