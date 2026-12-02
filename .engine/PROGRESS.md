@@ -1,5 +1,8 @@
 # PROGRESS
 
+## Design — next step
+Design next: build rename-narrow-name · turn: session · not before: — · needs: — · after: contract:rename-narrow-name · at: 2026-12-02T22:50:29Z · notified: —
+
 ## Slice S1 — access-shell (CODE COMPLETE — SMOKE PENDING, 2026-11-05)
 
 - Module: `src/mamamemory/` — config, errors, access, integrations/store, integrations/google_auth, http/app, main, web (~520 LOC)
@@ -1051,3 +1054,10 @@
   (`tasks/blocked/1735`). Групи слів в описах і перелік уміння в інструкції не будуються (нічого лагодити, ризик зсуву
   інших фраз; escalations 2026-12-02 AUTONOMOUS). Зроблено: постійний eval `evals/synonyms.jsonl` (76 випадків,
   `scripts/build_synonyms_eval.py`) — у кожному прогоні перед викладкою.
+
+## Slice вужче питання: «Що дописати до …?», «Скажіть нову назву …» — rename-narrow-name (IN PROGRESS)
+
+- Контракт `.engine/slices/rename-narrow-name.md`, запечатано 2026-12-02 (f11 S3a, залежить від rename-core). «допиши
+  до …» / «перейменуй …» без тексту → вужче питання з «Скасувати» і 10 хвилинами; відповідь — текст (без «е-е») чи
+  нова команда; без інтернету питання живе. Спайки: P-LOOP-NARROW 99/99 (речення перед реченням cannot-do), розбір
+  відповіді 99/99 (з рядками перетинів J-2 S18). Критик: фази 2–5 PASS; холодний читач REVISE → PASS.
