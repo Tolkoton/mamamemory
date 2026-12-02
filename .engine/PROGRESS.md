@@ -984,7 +984,7 @@
   чіпав; нові `s4-…` — 3/3); на тегу `content-255f591` смоуки S4, S2, S1 — SMOKE PASSED з першого разу; робочий —
   `mamamemory-00074-gxs` на 100%; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
 
-## Slice змінити назву голосом — rename-core (IN PROGRESS)
+## Slice змінити назву голосом — rename-core (CODE COMPLETE — SMOKE PENDING)
 
 - Фіча f11-rename, S1, TRACER BULLET. Рамку затвердив власник 2026-12-02 «1 так, 2 так, 3 так.»; J-2 v5.
 - Контракт `.engine/slices/rename-core.md`: п'ять фаз з критиком (по три кола), чотири холодні читачі (REVISE ×3 —
@@ -1001,3 +1001,9 @@
   `scripts/build_rename_eval.py`); рядок корпусу «зміни задачу … на …» → `rename`. Supersede (тестувальник):
   confirm-core, tools-all, tools-loop — реєстр інструментів без закріпленого місця `rename`.
 - Перевірка: 2325 pytest, 192 node, ruff, mypy чисті. Смоук: `scripts/smoke_rename_core.py` — чекає викладки.
+- 2026-12-02: коміт `6320656`; аудит PASS (три прогалини тестів закрито — 45 тестів); точка (b): catch-up тестувальником — зараз; викладка — Сонько (`~/sonko/requests/2026-12-02-mamamemory-rename-core-deploy.md`, з копії `mamamemory-deploy-6320656`).
+
+## Bugfix 002-old-proposal-swallows-new — DONE
+
+- Запис `.engine/bugs/002-old-proposal-swallows-new.md` (скриншот власника 2026-12-02 13:01).
+- Пропозиція «додай …» чи питання «Коли…?» без відповіді понад 10 хвилин більше не поглинає нову справу (J-5 S3/S5/S6); `planning.start`, `_silent`. Тест `tests/test_bug_002_old_proposal.py` (4), доказ PROVED, аудит PASS. Викладка — з наступною.

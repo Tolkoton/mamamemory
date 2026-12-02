@@ -133,6 +133,8 @@
   `title`.
 - S2 → S3b: `resolve_by_time(card, at_time, day, now, tz) -> Item | Choice(kind: "days" | "rows", options) |
   NotFound(text)`.
+  Поправка S2 (контракт name-by-time, 2026-12-02): `Item` — `Row(row_id, date, day_label)`; картка обирається
+  `_shown_card(exchanges)`; ≥ 3 — `Choice` тих самих видів.
 - S3a → f9 S4, S7: розбір `(stage, text, item, now) → {kind…}` і механізм «Скасувати» / 10 хвилин — спільні.
 - S4 → S5: `cannot_do` — один з інструментів, які S5 описує групами слів.
 

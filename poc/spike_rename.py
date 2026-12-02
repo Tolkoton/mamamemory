@@ -68,6 +68,11 @@ RENAME = Tool(
     },
     lambda context, args: ToolResult(None, ""),
 )
+WEEK_CARD = (
+    "На цей тиждень:\nПонеділок, 30 листопада:\n• 16:00 Standup\nСереда, 2 грудня:\n• 16:00 Standup\n"
+    "П'ятниця, 4 грудня:\n• 16:00 Standup"
+)
+WEEK = [("що в мене на тиждень?", WEEK_CARD)]
 CASES: list[tuple[str, list[tuple[str, str]], str, dict[str, Any]]] = [
     (
         "owner-16",
@@ -132,6 +137,30 @@ CASES: list[tuple[str, list[tuple[str, str]], str, dict[str, Any]]] = [
         ],
         "ні, допиши слайди",
         {"tool": "rename", "append": "слайди", "title_not": "нотатки"},
+    ),
+    (
+        "week-two-days-not-today",
+        [
+            (
+                "що в мене на тиждень?",
+                "На цей тиждень:\nПонеділок, 30 листопада:\n• 16:00 Standup\nВівторок, 1 грудня:\n"
+                "• 10:00 Лікар\nП'ятниця, 4 грудня:\n• 16:00 Standup",
+            )
+        ],
+        "допиши до таски на 16:00 нотатки",
+        {"tool": "rename", "at_time": "16:00", "append": "нотатки"},
+    ),
+    (
+        "week-day",
+        WEEK,
+        "допиши до таски у середу о 16:00 нотатки",
+        {"tool": "rename", "at_time": "16:00", "append": "нотатки", "day": "-12-02"},
+    ),
+    (
+        "week-no-day",
+        WEEK,
+        "допиши до таски на 16:00 нотатки",
+        {"tool": "rename", "at_time": "16:00", "append": "нотатки"},
     ),
     (
         "tomorrow-card",
@@ -207,7 +236,18 @@ def main() -> int:
         request_timeout_s=60, call_timeout_s=15, models={**DEFAULT_MODELS, "tools": TOOLS_CHOICE},
     )  # fmt: skip
     ai = AI(lambda: client, config)
-    declared = [_recording(tool) for tool in [*tools.TOOLS, RENAME]]
+    extra = os.environ.get("RENAME_EXTRA", "")
+    if extra:
+        tools.TOOLS[:] = [
+            dataclasses.replace(t, description=t.description + " " + extra) if t.name == "rename" else t
+            for t in tools.TOOLS
+        ]
+    # S1 put `rename` into tools.TOOLS (6320656): the real declaration, not the draft RENAME
+    declared = (
+        [_recording(tool) for tool in tools.TOOLS if True]
+        if any(t.name == "rename" for t in tools.TOOLS)
+        else [_recording(tool) for tool in [*tools.TOOLS, RENAME]]
+    )
     right = total = 0
     for name, exchanges, text, expected in CASES:
         if not ONLY.search(name):

@@ -306,6 +306,12 @@ def start(
         return Reply(NOT_UNDERSTOOD)
     abandoned = current is not None and (
         (current.get("state") == plan.ASKING and (replace_asking or _stale(current, now)))
+        # J-5 S3, S5: «додай …» без відповіді 10 хвилин знято, наступна справа — нова (S6, bug 002)
+        or (
+            current.get("mode") == "add"
+            and current.get("state") in (plan.ASKING, plan.SHOWN)
+            and _silent(current, now)
+        )
         or (
             current.get("state") == plan.SHOWN
             and bool(current.get("declined_at") or current.get("passed_at"))
@@ -1106,6 +1112,14 @@ def _stale(draft: dict[str, Any], now: datetime) -> bool:
     стара."""
     at = _asked_at(draft)
     return at is None or now - at > STALE_AFTER
+
+
+def _silent(draft: dict[str, Any], now: datetime) -> bool:
+    at = _asked_at(draft)
+    return at is None or now - at > _SILENT_FOR
+
+
+_SILENT_FOR = timedelta(minutes=10)  # J-5 S3 / S5 «мовчить 10 хвилин → S1»
 
 
 def _asked_at(draft: dict[str, Any]) -> datetime | None:
