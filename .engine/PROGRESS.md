@@ -1055,9 +1055,14 @@ Design next: build rename-narrow-name · turn: session · not before: — · nee
   інших фраз; escalations 2026-12-02 AUTONOMOUS). Зроблено: постійний eval `evals/synonyms.jsonl` (76 випадків,
   `scripts/build_synonyms_eval.py`) — у кожному прогоні перед викладкою.
 
-## Slice вужче питання: «Що дописати до …?», «Скажіть нову назву …» — rename-narrow-name (IN PROGRESS)
+## Slice вужче питання: «Що дописати до …?», «Скажіть нову назву …» — rename-narrow-name (CODE COMPLETE — SMOKE PENDING)
 
 - Контракт `.engine/slices/rename-narrow-name.md`, запечатано 2026-12-02 (f11 S3a, залежить від rename-core). «допиши
   до …» / «перейменуй …» без тексту → вужче питання з «Скасувати» і 10 хвилинами; відповідь — текст (без «е-е») чи
   нова команда; без інтернету питання живе. Спайки: P-LOOP-NARROW 99/99 (речення перед реченням cannot-do), розбір
   відповіді 99/99 (з рядками перетинів J-2 S18). Критик: фази 2–5 PASS; холодний читач REVISE → PASS.
+- 2026-12-02: збірка. Точка (a): NOT A RISK, будівник; `tests/test_rename_narrow_name.py` (26), сторінка
+  `web/rename_narrow_name.test.js` (9), `web/narrow.js` (строк питання), `speak.js` (`question_id`), `voice_state.js`
+  (`cancel`, `expired`). Supersede тестувальником: f8 eval (вид `rename_answer`), rename-core (шостий аргумент `ask`).
+  Eval `evals/rename-narrow.jsonl` (43). Аудит PASS ×2 (прогалини закрито). Повний eval і смоук
+  `scripts/smoke_rename_narrow_name.py` — далі (Сонько).

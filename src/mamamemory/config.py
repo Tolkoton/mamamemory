@@ -26,6 +26,7 @@ DEFAULT_MODELS: Mapping[str, ModelChoice] = {
     "parse_task": ModelChoice("gemini-3.5-flash-lite"),
     "parse_duration": ModelChoice("gemini-3.5-flash-lite"),
     "parse_when": ModelChoice("gemini-3.8-flash", "low"),  # точний кінець «до 15 по 1:00» (when-answer-all)
+    "parse_rename": ModelChoice("gemini-3.8-flash", "low"),  # rename-narrow-name P-RENAME-CLASSIFY 99/99
     "route": ModelChoice("gemini-3.5-flash-lite"),
     "tools": ModelChoice("gemini-3.5-flash-lite"),
     "parse_limits": ModelChoice("gemini-3.5-flash-lite"),

@@ -15,9 +15,11 @@ export function initial(replyTo = null) {
 /**
  * Події: {type: "mic"} | {type: "send"} | {type: "transcribed", status, body} | {type: "assistant_reply", reply}
  *        | {type: "recording_failed", error} (мікрофон не дали чи він не запустився)
- *        | {type: "discard"} (натиск рядка картки в READY — текст відкинуто, redraw-all).
+ *        | {type: "discard"} (натиск рядка картки в READY — текст відкинуто, redraw-all)
+ *        | {type: "cancel"} («Скасувати» під вужчим питанням, J-2 13b: запис зупинено, розпізнаване й готове —
+ *          відкинуто) | {type: "expired", id} (вужче питання протухло: `replyTo` знято, лише коли це воно).
  * Дії: {do: "start_recording"} | {do: "stop_and_transcribe"} | {do: "send_message", text, reply_to}
- *      | {do: "show_error", error} | {do: "show_draft", text}.
+ *      | {do: "show_error", error} | {do: "show_draft", text} | {do: "stop_recording"}.
  * Повертає {state, actions}. Запит 1 (`transcribed`) ніколи не змінює `replyTo`.
  */
 export function on(state, event) {
@@ -32,6 +34,10 @@ export function on(state, event) {
       return onRecordingFailed(state, event);
     case "discard":
       return onDiscard(state);
+    case "cancel":
+      return onCancel(state);
+    case "expired":
+      return { state: state.replyTo?.id === event.id ? { ...state, replyTo: null } : state, actions: [] };
     case "assistant_reply":
       return { state: { ...state, replyTo: event.reply?.question ?? null }, actions: [] };
     default:
@@ -50,6 +56,16 @@ function onMic(state) {
 function onDiscard(state) {
   if (state.phase !== READY) return { state, actions: [] };
   return { state: { ...state, phase: SILENCE, draft: "" }, actions: [{ do: "show_draft", text: "" }] };
+}
+
+/** «Скасувати» під вужчим питанням (rename-narrow-name, J-2 13b): запис зупинено й відкинуто, розпізнавання,
+ *  що триває, — відкинуто (його `transcribed` прийде в SILENCE й нічого не зробить), готовий текст — відкинуто. */
+function onCancel(state) {
+  if (state.phase === RECORDING) {
+    return { state: { ...state, phase: SILENCE, draft: "" }, actions: [{ do: "stop_recording" }] };
+  }
+  if (state.phase === TRANSCRIBING) return { state: { ...state, phase: SILENCE, draft: "" }, actions: [] };
+  return onDiscard(state);
 }
 
 function onRecordingFailed(state, event) {

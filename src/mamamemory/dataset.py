@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mamamemory import evaluation
 
-KINDS = ("route", "loop", "when", "plan_answer")
+KINDS = ("route", "loop", "when", "plan_answer", "rename_answer")
 TOP_KEYS = {"id", "kind", "phrase", "input", "expect", "source"}
 DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 MINUTE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
@@ -32,7 +32,7 @@ class DatasetError(ValueError):
 @dataclass(frozen=True)
 class Case:
     id: str
-    kind: Literal["route", "loop", "when", "plan_answer"]
+    kind: Literal["route", "loop", "when", "plan_answer", "rename_answer"]
     phrase: str
     input: dict[str, Any]
     expect: dict[str, Any] | None
@@ -44,7 +44,7 @@ def parse(obj: dict[str, Any], where: str) -> Case:
     problem = _problem(obj)
     if problem is not None:
         raise DatasetError(f"{where}: {problem}")
-    kind = cast(Literal["route", "loop", "when", "plan_answer"], obj["kind"])
+    kind = cast(Literal["route", "loop", "when", "plan_answer", "rename_answer"], obj["kind"])
     return Case(obj["id"], kind, obj["phrase"], obj["input"], obj["expect"], obj["source"])
 
 
@@ -135,6 +135,13 @@ def _input_problem(kind: str, value: dict[str, Any]) -> str | None:
         if not (isinstance(exchanges, list) and all(_exchange(item) for item in exchanges)):
             return "input.exchanges — список {said, answered, at}"
         return zone_now
+    if kind == "rename_answer":
+        item = value.get("item")
+        if value.get("stage") not in ("rename_text", "rename_name"):
+            return "input.stage — rename_text чи rename_name"
+        if not (isinstance(item, dict) and isinstance(item.get("title"), str)):
+            return "input.item — {title}"
+        return zone_now
     if not isinstance(value.get("draft"), dict):
         return "input.draft — документ plans/current"
     return zone_now
@@ -165,12 +172,29 @@ def _expect_problem(kind: str, value: Any) -> str | None:
             return None
         contain = value.get("args_contain")
         lawful = (
-            set(value) == {"tool", "args_contain"}
+            set(value) - {"args_empty"} == {"tool", "args_contain"}
             and isinstance(value["tool"], str)
             and isinstance(contain, dict)
             and all(_substrings(parts) for parts in contain.values())
+            and _substrings(value.get("args_empty", []))
         )
-        return None if lawful else "expect loop — {tool, args_contain: {arg: [підрядки]}} або {no_tool: true}"
+        return (
+            None
+            if lawful
+            else "expect loop — {tool, args_contain: {arg: [підрядки]}, args_empty?: [arg]} "
+            "або {no_tool: true}"
+        )
+    if kind == "rename_answer":
+        lawful = (
+            value.get("kind") == "other"
+            and set(value) == {"kind"}
+            or (
+                value.get("kind") == "text"
+                and set(value) == {"kind", "text"}
+                and isinstance(value["text"], str)
+            )
+        )
+        return None if lawful else "expect rename_answer — {kind: other} або {kind: text, text}"
     if kind == "plan_answer":
         return _plan_answer_problem(value)
     if value == {"not_answer": True}:

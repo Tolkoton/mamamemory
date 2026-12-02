@@ -1131,3 +1131,6 @@ one; do not reopen the old one in conversation.
 - Evidence: the loop model on today's descriptions maps 76 of 77 synonym phrases of six groups 3/3 (229 of 231 calls; spikes loop-synonyms-baseline*-2026-12-02.txt). The only miss, «викресли …», is a meaning question for the owner (tasks/blocked/1735), not a missing synonym.
 - Decision: no synonym groups in tool descriptions and no capability list in the loop instruction (nothing to fix; each such sentence can move other phrases — cannot-do's `rename-add-to` 0/3). Built instead: evals/synonyms.jsonl (76 cases) so the phrases stay guarded on every pre-deploy eval.
 - Cost to reverse: low — the spike `poc/spike_synonyms.py` already takes `GROUPS` / `CAPABILITIES`; a failing synonym later is one sentence and one eval run away.
+
+## 2026-12-02 — rename-narrow-name cold reader 1: four blocking fixed by the planner (AUTONOMOUS)
+- O1 the `rename` sentence placed before the cannot-do sentence (b8 keeps it last), re-spiked 99/99; O2 `expect.args_empty` for the loop eval; O3 🔊 moves the page deadline only after an ok `/api/speak`; O4 the J-2 S18 interference rows in the classify eval, re-spiked 99/99. Notes O5–O8 applied (single final period, more repeat words, f9 S7 note on S18, the `rename_answer` judge). Cost to reverse: low — contract text before any code.

@@ -32,6 +32,9 @@ class Question:
     kind: QuestionKind
     id: str
     fingerprint: str | None
+    expires_in_s: int | None = None
+    """Скільки секунд питання живе від показу (вужче питання зміни назви, rename-narrow-name); інші —
+    `None`."""
 
 
 ReplyTo = Question

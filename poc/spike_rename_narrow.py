@@ -88,6 +88,15 @@ def _right(got: str | None, expected: dict[str, Any]) -> bool:
     return not (str(call.get("append") or "").strip() or str(call.get("new_title") or "").strip())
 
 
+def _placed(description: str) -> str:
+    """SENTENCE at the end, or with `BEFORE_ADD_TO=1` just before the cannot-do sentence that ends the
+    description (`tests/test_cannot_do.py` b8 keeps it last)."""
+    if os.environ.get("BEFORE_ADD_TO"):
+        at = description.index("Whatever X is")
+        return f"{description[:at]}{SENTENCE} {description[at:]}"
+    return f"{description} {SENTENCE}"
+
+
 def main() -> int:
     client = genai.Client(
         vertexai=True, project=os.environ["GCP_PROJECT"], location=os.environ.get("VERTEX_LOCATION", "eu")
@@ -109,7 +118,7 @@ def main() -> int:
             schema = json.loads(json.dumps(tool.parameters_json_schema))
             schema["properties"]["ask"] = ASK
             tool = dataclasses.replace(
-                tool, description=f"{tool.description} {SENTENCE}", parameters_json_schema=schema
+                tool, description=_placed(tool.description), parameters_json_schema=schema
             )
         declared.append(base._recording(tool))
     right = total = 0

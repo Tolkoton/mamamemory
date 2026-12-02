@@ -330,11 +330,12 @@ def _rename(context: ToolContext, args: dict[str, Any]) -> ToolResult:
     лише запропонувати (виконає `actions.answer`). Чого S1 не розв'язує — NO_SUBJECT."""
     append = _text(args.get("append"))
     new_title = _text(args.get("new_title"))
-    if not append and not new_title:
+    ask = None if append or new_title else _ask(args)
+    if not append and not new_title and ask is None:
         return NO_SUBJECT
     zone = context.calendar.timezone()
     if _text(args.get("at_time")):
-        return _rename_by_time(context, args, new_title, append, ZoneInfo(zone))
+        return _rename_by_time(context, args, new_title, append, ZoneInfo(zone), ask)
     else:
         title = _text(args.get("title"))
         if not title:
@@ -355,8 +356,14 @@ def _rename(context: ToolContext, args: dict[str, Any]) -> ToolResult:
             else [{"type": "task", "id": t.id, "title": t.title, "due": t.due.isoformat() if t.due else None,
                    "recurring": False} for t in found_tasks]
         )  # fmt: skip
-    reply = actions.propose_rename(context, items, new_title, append, "voice")
+    reply = actions.propose_rename(context, items, new_title, append, "voice", ask=ask)
     return ToolResult(reply, reply.text)
+
+
+def _ask(args: dict[str, Any]) -> Literal["append", "new_title"] | None:
+    """Яке вужче питання поставити, коли тексту немає (rename-narrow-name Seam 2); інше значення — жодного."""
+    found = args.get("ask")
+    return "append" if found == "append" else "new_title" if found == "new_title" else None
 
 
 NO_SUBJECT = ToolResult(Reply(CANNOT_TEXT), "no subject")
@@ -374,7 +381,12 @@ def _event_item(event_id: str, title: str, start: datetime, end: datetime) -> di
 
 
 def _rename_by_time(
-    context: ToolContext, args: dict[str, Any], new_title: str | None, append: str | None, tz: ZoneInfo
+    context: ToolContext,
+    args: dict[str, Any],
+    new_title: str | None,
+    append: str | None,
+    tz: ZoneInfo,
+    ask: Literal["append", "new_title"] | None = None,
 ) -> ToolResult:
     """Предмет названо часом з картки (name-by-time): рядок — питання; два — вибір; інакше — текст без
     питання."""
@@ -391,7 +403,7 @@ def _rename_by_time(
         return NO_SUBJECT
     choice = found.kind if isinstance(found, Choice) else None
     reply = actions.propose_rename(
-        context, items, new_title, append, "voice", choice=choice, missed=found.missed
+        context, items, new_title, append, "voice", choice=choice, missed=found.missed, ask=ask
     )
     return ToolResult(reply, "rename proposed")
 
@@ -575,6 +587,11 @@ rename = Tool(
     "still call it with at_time "
     "(and day only if she said one), the app picks the row or asks which. For «це» / «його» still put the "
     "item's title from the exchanges into title. "
+    # rename-narrow-name Seam 2 (P-LOOP-NARROW 99/99, placed before the cannot-do sentence that stays last)
+    "When she names the item but not the text — «допиши до лікаря», «додай щось до назви лікаря», "
+    "«перейменуй задачу купити хліб», «зміни назву лікаря» — still call this tool, with no append and no "
+    "new_title, and ask: append for adding to the title, new_title for a whole new title; the app asks her "
+    "for the text. "
     # cannot-do Q5: without it «додай до Prep Codecentric нотатки» goes to cannot_do (eval 0/3; with it 69/69)
     "Whatever X is — «нотатки», a word, a note — «додай до <item> X» and «допиши X» add X to the title: "
     "this tool, never cannot_do.",
@@ -589,6 +606,13 @@ rename = Tool(
             "day": {"type": "string", "description": "YYYY-MM-DD, if she named the item's day"},
             "append": {"type": "string", "description": "Text to add at the end of the title («допиши X»)"},
             "new_title": {"type": "string", "description": "The whole new title («перейменуй на Y»)"},
+            "ask": {
+                "type": "string",
+                "enum": ["append", "new_title"],
+                "description": (
+                    "Only when she did not say the text: «допиши до …» → append; «перейменуй …» → new_title"
+                ),
+            },
         },
     },
     _rename,

@@ -572,9 +572,10 @@ def test_both_append_and_new_title_empty_is_no_subject() -> None:
 
 
 def test_rename_is_in_the_register_with_its_five_arguments() -> None:
+    # Superseded by rename-narrow-name Seam 2: the schema gains `ask` (six arguments now).
     found = tool("rename")
     properties = found.parameters_json_schema.get("properties", {})
-    assert set(properties) == {"title", "at_time", "day", "append", "new_title"}
+    assert set(properties) == {"title", "at_time", "day", "append", "new_title", "ask"}
 
 
 def test_the_tool_context_gets_the_same_exchanges_as_the_loop() -> None:

@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from google.oauth2.credentials import Credentials
 
-from mamamemory import assistant, dataset, planning, tools, walker
+from mamamemory import actions, assistant, dataset, planning, tools, walker
 from mamamemory.access import Session
 from mamamemory.config import EU_TTS_ENDPOINT, FIRESTORE_DATABASE, Config, load_config
 from mamamemory.dataset import Case, DatasetError
@@ -34,7 +34,7 @@ from mamamemory.tools import Tool, ToolContext, ToolResult
 
 RESULTS = Path("evals") / "local" / "results"
 CLEAN_NAME = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{7}\.json")
-KINDS = ("route", "loop", "when", "plan_answer")
+KINDS = ("route", "loop", "when", "plan_answer", "rename_answer")
 
 
 class BaseError(ValueError):
@@ -182,8 +182,16 @@ def _applied_row(task: dict[str, Any]) -> Any:
     return {"start": start[:16] if isinstance(start, str) else None, "minutes": task.get("duration_min")}
 
 
+def _rename_answer(case: Case, ai: WatchingAI, config: Config, deadline: datetime) -> Step:
+    """Відповідь під вужчим питанням зміни назви (rename-narrow-name): той самий `actions.parse_answer`."""
+    value = case.input
+    now = datetime.fromisoformat(value["now"])
+    return actions.parse_answer(value["stage"], case.phrase, dict(value["item"]), now, ai=ai), None
+
+
 _STEPS: dict[str, Callable[[Case, WatchingAI, Config, datetime], Step]] = {
     "route": _route, "loop": _loop, "when": _when, "plan_answer": _plan_answer,
+    "rename_answer": _rename_answer,
 }  # fmt: skip
 
 
@@ -234,6 +242,11 @@ def right(case: Case, outcome: Outcome) -> bool:
         return _loop_right(got, expect)
     if case.kind == "plan_answer":
         return _plan_answer_right(got, expect)
+    if case.kind == "rename_answer":
+        return bool(
+            got.get("kind") == expect["kind"]
+            and (expect["kind"] != "text" or got.get("text") == expect["text"])
+        )
     return _when_right(got, expect)
 
 
@@ -266,6 +279,8 @@ def _loop_right(got: dict[str, Any], expect: dict[str, Any]) -> bool:
     if got.get("tool") != expect["tool"]:
         return False
     args = got.get("args") or {}
+    if any(_text(args.get(key) or "").strip() for key in expect.get("args_empty") or []):
+        return False  # rename-narrow-name: без тексту — жодного вигаданого
     return all(_holds(args, key, parts) for key, parts in expect["args_contain"].items())
 
 

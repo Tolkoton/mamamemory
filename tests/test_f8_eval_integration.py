@@ -350,12 +350,15 @@ def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_ex
             return model_text(when_answer(is_answer=False))
         if _task_model(sent) == "parse_edit":
             return model_text({"kind": "unclear"})
+        if _task_model(sent) == "parse_rename":
+            return model_text({"kind": "other"})
         return model_text({"intent": "other"})
 
     cases = dataset.load(dataset.seed_paths(REPO)) + dataset.corpus_cases()
     # plan-edit-exits (sealed 2026-11-28) adds the seed kind `plan_answer` («новий вид `plan_answer` чи
-    # наявний `when`»); every seed case of every kind replays with its input.
-    assert {case.kind for case in cases} == {"route", "loop", "when", "plan_answer"}
+    # наявний `when`»); rename-narrow-name (sealed 2026-12-02) adds `rename_answer` («a new eval kind
+    # `rename_answer` (added to `eval_run.KINDS` …)»); every seed case of every kind replays with its input.
+    assert {case.kind for case in cases} == {"route", "loop", "when", "plan_answer", "rename_answer"}
     judged: dict[str, bool] = {}
     for case in cases:
         client = FakeClient(answer)
@@ -379,6 +382,13 @@ def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_ex
             parsed = [sent for sent in client.models.sent if _task_model(sent) == "parse_edit"]
             assert len(parsed) == 1, (case.id, client.models.sent)
             assert case.phrase in parsed[0].text(), case.id
+        elif case.kind == "rename_answer":
+            # `parse_answer` on `{stage, item, text}`: a phrase that is neither a stop nor a repeat word goes
+            # to the one `parse_rename` call; `other` from it is `{"kind": "other"}`.
+            assert outcome.got == {"kind": "other"}, (case.id, outcome)
+            parsed = [sent for sent in client.models.sent if _task_model(sent) == "parse_rename"]
+            assert len(parsed) == 1, (case.id, client.models.sent)
+            assert case.phrase in parsed[0].text(), case.id
         elif outcome.got != {"not_answer": True}:
             # The clock reads some answers without the model: a task's times, in the case's own form.
             assert outcome.got is not None and set(outcome.got) == {"times"}, (case.id, outcome)
@@ -394,6 +404,11 @@ def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_ex
     assert judged["unclear-mmm"] is True
     assert judged["spike-add-task"] is False
     assert judged["trace-005-from-11-to-2"] is False
+    # rename_answer: correct when `got.kind == expect.kind` — `other` for a new command, not for a text.
+    assert judged["rename-answer-9"] is True
+    assert judged["rename-answer-27"] is True
+    assert judged["rename-answer-1"] is False
+    assert judged["rename-answer-18"] is False
 
 
 # ------------------------------------------------------------------ acceptance criteria

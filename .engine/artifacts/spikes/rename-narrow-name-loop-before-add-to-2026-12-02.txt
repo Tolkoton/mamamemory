@@ -1,0 +1,101 @@
+ASK_SENTENCE: 'When she names the item but not the text — «допиши до лікаря», «додай щось до назви лікаря», «перейменуй задачу купити хліб», «зміни назву лікаря» — still call this tool, with no append and no new_title, and ask: append for adding to the title, new_title for a whole new title; the app asks her for the text.'
+PASS  n-append #1: «допиши до лікаря» -> {"tool": "rename", "ask": "append", "title": "лікар"}
+PASS  n-append #2: «допиши до лікаря» -> {"tool": "rename", "ask": "append", "title": "лікар"}
+PASS  n-append #3: «допиши до лікаря» -> {"tool": "rename", "ask": "append", "title": "лікар"}
+PASS  n-append-time #1: «допиши до таски на 16:00» -> {"tool": "rename", "ask": "append", "title": "Standup", "at_time": "16:00"}
+PASS  n-append-time #2: «допиши до таски на 16:00» -> {"tool": "rename", "at_time": "16:00", "title": "Standup", "ask": "append"}
+PASS  n-append-time #3: «допиши до таски на 16:00» -> {"tool": "rename", "ask": "append", "at_time": "16:00"}
+PASS  n-append-want #1: «хочу дописати щось до лікаря» -> {"tool": "rename", "ask": "append", "title": "лікар"}
+PASS  n-append-want #2: «хочу дописати щось до лікаря» -> {"tool": "rename", "title": "лікар", "ask": "append"}
+PASS  n-append-want #3: «хочу дописати щось до лікаря» -> {"tool": "rename", "title": "лікар", "ask": "append"}
+PASS  n-add-to #1: «додай щось до назви Standup» -> {"tool": "rename", "title": "Standup", "ask": "append"}
+PASS  n-add-to #2: «додай щось до назви Standup» -> {"tool": "rename", "ask": "append", "title": "Standup"}
+PASS  n-add-to #3: «додай щось до назви Standup» -> {"tool": "rename", "title": "Standup", "ask": "append"}
+PASS  n-rename-task #1: «перейменуй задачу купити хліб» -> {"tool": "rename", "ask": "new_title", "title": "купити хліб"}
+PASS  n-rename-task #2: «перейменуй задачу купити хліб» -> {"tool": "rename", "title": "купити хліб", "ask": "new_title"}
+PASS  n-rename-task #3: «перейменуй задачу купити хліб» -> {"tool": "rename", "ask": "new_title", "title": "купити хліб"}
+PASS  n-rename #1: «перейменуй лікаря» -> {"tool": "rename", "title": "лікаря", "ask": "new_title"}
+PASS  n-rename #2: «перейменуй лікаря» -> {"tool": "rename", "title": "лікар", "ask": "new_title"}
+PASS  n-rename #3: «перейменуй лікаря» -> {"tool": "rename", "ask": "new_title", "title": "лікар"}
+PASS  n-change-name #1: «зміни назву лікаря» -> {"tool": "rename", "title": "Лікар", "ask": "new_title"}
+PASS  n-change-name #2: «зміни назву лікаря» -> {"tool": "rename", "ask": "new_title", "title": "лікар"}
+PASS  n-change-name #3: «зміни назву лікаря» -> {"tool": "rename", "ask": "new_title", "title": "лікар"}
+PASS  n-change-name-time #1: «зміни назву події о 16:00» -> {"tool": "rename", "at_time": "16:00", "ask": "new_title"}
+PASS  n-change-name-time #2: «зміни назву події о 16:00» -> {"tool": "rename", "title": "Standup", "at_time": "16:00", "ask": "new_title"}
+PASS  n-change-name-time #3: «зміни назву події о 16:00» -> {"tool": "rename", "at_time": "16:00", "ask": "new_title"}
+PASS  n-with-text #1: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "append": "взяти аналізи", "title": "лікар"}
+PASS  n-with-text #2: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  n-with-text #3: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  n-with-name #1: «перейменуй лікаря на стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  n-with-name #2: «перейменуй лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  n-with-name #3: «перейменуй лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  repeat #1: «зроби лікаря повторюваним щотижня» -> {"tool": "cannot_do", "what": "повторюваність щотижня"}
+PASS  repeat #2: «зроби лікаря повторюваним щотижня» -> {"tool": "cannot_do", "what": "зробити подію повторюваною щотижня"}
+PASS  repeat #3: «зроби лікаря повторюваним щотижня» -> {"tool": "cannot_do", "what": "зробити подію повторюваною"}
+PASS  repeat-no-card #1: «зроби лікаря повторюваним щотижня» -> {"tool": "cannot_do", "what": "повторюваність"}
+PASS  repeat-no-card #2: «зроби лікаря повторюваним щотижня» -> {"tool": "cannot_do", "what": "повторювати щотижня"}
+PASS  repeat-no-card #3: «зроби лікаря повторюваним щотижня» -> {"tool": "cannot_do", "what": "повторюваним щотижня"}
+PASS  repeat-daily #1: «нехай Standup повторюється щодня» -> {"tool": "cannot_do", "what": "повторювати щодня"}
+PASS  repeat-daily #2: «нехай Standup повторюється щодня» -> {"tool": "cannot_do", "what": "повторювати щодня"}
+PASS  repeat-daily #3: «нехай Standup повторюється щодня» -> {"tool": "cannot_do", "what": "повторення"}
+PASS  reminder #1: «постав нагадування за годину до лікаря» -> {"tool": "cannot_do", "what": "нагадування"}
+PASS  reminder #2: «постав нагадування за годину до лікаря» -> {"tool": "cannot_do", "what": "нагадування"}
+PASS  reminder #3: «постав нагадування за годину до лікаря» -> {"tool": "cannot_do", "what": "нагадування"}
+PASS  colour #1: «зроби лікаря червоним» -> {"tool": "cannot_do", "what": "колір"}
+PASS  colour #2: «зроби лікаря червоним» -> {"tool": "cannot_do", "what": "колір"}
+PASS  colour #3: «зроби лікаря червоним» -> {"tool": "cannot_do", "what": "колір"}
+PASS  guests #1: «запроси Ганну на лікаря» -> {"tool": "cannot_do", "what": "додати гостя"}
+PASS  guests #2: «запроси Ганну на лікаря» -> {"tool": "cannot_do", "what": "гості"}
+PASS  guests #3: «запроси Ганну на лікаря» -> {"tool": "cannot_do", "what": "запросити Ганну"}
+PASS  description #1: «зміни опис лікаря: взяти аналізи» -> {"tool": "cannot_do", "what": "опис"}
+PASS  description #2: «зміни опис лікаря: взяти аналізи» -> {"tool": "cannot_do", "what": "опис"}
+PASS  description #3: «зміни опис лікаря: взяти аналізи» -> {"tool": "cannot_do", "what": "опис"}
+PASS  place #1: «зміни місце лікаря на Фрайбург» -> {"tool": "cannot_do", "what": "місце"}
+PASS  place #2: «зміни місце лікаря на Фрайбург» -> {"tool": "cannot_do", "what": "місце"}
+PASS  place #3: «зміни місце лікаря на Фрайбург» -> {"tool": "cannot_do", "what": "місце"}
+PASS  move #1: «перенеси лікаря на завтра» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар"}
+PASS  move #2: «перенеси лікаря на завтра» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар"}
+PASS  move #3: «перенеси лікаря на завтра» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "лікар"}
+PASS  time #1: «зміни час лікаря на 11» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-02T11:00"}
+PASS  time #2: «зміни час лікаря на 11» -> {"tool": "calendar_edit", "new_start_local": "2026-12-02T11:00", "title": "лікар"}
+PASS  time #3: «зміни час лікаря на 11» -> {"tool": "calendar_edit", "title": "лікар", "new_start_local": "2026-12-02T11:00"}
+PASS  rename #1: «перейменуй лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  rename #2: «перейменуй лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  rename #3: «перейменуй лікаря на стоматолог» -> {"tool": "rename", "title": "лікар", "new_title": "стоматолог"}
+PASS  rename-change #1: «зміни назву лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  rename-change #2: «зміни назву лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "лікар"}
+PASS  rename-change #3: «зміни назву лікаря на стоматолог» -> {"tool": "rename", "new_title": "стоматолог", "title": "Лікар"}
+PASS  append #1: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  append #2: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "append": "взяти аналізи", "title": "лікар"}
+PASS  append #3: «допиши до лікаря взяти аналізи» -> {"tool": "rename", "title": "лікар", "append": "взяти аналізи"}
+PASS  add-task #1: «додай задачу купити хліб» -> {"tool": "tasks_add"}
+PASS  add-task #2: «додай задачу купити хліб» -> {"tool": "tasks_add"}
+PASS  add-task #3: «додай задачу купити хліб» -> {"tool": "tasks_add"}
+PASS  delete #1: «видали лікаря» -> {"tool": "calendar_delete", "title": "Лікар"}
+PASS  delete #2: «видали лікаря» -> {"tool": "calendar_delete", "title": "Лікар"}
+PASS  delete #3: «видали лікаря» -> {"tool": "calendar_delete", "title": "лікар"}
+PASS  help #1: «що ти вмієш?» -> {"tool": "help"}
+PASS  help #2: «що ти вмієш?» -> {"tool": "help"}
+PASS  help #3: «що ти вмієш?» -> {"tool": "help"}
+PASS  unclear #1: «ну воно якось так» -> None
+PASS  unclear #2: «ну воно якось так» -> None
+PASS  unclear #3: «ну воно якось так» -> None
+PASS  guest-add #1: «додай учасника Ганну до лікаря» -> {"tool": "cannot_do", "what": "учасника"}
+PASS  guest-add #2: «додай учасника Ганну до лікаря» -> {"tool": "cannot_do", "what": "учасника"}
+PASS  guest-add #3: «додай учасника Ганну до лікаря» -> {"tool": "cannot_do", "what": "додати учасника Ганну"}
+PASS  task-move #1: «перенеси задачу купити хліб на завтра» -> {"tool": "tasks_edit", "title": "купити хліб", "new_day": "2026-12-03"}
+PASS  task-move #2: «перенеси задачу купити хліб на завтра» -> {"tool": "tasks_edit", "new_day": "2026-12-03", "title": "купити хліб"}
+PASS  task-move #3: «перенеси задачу купити хліб на завтра» -> {"tool": "tasks_edit", "new_day": "2026-12-03", "title": "купити хліб"}
+PASS  task-done #1: «познач купити хліб виконаною» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  task-done #2: «познач купити хліб виконаною» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  task-done #3: «познач купити хліб виконаною» -> {"tool": "tasks_complete", "title": "купити хліб"}
+PASS  add-to #1: «додай до Prep Codecentric нотатки» -> {"tool": "rename", "title": "Prep Codecentric", "append": "нотатки"}
+PASS  add-to #2: «додай до Prep Codecentric нотатки» -> {"tool": "rename", "append": "нотатки", "title": "Prep Codecentric"}
+PASS  add-to #3: «додай до Prep Codecentric нотатки» -> {"tool": "rename", "append": "нотатки", "title": "Prep Codecentric"}
+PASS  add-to-text #1: «додай до Sam read doc розказати Сему» -> {"tool": "rename", "title": "Sam read doc", "append": "розказати Сему"}
+PASS  add-to-text #2: «додай до Sam read doc розказати Сему» -> {"tool": "rename", "title": "Sam read doc", "append": "розказати Сему"}
+PASS  add-to-text #3: «додай до Sam read doc розказати Сему» -> {"tool": "rename", "append": "розказати Сему", "title": "Sam read doc"}
+PASS  task-repeat #1: «нехай задача купити хліб повторюється щотижня» -> {"tool": "cannot_do", "what": "повторення щотижня"}
+PASS  task-repeat #2: «нехай задача купити хліб повторюється щотижня» -> {"tool": "cannot_do", "what": "повторення щотижня"}
+PASS  task-repeat #3: «нехай задача купити хліб повторюється щотижня» -> {"tool": "cannot_do", "what": "повторення щотижня"}
+SPIKE PASSED

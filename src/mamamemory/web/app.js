@@ -15,6 +15,7 @@ import { buildDocument, openDocument } from "/documents.js";
 import { createRecorder } from "/recorder.js";
 import { initial, on, statusOf } from "/voice_state.js";
 import { initialFacts, kindOf, next } from "/screen_state.js";
+import { OFFLINE, createExpiry, offlineUnder } from "/narrow.js";
 import {
   applyRedraw,
   oneAtATime,
@@ -91,13 +92,50 @@ async function message(text, replyTo) {
     );
   } catch {
     emit({ type: "offline" });
-    answer = NOT_SENT;
+    answer = { ...NOT_SENT, offline: true };
   } finally {
     setBusy(cards, false);
   }
   emit({ type: "request_end" });
   render();
   return answer;
+}
+
+// rename-narrow-name (Seam 5): вужче питання живе 10 хвилин від показу — сіріє вчасно, також після фону.
+const expiry = createExpiry({
+  clock: () => Date.now(),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (timer) => clearTimeout(timer),
+  onExpire: (id) => {
+    retirePrevious();
+    if (lastReplyTo && lastReplyTo.id === id) lastReplyTo = null;
+    voice = on(voice, { type: "expired", id }).state;
+  },
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") expiry.check();
+});
+
+/** Фраза під живим вужчим питанням: його кнопки не сіріють на «моє» — лише на відповідь сервера (AC-62);
+ *  повертає їх для `release`, інакше null. */
+function holdNarrow(replyTo) {
+  if (!replyTo || expiry.live() !== replyTo.id) return null;
+  const kept = previousButtons;
+  previousButtons = [];
+  return kept;
+}
+
+function release(kept) {
+  if (kept !== null) previousButtons = kept;
+}
+
+/** Відповідь на фразу: без інтернету під живим вужчим питанням — питання з кнопками лишається (AC-62). */
+function answered(replyTo, answer) {
+  if (offlineUnder(expiry, replyTo, answer)) {
+    renderText(OFFLINE);
+    return;
+  }
+  show(answer);
 }
 
 /** Мамине повідомлення в розмові (dialog): абзац праворуч, без 🔊; очікуване питання й голос не змінює. */
@@ -127,12 +165,13 @@ function renderMine(text) {
   conversation.append(item);
 }
 
-/** Лише абзац і 🔊 — без змін очікуваного питання (гайд кнопкою, calm-open). */
-function renderText(text) {
+/** Лише абзац і 🔊 — без змін очікуваного питання (гайд кнопкою, calm-open); `questionId` — вужче питання,
+ *  під яким 🔊 несе його id (rename-narrow-name). */
+function renderText(text, questionId = null) {
   const item = document.createElement("p");
   item.textContent = text;
   conversation.append(item);
-  if (text) conversation.append(speakButton(text));
+  if (text) conversation.append(speakButton(text, questionId));
 }
 
 /** Елемент для `buildCard`: тег, клас, текст лише через `textContent`. */
@@ -171,6 +210,7 @@ function show(reply) {
   retirePrevious();
   // Збій надсилання (`NOT_SENT`) свою подію вже дав — `offline` чи `http_failed`; відповіді сервера тут немає.
   if (!reply.failed) emit({ type: "reply", reply });
+  if (!reply.failed) expiry.shown(reply);
   let rows = [];
   if (reply.card) {
     const card = buildCard(reply.card, make);
@@ -180,7 +220,7 @@ function show(reply) {
     conversation.append(spoken);
     register(cards, card, spoken, reply.card.source, pressRow);
   } else {
-    renderText(reply.text);
+    renderText(reply.text, typeof reply.question?.expires_in_s === "number" ? reply.question.id : null);
   }
   applyRedraw(cards, reply.redraw, { buildCard, make, speakButton });
   if (Array.isArray(reply.documents) && !reply.question) {
@@ -248,6 +288,11 @@ function revive(proposal) {
 
 /** Відповідь на натиск: збій — лише текст (кнопки знову ввімкнені, очікуване питання те саме); інакше — `show`. */
 async function pressed(press, target, questionText) {
+  if (target.label === "Скасувати" && target.url === "/api/action/answer") {
+    // J-2 13b: як натиск у картці — зупинити 🔊, відкинути готовий текст і запис.
+    stopReading();
+    dispatch({ type: "cancel" });
+  }
   emit({ type: "execute_start" });
   // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
   if (target.label === "так") status.textContent = pendingText(questionText || "");
@@ -310,7 +355,7 @@ function pressRow(row) {
 const play = makePlay(Audio, URL);
 
 /** «🔊» біля відповіді: озвучує її на натиск; під час озвучення — «⏹», натиск зупиняє (C4: лише на прохання). */
-function speakButton(text) {
+function speakButton(text, questionId = null) {
   const element = document.createElement("button");
   element.setAttribute("aria-label", "прочитай");
   let button = initialButton();
@@ -332,7 +377,8 @@ function speakButton(text) {
     controller = new AbortController();
     const current = controller;
     reading(() => current.abort());
-    const failed = await speak(fetch, play, text, controller.signal);
+    const options = questionId ? { questionId, onReached: () => expiry.spoke(questionId, true) } : {};
+    const failed = await speak(fetch, play, text, controller.signal, options);
     reading(null);
     if (failed) status.textContent = failed;
     dispatch("finished");
@@ -344,8 +390,10 @@ function speakButton(text) {
 /** Надсилає текст мами з `reply_to` останньої відповіді на екрані. */
 export async function send(text) {
   const reply_to = lastReplyTo;
+  const kept = holdNarrow(reply_to);
   renderMine(mineText("said", text));
-  show(await message(text, reply_to));
+  release(kept);
+  answered(reply_to, await message(text, reply_to));
 }
 
 // ------------------------------------------------------------------ голос (S2)
@@ -417,13 +465,15 @@ function dispatch(event) {
   render();
   for (const action of out.actions) {
     if (action.do === "start_recording") recorder.start();
-    if (action.do === "stop_and_transcribe") recorder.stop();
+    if (action.do === "stop_and_transcribe" || action.do === "stop_recording") recorder.stop();
     if (action.do === "show_draft") draft.textContent = action.text;
     if (action.do === "show_error") draft.textContent = action.error;
     if (action.do === "send_message") {
       draft.textContent = "";
+      const kept = holdNarrow(action.reply_to);
       renderMine(mineText("said", action.text));
-      message(action.text, action.reply_to).then(show);
+      release(kept);
+      message(action.text, action.reply_to).then((answer) => answered(action.reply_to, answer));
     }
   }
 }

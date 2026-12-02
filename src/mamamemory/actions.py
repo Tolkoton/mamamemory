@@ -165,7 +165,7 @@ def _answer_claimed(
 ) -> Reply | None:
     """Відповідь на захоплену пропозицію (action-ui): усі записи — через `_Guarded`."""
     if proposal["kind"] == RENAME:
-        return _answer_rename(session, proposal, said, store=store, calendar=calendar)
+        return _answer_rename(session, proposal, said, store=store, calendar=calendar, now=now, ai=ai)
     if proposal["kind"] in EDIT_KINDS:
         return _answer_edit(session, proposal, said, store=store, calendar=calendar, now=now, ai=ai)
     words = matching.normal(said)
@@ -364,6 +364,8 @@ def propose_edit(
 def labels(session: Session, store: Store) -> list[str]:
     """Мітки кнопок поточного кроку «котрий?» (для `POST /api/action/answer`)."""
     proposal = store.get(session.account_id, ACTION_PATH)
+    if proposal is not None and proposal.get("kind") == RENAME and proposal.get("stage") in NARROW:
+        return [CANCEL]
     if (
         proposal is None
         or proposal.get("kind") not in (*EDIT_KINDS, RENAME)
@@ -763,9 +765,10 @@ def propose_rename(
     *,
     choice: Literal["days", "rows"] | None = None,
     missed: str = "",
+    ask: Literal["append", "new_title"] | None = None,
 ) -> Reply:
     """Пропозиція зміни назви (J-2 1l): кілька — «Котрий …?»; одна — «Змінити назву «…» на «…»?» з назвою з
-    Google на момент питання (виконає `answer`)."""
+    Google на момент питання (виконає `answer`); без тексту з `ask` — вужче питання (rename-narrow-name)."""
     proposal = {
         "id": uuid.uuid4().hex,
         "kind": RENAME,
@@ -779,6 +782,7 @@ def propose_rename(
         "repeats": 0,
         "created": context.now.isoformat(),
         "choice": choice,
+        "ask": ask,
     }
     print(json.dumps({"event": "action", "kind": RENAME, "count": len(items)}))
     zone = context.calendar.timezone()
@@ -786,8 +790,9 @@ def propose_rename(
     if len(items) > 1:
         return _save_edit(context.session, context.store, proposal, zone, prefix=prefix)
     return _rename_confirm(
-        context.session, context.store, context.calendar, proposal | {"chosen": 0}, zone, prefix=prefix
-    )
+        context.session, context.store, context.calendar, proposal | {"chosen": 0}, zone, prefix=prefix,
+        now=context.now,
+    )  # fmt: skip
 
 
 def renamed_title(old: str, append: str | None, new_title: str | None) -> str:
@@ -823,9 +828,10 @@ def _rename_confirm(
     zone: str,
     *,
     prefix: str = "",
+    now: datetime | None = None,
 ) -> Reply:
-    """Питання «Змінити назву …?» з назвою з Google зараз (`items[chosen].title` — вона ж); предмета немає —
-    «Вже немає …» / «Вже виконано …», пропозиції немає."""
+    """Питання «Змінити назву …?» з назвою з Google зараз (`items[chosen].title` — вона ж); без тексту — вужче
+    питання (rename-narrow-name); предмета немає — «Вже немає …» / «Вже виконано …», пропозиції немає."""
     chosen = proposal["chosen"]
     item = proposal["items"][chosen]
     current = _current(calendar, item)
@@ -835,17 +841,29 @@ def _rename_confirm(
     title, recurring = current
     items = [*proposal["items"]]
     items[chosen] = item | {"title": title, "recurring": recurring}
+    no_text = not proposal.get("append") and not proposal.get("new_title")
+    if no_text and proposal.get("ask") and now is not None:
+        return _ask_narrow(session, store, proposal | {"items": items}, zone, now, prefix=prefix)
     confirm = proposal | {"items": items, "stage": "confirm", "repeats": 0}
     return _save_edit(session, store, confirm, zone, prefix=prefix)
 
 
 def _answer_rename(
-    session: Session, proposal: dict[str, Any], said: str, *, store: Store, calendar: GoogleWork
+    session: Session,
+    proposal: dict[str, Any],
+    said: str,
+    *,
+    store: Store,
+    calendar: GoogleWork,
+    now: datetime,
+    ai: Any = None,
 ) -> Reply | None:
     """Відповідь на питання зміни назви: «так» — перечитати й записати (Q5); «ні, допиши Z» / «ні, перейменуй
     на Y» — нове питання про той самий предмет (Q3); NO — «Добре, нічого не змінюю.»; перепитує — те саме;
     інше — пропозиція знята, `None`."""
     zone = proposal.get("zone") or calendar.timezone()
+    if proposal["stage"] in NARROW:
+        return _answer_narrow(session, store, calendar, proposal, said, zone, now, ai)
     words = matching.normal(said)
     if words in NO:
         return _end(session, store)
@@ -859,7 +877,7 @@ def _answer_rename(
             return None
         if len(picked) != 1:
             return _repeat(session, store, proposal, zone)
-        return _rename_confirm(session, store, calendar, proposal | {"chosen": picked[0]}, zone)
+        return _rename_confirm(session, store, calendar, proposal | {"chosen": picked[0]}, zone, now=now)
     if words in YES:
         return _execute_rename(session, store, proposal, calendar, zone)
     appended, renamed = NO_APPEND.match(said), NO_RENAME.match(said)
@@ -905,3 +923,183 @@ def _execute_rename(
     if item.get("day_label"):
         return Reply((RENAMED_ONCE_DAY if item.get("recurring") else RENAMED_DAY).format(_day_of(item), new))
     return Reply((RENAMED_ONCE if item.get("recurring") else RENAMED).format(new))
+
+
+# ------------------------------------------------------------------ вужче питання (f11 rename-narrow-name)
+
+NARROW = ("rename_text", "rename_name")
+ASK_APPEND = "Що дописати до «{}»?"
+ASK_NEW_NAME = "Скажіть нову назву для «{}»."
+EXAMPLE_APPEND = " Наприклад: «розказати Сему»."
+EXAMPLE_NAME = " Наприклад: «Купити картоплю»."
+LIVE_S = 600  # J-2 S18: 10 хвилин від останнього показу (власник 2026-11-23)
+CANCEL = "Скасувати"
+
+
+def _ask_narrow(
+    session: Session,
+    store: Store,
+    proposal: dict[str, Any],
+    zone: str,
+    now: datetime,
+    *,
+    prefix: str = "",
+    again: bool = False,
+) -> Reply:
+    """Записати вужче питання (`rename_text` / `rename_name`) з `shown_at` цього показу й поставити його;
+    перепитане — той самий id, з прикладом."""
+    stage = "rename_text" if proposal["ask"] == "append" else "rename_name"
+    grow = 1 if proposal.get("asked") and not again else 0
+    saved = proposal | {
+        "stage": stage,
+        "step": proposal["step"] + grow,
+        "asked": True,
+        "zone": zone,
+        "shown_at": now.isoformat(),
+    }
+    store.set(session.account_id, ACTION_PATH, saved)
+    return _narrow_question(saved, prefix=prefix, again=again)
+
+
+def _narrow_question(proposal: dict[str, Any], *, prefix: str = "", again: bool = False) -> Reply:
+    title = proposal["items"][proposal["chosen"]]["title"]
+    if proposal["stage"] == "rename_text":
+        asked = ASK_APPEND.format(title) + (EXAMPLE_APPEND if again else "")
+    else:
+        asked = ASK_NEW_NAME.format(title) + (EXAMPLE_NAME if again else "")
+    question = Question("action", _element_id(proposal), None, expires_in_s=LIVE_S)
+    return Reply(_join(prefix, asked), question, choices=[CANCEL])
+
+
+STOP = NO | {"нічого", "скасуй", "відміни", "скасувати"}
+AGAIN = REPEAT | {"так", "да", "добре", "повторіть", "ще раз", "не почула", "що ви сказали"}
+PARSE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"kind": {"type": "string", "enum": ["text", "other"]}},
+    "required": ["kind"],
+}
+
+
+def parse_answer(stage: str, text: str, item: dict[str, Any], now: datetime, *, ai: Any) -> dict[str, Any]:
+    """Відповідь під вужчим питанням (контракт f9 `(stage, text, item, now) → {kind…}`): стоп- і
+    перепитувальні слова — кодом; решта — один вузький виклик: текст для назви чи нове (`other`)."""
+    words = matching.normal(text)
+    if words in STOP:
+        return {"kind": "stop"}
+    if words in AGAIN:
+        return {"kind": "repeat"}
+    kind = _classify(stage, text, item, ai)
+    return {"kind": "other"} if kind == "other" else _as_text(text)
+
+
+def _as_text(text: str) -> dict[str, Any]:
+    """Відповідь як текст назви без вставних звуків; нічого не лишилось — перепитати."""
+    clean = _without_fillers(text)
+    return {"kind": "text", "text": clean} if clean else {"kind": "repeat"}
+
+
+FILLERS = frozenset({"е", "е-е", "ее", "еее", "ем", "м-м", "мм", "ну"})
+MARKS = ",.…?!"
+
+
+def _without_fillers(text: str) -> str:
+    """Вставні звуки (J-2 1l) з початку й кінця фрази разом з розділовими знаками біля них, на сирому тексті
+    (регістр і знаки всередині — як сказано); одна кінцева крапка речення — геть."""
+    words = text.split()
+    while words and _is_filler(words[0]):
+        words.pop(0)
+        while words and not words[0].strip(MARKS):  # окремі «…», «...», «,» після звуку йдуть з ним
+            words.pop(0)
+    while words and _is_filler(words[-1]):
+        words.pop()
+        while words and not words[-1].strip(MARKS):
+            words.pop()
+        if words:
+            words[-1] = words[-1].rstrip(MARKS)
+    found = " ".join(words)
+    return found[:-1] if found.endswith(".") and not found.endswith("..") else found
+
+
+def _is_filler(word: str) -> bool:
+    return word.strip(MARKS).casefold() in FILLERS
+
+
+def _classify(stage: str, text: str, item: dict[str, Any], ai: Any) -> str:
+    """`text` чи `other`; збій виклику — `text` (без «так» нічого не записано, Q3), у журнал лише тип (C1)."""
+    try:
+        found = ai.generate_json("parse_rename", _parse_prompt(stage, item["title"], text), PARSE_SCHEMA)
+    except Exception as exc:
+        return _parse_failed(type(exc).__name__)
+    kind = found.get("kind")
+    return kind if kind in ("text", "other") else _parse_failed("BadAnswer")
+
+
+def _parse_failed(error: str) -> str:
+    print(json.dumps({"event": "error", "kind": "ParseRenameFailed", "error": error}))
+    return "text"
+
+
+def _parse_prompt(stage: str, title: str, text: str) -> str:
+    """Підказка спайку P-RENAME-CLASSIFY дослівно (`poc/spike_rename_classify.py`)."""
+    asked = (ASK_APPEND if stage == "rename_text" else ASK_NEW_NAME).format(title)
+    what = "текст, який допишуть у кінець назви" if stage == "rename_text" else "нова назва"
+    return (
+        f"Застосунок спитав людину: «{asked}». Вона відповіла: «{text}».\n"
+        f"text — відповідь і є {what}: будь-які слова, зокрема дія про людину («розказати Сему», «подзвонити "
+        "Вользі»), предмет чи нотатка — без дня й без часу.\n"
+        "other — це не відповідь, а нове: питання («які в мене задачі?», «що в мене сьогодні?»), команда "
+        "застосунку («видали …», «перенеси …», «познач …», «зміни …», «додай задачу …», «запиши …») чи фраза "
+        "з днем або часом («Подзвонити Вольфу завтра», «о 15:00 зустріч з Феліксом»).\n"
+        "Поверни лише kind."
+    )
+
+
+def _answer_narrow(
+    session: Session,
+    store: Store,
+    calendar: GoogleWork,
+    proposal: dict[str, Any],
+    said: str,
+    zone: str,
+    now: datetime,
+    ai: Any,
+) -> Reply | None:
+    """Відповідь під вужчим питанням (J-2 S18): стоп — «Добре, нічого не змінюю.»; текст — питання S1
+    «Змінити назву …?»; 10 хвилин від останнього показу минули — питання вже не діє, фраза нова (`None`)."""
+    if _expired(proposal, now):
+        store.delete(session.account_id, ACTION_PATH)
+        return None
+    item = proposal["items"][proposal["chosen"]]
+    found = parse_answer(proposal["stage"], said, item, now, ai=ai)
+    if found["kind"] == "stop":
+        return _end(session, store)
+    if found["kind"] == "repeat":
+        return _ask_narrow(session, store, proposal, zone, now, again=True)
+    if found["kind"] == "other":
+        store.delete(session.account_id, ACTION_PATH)
+        return None
+    field = "append" if proposal["stage"] == "rename_text" else "new_title"
+    with_text = proposal | {field: found.get("text"), "ask": None}
+    return _rename_confirm(session, store, calendar, with_text, zone, now=now)
+
+
+def _expired(proposal: dict[str, Any], now: datetime) -> bool:
+    return (now - datetime.fromisoformat(proposal["shown_at"])).total_seconds() >= LIVE_S
+
+
+def touch(session: Session, store: Store, question_id: str, now: datetime) -> None:
+    """🔊 під вужчим питанням — новий показ (`shown_at = now`), лише коли це поточне питання й воно ще живе;
+    інакше нічого (rename-narrow-name Seam 4)."""
+
+    def moved(found: dict[str, Any] | None) -> dict[str, Any] | None:
+        if (
+            found is None
+            or found.get("kind") != RENAME
+            or found.get("stage") not in NARROW
+            or _element_id(found) != question_id
+            or _expired(found, now)
+        ):
+            return None
+        return found | {"shown_at": now.isoformat()}
+
+    store.transact(session.account_id, ACTION_PATH, moved)

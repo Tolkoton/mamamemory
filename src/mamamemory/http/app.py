@@ -155,6 +155,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/dialog.js", _script("dialog.js"), methods=["GET"])
     app.add_api_route("/card.js", _script("card.js"), methods=["GET"])
     app.add_api_route("/stale.js", _script("stale.js"), methods=["GET"])
+    app.add_api_route("/narrow.js", _script("narrow.js"), methods=["GET"])
     app.add_api_route("/shown_cards.js", _script("shown_cards.js"), methods=["GET"])
     app.add_api_route("/documents.js", _script("documents.js"), methods=["GET"])
     app.add_api_route("/api/files/{material_id}", _file, methods=["GET", "HEAD"])
@@ -706,6 +707,9 @@ async def _speak(request: Request) -> Response:
     chunks = _speak_parts(body)
     if chunks is None:
         return JSONResponse({"error": FAILED_SPEAK}, status_code=400)
+    if isinstance(body.get("question_id"), str):
+        # rename-narrow-name Seam 4: 🔊 під живим вужчим питанням — 10 хвилин від цього показу
+        await run_in_threadpool(actions.touch, session, state.store, body["question_id"], started)
     found, part = chunks
     try:
         if state.speaker is None:
@@ -826,6 +830,8 @@ def _reply_json(reply: Reply) -> dict[str, Any]:
     """`Reply` як JSON; `choices` — лише під уточненням (clarify), щоб решта відповідей лишилась як була."""
     data = dataclasses.asdict(reply)
     data.pop("stale_row", None)
+    if data.get("question") is not None and data["question"].get("expires_in_s") is None:
+        data["question"].pop("expires_in_s", None)
     if data.get("redraw") is None:
         data.pop("redraw", None)
     if data.get("choices") is None:
