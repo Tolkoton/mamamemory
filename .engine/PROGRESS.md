@@ -1012,6 +1012,8 @@
 
 ## Slice назвати справу часом з картки тижня чи дня — name-by-time (CODE COMPLETE — SMOKE PENDING)
 
+- Викладка: разом із cannot-do, коміт d8b9563, запит Сонькові `~/sonko/requests/2026-12-02-mamamemory-name-by-time-cannot-do-deploy.md` (тег `cannot-d8b9563`, смоук `scripts/smoke_name_by_time.py`).
+
 - Контракт `.engine/slices/name-by-time.md`, запечатано 2026-12-02 (f11 S2, залежить від rename-core). «допиши до
   таски на 16:00 …» під карткою тижня, «На завтра», учорашньої «На сьогодні»; вибір із двох днів чи рядків; «У
   <день> о <час> нічого немає.»; тексти «Не бачу вище плану …», «У плані вище о … нічого немає»; видалена подія.
@@ -1023,6 +1025,8 @@
   2/3 проти c4ccbcc — шум, escalations.md). Смоук `scripts/smoke_name_by_time.py` — у наступній викладці (Сонько).
 
 ## Slice «Цього я ще не вмію» — cannot-do (CODE COMPLETE — SMOKE PENDING)
+
+- Викладка: коміт d8b9563 (ADR-0010), запит Сонькові `~/sonko/requests/2026-12-02-mamamemory-name-by-time-cannot-do-deploy.md` (тег `cannot-d8b9563`, смоук `scripts/smoke_cannot_do.py`). Пункт (b): catch-up контрактних тестів — зараз (tester); інтеграція й journey — до закриття фічі.
 
 - Контракт `.engine/slices/cannot-do.md`, запечатано 2026-12-02 (f11 S4, залежить від rename-core): інструмент
   циклу `cannot_do` і маршрут `edit` без живого плану → «Цього я ще не вмію. Можу перенести, змінити назву,
