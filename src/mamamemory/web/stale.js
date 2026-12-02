@@ -12,9 +12,11 @@ const ACTIONS = [
 export function pendingText(questionText) {
   // Пропозиція плану («… Записати?», plan-edit-exits AC-3) — раніше за дієслова в назвах задач.
   if (questionText.trim().endsWith("Записати?")) return "Записую…";
+  // Дієслово питання — не всередині назви в «…» (rename-core: «Котрий «Змінити масло»?» — не «Змінюю…»).
+  const outside = questionText.replace(/«[^«»]*(«[^«»]*»[^«»]*)*»/g, (quoted) => " ".repeat(quoted.length));
   let found = null;
   for (const [verb, doing] of ACTIONS) {
-    const at = questionText.indexOf(verb);
+    const at = outside.indexOf(verb);
     if (at !== -1 && (found === null || at < found.at)) found = { at, doing };
   }
   return found ? found.doing : "Зачекайте…";

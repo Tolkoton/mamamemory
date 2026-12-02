@@ -380,19 +380,40 @@ def _row_at(context: ToolContext, at_time: str, day: str, tz: ZoneInfo) -> str |
     today = context.now.astimezone(tz).date()
     if day and day != today.isoformat():
         return None
-    card = next((e["card"] for e in reversed(context.exchanges) if isinstance(e.get("card"), dict)), None)
-    if card is None or card["source"].get("title") != schedule.HEADERS["today"]:
+    card = next(
+        (
+            e["card"]
+            for e in reversed(context.exchanges[-3:])
+            if isinstance(e, dict) and isinstance(e.get("card"), dict)
+        ),
+        None,
+    )
+    rows = _card_rows(card)
+    source = card.get("source") if isinstance(card, dict) else None
+    if rows is None or not isinstance(source, dict) or source.get("title") != schedule.HEADERS["today"]:
         return None
     try:
-        shown = datetime.fromisoformat(str(card["source"].get("start"))).astimezone(tz).date()
+        shown = datetime.fromisoformat(str(source.get("start"))).astimezone(tz).date()
     except ValueError:
         return None
     if shown != today:
         return None
-    rows = [
-        r for s in card["sections"] for r in s.get("rows", []) if r.get("time") == at_time and r.get("row_id")
-    ]
-    return str(rows[0]["row_id"]) if len(rows) == 1 else None
+    at = [r for r in rows if r.get("time") == at_time]
+    return str(at[0]["row_id"]) if len(at) == 1 and at[0].get("row_id") else None
+
+
+def _card_rows(card: Any) -> list[dict[str, Any]] | None:
+    """Рядки картки форми rename-core (розділи зі списками рядків-словників); інакше `None`."""
+    sections = card.get("sections") if isinstance(card, dict) else None
+    if not isinstance(sections, list):
+        return None
+    rows: list[dict[str, Any]] = []
+    for section in sections:
+        found = section.get("rows") if isinstance(section, dict) else None
+        if not isinstance(found, list) or not all(isinstance(r, dict) for r in found):
+            return None
+        rows += found
+    return rows
 
 
 rename = Tool(
