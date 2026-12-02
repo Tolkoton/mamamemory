@@ -119,7 +119,7 @@ def main() -> int:
     if hour is None:
         print("NO FREE HOUR")
         return 2
-    title = f"перевірка дня {sha7}"
+    title = f"Перевірка дня {sha7}"  # the app capitalises titles
     for day in (tuesday, thursday):
         _settle(smoke, smoke.say(f"додай подію {title} {day.day} {MONTHS[day.month - 1]} о {hour}:00"))
     rows = _week(smoke)

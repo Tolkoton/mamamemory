@@ -101,7 +101,7 @@ def main() -> int:
     if hour is None:
         print("NO FREE HOUR")
         return 2
-    title = f"перевірка вміння {sha7}"
+    title = f"Перевірка вміння {sha7}"  # the app capitalises titles
     _settle(smoke, smoke.say(f"додай подію {title} {day.day} {MONTHS[day.month - 1]} о {hour}:00"))
     smoke.check(_at(_tomorrow(smoke), hour) == [title], f"one row at {hour}:00 with the title")
     if smoke.failures:
