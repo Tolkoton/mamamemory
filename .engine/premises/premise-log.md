@@ -80,3 +80,12 @@ fields.)
 | P-NO-NAME | Цикл на Flash 3.8 на «витри», «видали», «зміни», «познач» без назви й без «це» кличе `tasks_*` з порожньою назвою чи не кличе нічого — сервер це розпізнає й питає «Яку задачу?» | feature:f9-buttons (S6) | `unverified` — проба до контракту S6, випадки посіву eval |
 | P-BACKGROUND | Android Chrome (PWA) дає `visibilitychange` при поверненні з фону; таймери у фоні гальмуються — сіре після повернення рахується від часу показу, не від таймера | feature:f9-buttons (S7) | `untested — common knowledge` (документація Page Visibility) |
 | P-EVENT-FROM-TASK | `insert_event` + `complete_task(origin)` ставить задачу в календар і закриває її в Tasks (F2) | feature:f9-buttons (S5) | `verified` 2026-11-25 — код `planning/__init__.py:1083, 1104` (Explore) |
+
+## P-LOOP-RENAME — feature:f11-rename, slice:rename-core — verified 2026-12-02
+Модель циклу (gemini-3.8-flash, low) викликає `rename` для фраз власника (час із картки дня, назва, «це», «додай до …»), «додай задачу X» лишається `tasks_add`, перенос і видалення — свої. Доказ: `poc/spike_rename.py`, `.engine/artifacts/spikes/rename-core-loop-2026-12-02.txt` — 33/33.
+
+## P-PATCH-EVENT — feature:f11-rename — untested (documented) 2026-12-02 — перевірка: картка проходу J-2 після викладки rename-core
+`PATCH events/{id}` з `summary` міняє назву лише цієї події / входження. Той самий PATCH за id входження вже в робочому `move_event`. Перевірка — картка проходу власника J-2 після викладки rename-core (звичайна подія і входження повторюваної); автоматичного смоуку на справжньому Google немає.
+
+## P-CARD-TIME — feature:f11-rename — design commitment 2026-12-02 (перевіряють Seam 2 / I4 rename-core)
+Обмін `recent` зберігатиме картку агенди (source, рядки з time, title, row_id) без обрізання; перевіряє контракт rename-core.

@@ -124,6 +124,11 @@
   shown_at}` у `actions/current`; «так» → `patch_event` / `patch_task(title=)`; звіт — за `via`.
 - S1 → S2: `exchange.card = {source: {kind, start, end, title}, sections: [{heading, rows: [{time, title, row_id}]}]}`
   у `recent` (без обрізання).
+- Поправка S1 (контракт rename-core, 2026-12-02): `propose_rename(context, items, new_title | None, append | None,
+  via)`; пропозиція дістає `append`, `step`, `repeats`, `zone`, предмет — `end?`, `due?`; `shown_at` — S3a;
+  «ні, допиши Z» / «ні, дописати Z» / «ні, додай до назви Z» / «ні, перейменуй на Y» / «ні, зміни назву на Y» під
+  живим питанням розбирає код S1 (спайк: у цикл губиться 2 з 3); «ні, на …» (перенос, J-2 5a) і «ні, додай Z» (нова
+  задача, J-2 1l) — пропозиція знімається, фраза йде в цикл.
 - S1 → redraw-all: `event_changes` `("patch_event", id, {title})`; `overlaid_events` і `stale_record` застосовують
   `title`.
 - S2 → S3b: `resolve_by_time(card, at_time, day, now, tz) -> Item | Choice(kind: "days" | "rows", options) |

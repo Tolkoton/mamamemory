@@ -983,3 +983,11 @@
   `plan_answer` 33/35: провали — залишок Q7 `s2-declined-same-matter-two-rows` і `unclear-whatever` S1, підказки S4 не
   чіпав; нові `s4-…` — 3/3); на тегу `content-255f591` смоуки S4, S2, S1 — SMOKE PASSED з першого разу; робочий —
   `mamamemory-00074-gxs` на 100%; `smoke_access_shell.py` PASSED, `WALKER_TOKEN` — 0.
+
+## Slice змінити назву голосом — rename-core (SEALED 2026-12-02)
+
+- Фіча f11-rename, S1, TRACER BULLET. Рамку затвердив власник 2026-12-02 «1 так, 2 так, 3 так.»; J-2 v5.
+- Контракт `.engine/slices/rename-core.md`: п'ять фаз з критиком (по три кола), чотири холодні читачі (REVISE ×3 —
+  проба «ні, допиши Z»: за часом модель мовчить 2 з 3 → цей шаблон розбирає код; шаблон звужено до дієслів J-2 1l;
+  поправка в f11), PASS, печатка.
+- Спайки: `poc/spike_rename.py` — 33/33, картка «На завтра» 3/3, «ні, допиши Z» 4/6.

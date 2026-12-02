@@ -1,0 +1,4 @@
+PASS  tomorrow-card #1: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "append": "розказати Сему", "at_time": "16:00"}
+PASS  tomorrow-card #2: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "at_time": "16:00", "append": "розказати Сему"}
+PASS  tomorrow-card #3: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "append": "розказати Сему", "at_time": "16:00"}
+SPIKE PASSED

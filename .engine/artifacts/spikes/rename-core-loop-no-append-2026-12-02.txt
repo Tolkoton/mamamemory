@@ -1,0 +1,7 @@
+PASS  no-append-time #1: «ні, допиши подзвонити Лутцу» -> {"tool": "rename", "title": "Sam read doc, esg marking page", "append": "подзвонити Лутцу"}
+FAIL  no-append-time #2: «ні, допиши подзвонити Лутцу» -> None
+FAIL  no-append-time #3: «ні, допиши подзвонити Лутцу» -> None
+PASS  no-append-name #1: «ні, допиши слайди» -> {"tool": "rename", "append": "слайди", "title": "Prep Codecentric"}
+PASS  no-append-name #2: «ні, допиши слайди» -> {"tool": "rename", "append": "слайди", "title": "Prep Codecentric"}
+PASS  no-append-name #3: «ні, допиши слайди» -> {"tool": "rename", "title": "Prep Codecentric", "append": "слайди"}
+SPIKE FAILED: 4 of 6

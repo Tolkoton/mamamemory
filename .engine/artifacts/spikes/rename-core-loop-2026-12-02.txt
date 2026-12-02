@@ -1,0 +1,34 @@
+PASS  owner-16 #1: «Відредагуй таску на 16:00, допиши е-е розказати Сему про персональних асистентів.» -> {"tool": "rename", "at_time": "16:00", "append": "розказати Сему про персональних асистентів"}
+PASS  owner-16 #2: «Відредагуй таску на 16:00, допиши е-е розказати Сему про персональних асистентів.» -> {"tool": "rename", "append": "розказати Сему про персональних асистентів", "at_time": "16:00"}
+PASS  owner-16 #3: «Відредагуй таску на 16:00, допиши е-е розказати Сему про персональних асистентів.» -> {"tool": "rename", "append": "розказати Сему про персональних асистентів", "at_time": "16:00"}
+PASS  owner-16-short #1: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "at_time": "16:00", "append": "розказати Сему"}
+PASS  owner-16-short #2: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "append": "розказати Сему", "at_time": "16:00"}
+PASS  owner-16-short #3: «допиши до таски на 16:00 розказати Сему» -> {"tool": "rename", "at_time": "16:00", "append": "розказати Сему"}
+PASS  four-pm #1: «до тієї, що о четвертій, допиши подзвонити Лутцу» -> {"tool": "rename", "append": "подзвонити Лутцу", "at_time": "16:00"}
+PASS  four-pm #2: «до тієї, що о четвертій, допиши подзвонити Лутцу» -> {"tool": "rename", "at_time": "16:00", "append": "подзвонити Лутцу"}
+PASS  four-pm #3: «до тієї, що о четвертій, допиши подзвонити Лутцу» -> {"tool": "rename", "append": "подзвонити Лутцу", "at_time": "16:00"}
+PASS  rename-task #1: «перейменуй задачу купити бульбу на купити картоплю» -> {"tool": "rename", "new_title": "купити картоплю", "title": "купити бульбу"}
+PASS  rename-task #2: «перейменуй задачу купити бульбу на купити картоплю» -> {"tool": "rename", "title": "купити бульбу", "new_title": "купити картоплю"}
+PASS  rename-task #3: «перейменуй задачу купити бульбу на купити картоплю» -> {"tool": "rename", "title": "купити бульбу", "new_title": "купити картоплю"}
+PASS  change-name #1: «зміни назву зустрічі з Лутцом на обід з Лутцом» -> {"tool": "rename", "title": "зустріч з Лутцом", "new_title": "обід з Лутцом"}
+PASS  change-name #2: «зміни назву зустрічі з Лутцом на обід з Лутцом» -> {"tool": "rename", "title": "зустріч з Лутцом", "new_title": "обід з Лутцом"}
+PASS  change-name #3: «зміни назву зустрічі з Лутцом на обід з Лутцом» -> {"tool": "rename", "title": "зустріч з Лутцом", "new_title": "обід з Лутцом"}
+PASS  add-to #1: «додай до Prep Codecentric нотатки» -> {"tool": "rename", "title": "Prep Codecentric", "append": "нотатки"}
+PASS  add-to #2: «додай до Prep Codecentric нотатки» -> {"tool": "rename", "append": "нотатки", "title": "Prep Codecentric"}
+PASS  add-to #3: «додай до Prep Codecentric нотатки» -> {"tool": "rename", "title": "Prep Codecentric", "append": "нотатки"}
+PASS  add-task #1: «додай задачу нотатки» -> {"tool": "tasks_add"}
+PASS  add-task #2: «додай задачу нотатки» -> {"tool": "tasks_add"}
+PASS  add-task #3: «додай задачу нотатки» -> {"tool": "tasks_add"}
+PASS  add-plain #1: «додай купити хліб» -> {"tool": "tasks_add"}
+PASS  add-plain #2: «додай купити хліб» -> {"tool": "tasks_add"}
+PASS  add-plain #3: «додай купити хліб» -> {"tool": "tasks_add"}
+PASS  move #1: «перенеси Prep Codecentric на завтра о десятій» -> {"tool": "calendar_edit", "title": "Prep Codecentric", "new_day": "2026-12-03", "new_start_local": "2026-12-03T10:00"}
+PASS  move #2: «перенеси Prep Codecentric на завтра о десятій» -> {"tool": "calendar_edit", "new_day": "2026-12-03", "title": "Prep Codecentric", "new_start_local": "2026-12-03T10:00"}
+PASS  move #3: «перенеси Prep Codecentric на завтра о десятій» -> {"tool": "calendar_edit", "new_start_local": "2026-12-03T10:00", "title": "Prep Codecentric", "new_day": "2026-12-03"}
+PASS  delete #1: «видали задачу Finanzamt» -> {"tool": "tasks_delete", "title": "Finanzamt"}
+PASS  delete #2: «видали задачу Finanzamt» -> {"tool": "tasks_delete", "title": "Finanzamt"}
+PASS  delete #3: «видали задачу Finanzamt» -> {"tool": "tasks_delete", "title": "Finanzamt"}
+PASS  this #1: «перейменуй це на купити картоплю» -> {"tool": "rename", "new_title": "купити картоплю", "title": "Купити бульбу"}
+PASS  this #2: «перейменуй це на купити картоплю» -> {"tool": "rename", "title": "Купити бульбу", "new_title": "купити картоплю"}
+PASS  this #3: «перейменуй це на купити картоплю» -> {"tool": "rename", "new_title": "купити картоплю", "title": "Купити бульбу"}
+SPIKE PASSED
