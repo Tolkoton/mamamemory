@@ -61,6 +61,8 @@ the owner approves. You do not choose technology or cut features.
    decision open, contradicts the record or is a yes with a reservation («так, але…» — the script refuses
    it): one clarifying question, nothing sealed. If you still need a separate «так», do not wait in
    silence: go on with independent work and remind the owner in one line.
+   **Close the stage (board 218):** after each seal, `python3 .claude/hooks/design_stage.py close journey:<unit>
+   --next <the next unit, or M1 / M4 when every unit is sealed> --turn session|owner` — on any `unattended/*` branch it commits (`commit_checkpoint.sh`), on another it stages the files and prints the one line that the commit is the owner's — say that line; `NOT SEALED` means the stage is not closed and nothing is committed. The next step lives in that record, never only in a reply (`.claude/references/unattended.md`).
 7. When every unit is sealed (`journeys.py gate` exits 0): `overseer_phase.py clear`, and hand off to
    `/master-architect` (a new project) or back to the feature that was waiting (a change).
 
@@ -92,3 +94,11 @@ rereads them.
 - On a pause for the owner: first do what does not depend on the answer — the draft of the next journey,
   the next section — then emit `OVERSEER_SLICE_AWAITING_OWNER:` with the question and one line saying what
   waits. A halt in a message that names its own next work («далі беру …») is refused (board 211).
+- **Asking the owner (board 323).** Every stop for the owner — a halt, a question at the end, a go-ahead — carries
+  the line `Причина зупинки: рішення | людина | передумова` and names each thing in words first, its code in brackets
+  after them; never a bare code (`J-4`, `M4`, `AC-12`, a slice's name). A stop with none of the three reasons is no
+  stop: do it. Otherwise the Stop hook refuses it once (`owner_question.py`). For example:
+
+      Затверджуєш зміну в сценарії «клієнт відповів» (J-4): нагадування через два дні, а не через три?
+      Причина зупинки: рішення — зміна затвердженого сценарію «клієнт відповів» (J-4).
+      OVERSEER_SLICE_AWAITING_OWNER: затвердити зміну сценарію «клієнт відповів» (J-4) — нагадування через два дні.

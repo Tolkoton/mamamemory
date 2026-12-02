@@ -94,9 +94,23 @@ Write the six sections above, including the Mermaid diagram from section 2, to
 [section 6]
 ```
 
+**Close the stage (board 218).** When the owner approves the design: `python3 .claude/hooks/design_stage.py close mvp
+--approved «<the owner's words, verbatim>» --next /plan-slice --turn session .engine/architecture/mvp/$ARGUMENTS.md` — on any `unattended/*` branch it commits (`commit_checkpoint.sh`), on another it stages the files and prints the one line that the commit is the owner's — say that line; `NOT SEALED` means the stage is not closed and nothing is committed. The next step lives in that record, never only in a reply (`.claude/references/unattended.md`).
+
 End your chat reply by naming the next command on this file:
 `/plan-slice $ARGUMENTS` — read `.engine/architecture/mvp/$ARGUMENTS.md` when it asks
 Phase 1's goal/scope/premise questions.
+
+## Asking the owner
+
+**Board 323.** Every stop for the owner — a halt, a question at the end, a go-ahead — carries
+the line `Причина зупинки: рішення | людина | передумова` and names each thing in words first, its code in brackets
+after them; never a bare code (`J-4`, `M4`, `AC-12`, a slice's name). A stop with none of the three reasons is no
+stop: do it. Otherwise the Stop hook refuses it once (`owner_question.py`). For example:
+
+    Затверджуєш зміну в сценарії «клієнт відповів» (J-4): нагадування через два дні, а не через три?
+    Причина зупинки: рішення — зміна затвердженого сценарію «клієнт відповів» (J-4).
+    OVERSEER_SLICE_AWAITING_OWNER: затвердити зміну сценарію «клієнт відповів» (J-4) — нагадування через два дні.
 
 ## Worked example — "track which blog posts drive signups"
 

@@ -5,14 +5,12 @@ is read on demand from `.claude/references/`: `hooks.md` (what each hook does, i
 disabling one, the contract's fingerprint) and `unattended.md` (the mode file, parking in full).
 
 ## Commits are a human checkpoint
-- Never run `git commit` except on the run's own `unattended/<date>` branch, through
-  `.claude/unattended/commit_checkpoint.sh <node>`. On `main`, on any feature branch and when
-  the branch is unknown, `block-dangerous.sh` refuses the commit and it belongs to a human.
-- After a unit of work: `git add <files>`, run lint / type-check / tests, print a one-line
-  summary and a suggested commit message, then continue with the next item. Staged work is a
-  review surface, not a stopping condition.
-- A hook sees the command you type, never one run from inside a script. A script you write
-  must carry the check itself.
+- `git commit` only on an `unattended/*` branch — any name after the slash, `unattended/work` too — and only through
+  `.claude/unattended/commit_checkpoint.sh <node>`; on `main`, a feature branch or an unknown one it is a human's.
+- After a unit of work — a design stage sealed or approved is one — run lint / type-check / tests; on `unattended/*`
+  commit it yourself through that script (a design stage: `design_stage.py close`, which also records the next step,
+  whose turn, from what date); elsewhere `git add <files>` and a suggested message. Neither is a stopping condition.
+- A hook sees the command you type, never one run from inside a script. A script you write must carry the check itself.
 
 ## Permissions
 - **Ask-gated** — only on the human's explicit request in the current turn: `git push`, `rebase`,
@@ -59,10 +57,9 @@ A verdict records a finding. Route by whether the fix needs a human, not by the 
   board (`board.py open-item`), never a line in a log — and continue with the next one.
 - `ADR_REQUIRED`, reversible → write the ADR in `docs/adr/` and continue. One-way door → draft
   it `PROPOSED — provisional`, park, continue.
-- `ESCALATE` on a two-way door → append an AUTONOMOUS entry to
-  `.engine/overseer/escalations.md` with its cost-to-reverse, act on your own recommendation,
-  continue. Logging is what closes a decision, and CLOSED means closed: never re-raise it
-  with the owner; new evidence gets a superseding entry.
+- `ESCALATE` on a two-way door → append an AUTONOMOUS entry to `.engine/overseer/escalations.md` with its
+  cost-to-reverse, act on your own recommendation, continue. Logging is what closes a decision, and CLOSED
+  means closed: never re-raise it with the owner; new evidence gets a superseding entry.
 - A deviation from an explicit owner instruction is classified by reversibility: premise shown false → say so
   once, do what is right, log it, continue. A one-way door or an Article 5 decision is parked, never decided alone —
   so is a feature while `journeys.py gate` or `owner_walk.py gate` (the owner's walk, reason 1) ≠ 0; PROVISIONAL: technical only.
@@ -74,11 +71,14 @@ A verdict records a finding. Route by whether the fix needs a human, not by the 
 of a genuine one-way door. (2) A load-bearing premise is falsified in a way that invalidates committed work. (3) Nothing
 left in the queue can move. Not reasons: a background task in flight (do non-racing work; its notification will come),
 something worth reporting (report while continuing), a two-way door you already decided (log it), a natural-feeling pause.
-Address the human only for one of the three, or when three parked items await ratification (`unattended.md`). To stop for
-real, emit an `OVERSEER_` halt marker naming the reason — the Stop hook refuses it while a slice of the DAG can start
-(`slice_queue.py`), and once without a `PushNotification` (one line: what waits, what to answer) sent first, as any turn
-that waits for the owner. Waiting on the operator: a `Дедлайн:` in the request, a run over 30 min via `operator_long_run.sh
---detach`, `operator_wait.sh <request> <s>` in the background. An act the owner approved in words: to the operator, its exact command.
+Address the human only for one of the three, or when three parked items await ratification (`unattended.md`): a halt, a
+question at the end or a go-ahead («скажи «…», і починаю») has the line `Причина зупинки: людина | передумова | рішення`
+and says each thing in words, its code in brackets after them (323); none of the three — it is yours, do it. A halt
+`OVERSEER_…` is refused while a DAG slice can start (`slice_queue.py`) and once without a `PushNotification` (what waits,
+what to answer). Work you name in a reply is no stop (322): do it now, or make its wait real — the operator: `Дедлайн:` in
+the request, `operator_wait.sh <request> <s>` in the background, a run over 30 min via `operator_long_run.sh --detach`; a
+time: `wake_at.py add <ISO time> <what>`. An act the owner approved in words: to the operator, its exact command. What the
+owner's interruption stopped (a helper, a command) is started again unasked unless his next words say otherwise.
 
 ## Attended vs unattended
 `.claude/state/overseer/mode` containing `unattended` means nobody is watching; anything else is

@@ -63,6 +63,9 @@ RECURSION GUARDS — per-branch, by design:
     And (board 605): a halt with no `PushNotification` call in its turn is refused once per halt and
     conversation (`.halt_unnotified`) — the owner reads the sessions on the phone and must be told of a
     real stop; not under the board runner (CLAUDE_UNATTENDED_SESSION=1), whose stop is a board card.
+  - Promised work (board 322) — a turn with no halt line and no question that promises work of its own
+    (`turn_promise.promise`) is refused once per message (`.promise_refused`): (а) always, (б) / (в)
+    unless a background run, an open operator request or a wake record makes the wait real.
 
   `stop_hook_active` is deliberately not a guard: every hook-initiated turn arrives with it set,
   so it would make the request and the "continue" unreachable in the autonomous loop.
@@ -336,6 +339,41 @@ HALT_UNNOTIFIED_REASON = (
     "so in one line and halt again: the same halt is refused only once."
 )
 HALT_LINE_RE = re.compile(_MARKER_PREFIX + r"\w+:?[ \t]*(?P<why>.*)$", re.MULTILINE)
+
+# Board 322: a turn that announces work of its own and ends, with no halt line and no question, is not a stop. mamamemory,
+# 2026-12-01 09:43 UTC: «Беру це як одну фічу: спершу розріжу на частини…» — 23 h of silence; upwork-sales-engine,
+# 2026-11-27 22:49: «…почну її заново… Подивлюсь… після 22:40 UTC 28 листопада» — until the owner came back. The kind is
+# read by turn_promise.promise (one reader for this hook and the watchdog, board 427): (а) own work now → refused;
+# (б) after an event → passes only while something real waits (a background command or agent launched in the turn, an
+# open request to the operator of this project with a `Дедлайн:` line); (в) at a time → passes only with a record that
+# brings the session back (wake_at.py, or ScheduleWakeup / CronCreate in the turn). Once per message; in the planning
+# phase too. Each refusal is a line in the anomaly journal, so the weekly review counts them (board 421).
+PROMISE_STATE = ".promise_refused"
+PROMISE_SOURCE = "hook overseer_stop.py (обіцяна робота без дії, задача 322)"
+OWNER_STOP_SOURCE = "hook overseer_stop.py (зупинка для власника без причини чи кодами, задача 323)"
+PROMISE_OWN_REASON = (
+    "ANNOUNCED WORK, TURN ENDED (board 322) — you named work of your own and ended the turn: «{phrase}». Nobody wakes "
+    "a session for a promise in its reply: start that work now. If it truly waits for something, make the wait real "
+    "and say what it is in one line — the operator's answer (`bash .claude/unattended/operator_wait.sh <request> "
+    "<seconds>` with run_in_background), a run (the command itself with run_in_background), a time (`python3 "
+    ".claude/unattended/wake_at.py add <time ISO, UTC> <what to do>`). If there is no such work, say «роботи немає» "
+    "and end the turn. The same message is refused only once."
+)
+PROMISE_EVENT_REASON = (
+    "PROMISED WORK WAITS ON NOTHING (board 322) — you said you go on after an event: «{phrase}», but nothing in this "
+    "session waits for it: no background command or agent was started in this turn, and no open request to the "
+    "operator for {project} has a `Дедлайн:` line. Make the wait real so that its end wakes you — the operator's "
+    "answer: `bash .claude/unattended/operator_wait.sh <request> <seconds>` with run_in_background; a run: the command "
+    "itself with run_in_background — or do the work now. If nothing is to be done, say «роботи немає» and end the "
+    "turn. The same message is refused only once."
+)
+PROMISE_TIME_REASON = (
+    "PROMISED WORK AT A TIME, NO RECORD (board 322) — you promised work at a time: «{phrase}», and nothing will bring "
+    "you back then. Write the record: `python3 .claude/unattended/wake_at.py add <time ISO, UTC> <what to do>` (the "
+    "watchdog delivers it, board 427), or use ScheduleWakeup where this session has it — or do the work now. If "
+    "nothing is to be done, say «роботи немає» and end the turn. The same message is refused only once."
+)
+PROMISE_REASONS = {"own": PROMISE_OWN_REASON, "event": PROMISE_EVENT_REASON, "time": PROMISE_TIME_REASON}
 
 
 # --- the texts the builder gets ---------------------------------------------------------------
@@ -1075,7 +1113,8 @@ def _main_fresh(envelope: dict[str, object], project_dir: Path) -> NoReturn:
         _emit_block(FRESH_PASS_IGNORED_REASON)
     if REQUEST_TYPED_RE.search(message) and not _same_continue_message(project_dir, message):
         _emit_block(FRESH_REQUEST_TYPED_REASON)
-    _process_ask(project_dir, message)
+    _process_ask(project_dir, envelope, message)
+    _refuse_announced_work(project_dir, envelope, message)
     _passthrough()
 
 
@@ -1164,25 +1203,159 @@ def _halt_notified(project_dir: Path, envelope: dict[str, object], message: str)
     _tell_once(seen, _message_digest("\n".join([*lines, transcript])), HALT_UNNOTIFIED_REASON.format(example=example))
 
 
-def _process_ask(project_dir: Path, message: str) -> None:
-    """Board 419: a turn that ends by asking the owner for a yes on the engine's own process — a card, a gate, a seal, a
-    watchdog rule — is refused once with the owner's three questions (owner_question.judge_turn). The owner, 2026-11-29,
-    to a session that waited for «так» on a new watchdog rule: «Чи це не та наша типова проблема, яку ми вже мільйон
-    зустрічались? Чи та загальна перевірка змінить дизайн, чи зробить якісь критичні зміни? Чи варто мене кликати?»"""
+def _process_ask(project_dir: Path, envelope: dict[str, object], message: str) -> None:
+    """Boards 419 and 323: a turn that stops for the owner — a halt line that waits for the owner, a question at the end, a
+    go-ahead asked in words — is refused once per message (owner_question.judge_stop) when it names no reason of the three
+    (`Причина зупинки: людина | передумова | рішення`), when the reason line stands but the question is about the engine's
+    own process, or when the question, a halt line or the turn's `PushNotification` names a record's code without words.
+    The owner, 2026-11-29: «Чи варто мене кликати?»; 2026-12-02, to a session that asked about «J-2, J-3, J-4, J-9»: «Я маю
+    кожне гімно на пам'ять знати? … Про що ти мене питаєш?». Each refusal is a line in the anomaly journal."""
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
         import owner_question
     except ImportError:   # an install without the board: nothing to judge by
         return
-    ok, found = owner_question.judge_turn(message)
-    if ok:
+    if not owner_question.stops_for_owner(message):
         return
-    _tell_once(project_dir / ".claude" / "state" / "overseer" / ".process_ask", _message_digest(message),
-               owner_question.TURN_REFUSAL.format(cls=found))
+    seen = project_dir / ".claude" / "state" / "overseer" / ".process_ask"
+    digest = _message_digest(message)
+    try:
+        if seen.is_file() and seen.read_text(encoding="utf-8").strip() == digest:
+            return
+    except OSError:
+        return
+    refusals = owner_question.judge_stop(message, _turn_notice(envelope))
+    if not refusals:
+        return
+    try:
+        seen.parent.mkdir(parents=True, exist_ok=True)
+        seen.write_text(digest + "\n", encoding="utf-8")
+    except OSError:
+        return
+    _note_anomaly(project_dir, "хід зупинився для власника: " + "; ".join(f"{k} ({d})" for k, d in refusals),
+                  "Stop hook відмовив один раз (задача 323)", source=OWNER_STOP_SOURCE)
+    _emit_block(owner_question.stop_refusal(refusals))
+
+
+def _turn_notice(envelope: dict[str, object]) -> str:
+    """The text of the `PushNotification` calls of this turn (board 323: the notification speaks in words too)."""
+    events = _turn_tools(envelope) or []
+    return "\n".join(" ".join(str(v) for v in (e["input"].values() if isinstance(e["input"], dict) else [e["input"]]))
+                     for e in events if e["tool"] == PUSH_TOOL)
+
+
+def _turn_tools(envelope: dict[str, object]) -> list[dict[str, object]] | None:
+    """The tool calls of this turn, or None when the transcript is absent or not read within the budget."""
+    import overseer_verdict
+
+    transcript = _str_field(envelope, "transcript_path")
+    if not transcript:
+        return None
+    try:
+        return _within_budget(lambda: overseer_verdict.turn_events(transcript))
+    except _OverBudget:
+        return None
+
+
+def _operator_request_open(project_dir: Path) -> bool:
+    """An open request to the operator for this project: `<date>-<project>-….md` in the requests folder (or taken, as
+    `done/<stem>.request.md`), no answer `done/<stem>.md`, and a `Дедлайн:` line not yet past."""
+    folder = os.environ.get("OPERATOR_REQUESTS_DIR") or _load_project_env(project_dir).get("OPERATOR_REQUESTS_DIR", "")
+    if not folder:
+        return False
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
+        from session_watchdog import DEADLINE_LINE, deadline_of
+    except ImportError:
+        return False
+    import time
+
+    requests = Path(folder).expanduser()
+    done = requests.parent / "done"
+    mine = re.compile(r"^\d{4}-\d{2}-\d{2}-" + re.escape(project_dir.name) + r"-")
+    for path in [*requests.glob("*.md"), *done.glob("*.request.md")] if requests.is_dir() else []:
+        stem = path.name.removesuffix(".md").removesuffix(".request")
+        if not mine.match(stem) or (done / f"{stem}.md").exists():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if DEADLINE_LINE.search(text) and deadline_of(text, 0.0, 0.0) > time.time():
+            return True
+    return False
+
+
+def _wake_recorded(project_dir: Path) -> bool:
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
+        import wake_at
+    except ImportError:
+        return False
+    return bool(wake_at.open_records(project_dir))
+
+
+def _promise_kept(project_dir: Path, envelope: dict[str, object], kind: str) -> bool:
+    """(б) and (в) pass when the wait is real; the transcript unread in the budget does not hold the turn."""
+    if kind == "own":
+        return False
+    if kind == "time" and _wake_recorded(project_dir):
+        return True
+    if kind == "event" and (envelope.get("background_tasks") or _operator_request_open(project_dir)):
+        return True
+    import turn_promise
+
+    events = _turn_tools(envelope)
+    if events is None:
+        return bool(_str_field(envelope, "transcript_path"))   # a transcript too slow to read: not held
+    return turn_promise.kept(kind, [(str(event["tool"]), event["input"]) for event in events])
+
+
+def _refuse_announced_work(project_dir: Path, envelope: dict[str, object], message: str) -> None:
+    """Board 322: a turn with no halt line and no question to the owner that promises work of its own goes back to it,
+    once per message, unless the promise waits on something real (see PROMISE_REASONS)."""
+    import turn_promise
+
+    if HALT_MARKER_RE.search(message) or turn_promise.asks_owner(message):
+        return
+    if PASS_MARKER_RE.search(message) or REQUEST_TYPED_RE.search(message):
+        return   # a typed verdict or request has its own answer (told once); a second refusal adds nothing
+    found = turn_promise.promise(message)
+    if found is None:
+        return
+    kind, phrase = found
+    seen = project_dir / ".claude" / "state" / "overseer" / PROMISE_STATE
+    digest = _message_digest(message)
+    try:
+        if seen.is_file() and seen.read_text(encoding="utf-8").strip() == digest:
+            return
+    except OSError:
+        return
+    if _promise_kept(project_dir, envelope, kind):
+        return
+    try:
+        seen.parent.mkdir(parents=True, exist_ok=True)
+        seen.write_text(digest + "\n", encoding="utf-8")
+    except OSError:
+        return
+    _note_anomaly(project_dir, f"хід закінчився обіцянкою ({kind}) без дії: «{phrase}»",
+                  "Stop hook повернув сесію до роботи один раз (задача 322)")
+    _emit_block(PROMISE_REASONS[kind].format(phrase=phrase, project=project_dir.name))
+
+
+def _note_anomaly(project_dir: Path, what: str, done: str, source: str = PROMISE_SOURCE) -> None:
+    """A line in the board's anomaly journal (board 035); best effort — no board, no line."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
+        import board
+
+        board.note(project_dir, source, what, done)
+    except (ImportError, OSError, ValueError, TypeError, AttributeError):
+        pass
 
 
 def _halt_passthrough(project_dir: Path, envelope: dict[str, object], message: str) -> NoReturn:
-    _process_ask(project_dir, message)
+    _process_ask(project_dir, envelope, message)
     _halt_notified(project_dir, envelope, message)
     _passthrough()
 
@@ -1196,8 +1369,9 @@ def _main_unwired(envelope: dict[str, object], project_dir: Path) -> NoReturn:
         _emit_block(NOT_WIRED_REASON, NOT_WIRED_HUMAN)
     if not _phase_is_plan(project_dir):
         _sentinel_unseen(project_dir, envelope, message)
-    _process_ask(project_dir, message)
+    _process_ask(project_dir, envelope, message)
     _halt_notified(project_dir, envelope, message)
+    _refuse_announced_work(project_dir, envelope, message)
     _passthrough()
 
 

@@ -21,7 +21,8 @@ Two windows, both ending at 06:00 UTC of --date: the night (18:00 the day before
   into one timeline, read through `transcript_index.records_since` (never whole). A pause of at least --min-gap-min
   (10) minutes is a stall when the conversation's last word before it is the assistant's and no tool was running.
   When the last word is the owner's interrupt («[Request interrupted by user]») it is owner-notified (the owner
-  stopped it); a message nobody answered is no-reason.
+  stopped it) for its first 2 h, the rest no-reason (board 427); a message nobody answered is no-reason. A project
+  watched under two names (the cron line's `engine-remote` and the engine itself) is one session.
   Its reason, the first that holds:
     limit            — the last word is the CLI's limit notice, or one seen earlier in the session resets later
                        (the session set itself a reminder); only up to the reset — after it nobody woke the session,
@@ -63,7 +64,12 @@ section is «Цифри тижня» of `/maintain`'s report).
 `.engine/overseer/escalations.md` — the engine's and every project's — whose time falls in it: what was decided, the
 cost to reverse, how to roll it back. The owner reads it selectively; everything in it can be rolled back.
 
-Exit 0 when the report was written, 2 on a usage error.
+«Робота без commit-а понад добу» and «Записи «повернутись у час»» (board 427): tracked changes older than a day with
+no work commit (the tree now), and the records of `wake_at.py` due in the day with how each was delivered.
+
+`--metric no-reason-night|interrupt-over-night --from --to` prints one number — the most hours one session stood in
+one night of the span «без причини» (the interrupt aside), or past the interrupt's 2 h — for the forecasts of board 427
+(failures.py). Exit 0 when the report was written, 2 on a usage error, 3 when a metric's span holds no night's end.
 """
 
 from __future__ import annotations
@@ -85,7 +91,9 @@ ENGINE = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ENGINE / ".claude/hooks"))
 import cap_exit  # the AUTONOMOUS entries (board 213)
+import stall_check  # the interrupt's cover and work without a commit (board 427)
 import transcript_index  # the one reader of transcripts (board 320)
+import wake_at  # the records «come back at a time» (boards 322, 427)
 import weekly_metrics  # the week's numbers, one line (board 506)
 from board_state import is_limit_notice, no_tokens, read_output
 from session_watchdog import (
@@ -327,7 +335,14 @@ def tui_stalls(who: str, project: Path, start: float, end: float, requests: list
         if before.get("type") == "user":   # the last word is a message, not the assistant's
             said = text_of(before).strip()
             if said.startswith("[Request interrupted"):
-                stalls.append(Stall(who, begins, ends, "owner-notified", said[:200], "власник сам перервав turn"))
+                # board 427: the owner's interrupt says «the owner knows» only up to the cover; the rest is no-reason
+                cut = max(begins, before["_t"] + stall_check.INTERRUPT_COVER_H * 3600)
+                if min(cut, ends) > begins:
+                    stalls.append(Stall(who, begins, min(cut, ends), "owner-notified", said[:200], "власник сам перервав turn"))
+                if ends - cut >= min_gap:
+                    stalls.append(Stall(who, cut, ends, "no-reason", said[:200],
+                                        f"власник перервав turn о {stamp(before['_t'])}; понад "
+                                        f"{stall_check.INTERRUPT_COVER_H:g} год тиші — це вже не «власник знає»"))
             elif is_prompt(before) and not is_notification(before):
                 stalls.append(Stall(who, begins, ends, "no-reason", said[:200], "на повідомлення немає відповіді"))
             continue
@@ -696,6 +711,71 @@ def week_line(roots: list[Path], now: float) -> str:
         return f"Цифри тижня: не пораховано ({type(error).__name__}: {error})."
 
 
+PING_START = "Сторож: ти мовчиш"
+
+
+def pings(src: Sources, start: float, end: float) -> list[tuple[str, float, float | None]]:
+    """(session, when, dollars of the call that answered it or None) of every ping of board 427 in the window — typed
+    into the pane or resumed by the operator, it lands in the conversation as a user message."""
+    prices = weekly_metrics.load_prices()
+    found = []
+    watched = {project.resolve() for _, project in src.sessions}
+    for who, project in [*src.sessions, *[(p.name, p) for p in src.runners if p.resolve() not in watched]]:
+        records: list[Entry] = []
+        for path in tui_transcripts(project, start):
+            records += [r for r in transcript_index.records_since(path, start) if start <= r["_t"] <= end + 3600]
+        records.sort(key=lambda r: r["_t"])
+        for i, record in enumerate(records):
+            if record["_t"] > end or record.get("type") != "user" or not text_of(record).lstrip().startswith(PING_START):
+                continue
+            answer = next((r for r in records[i + 1:] if r.get("type") == "assistant"
+                           and isinstance((r.get("message") or {}).get("usage"), dict)), None)
+            cost = None
+            if answer is not None:
+                message = answer.get("message") or {}
+                cost = weekly_metrics.message_cost(str(message.get("model")), message["usage"], prices)
+            found.append((who, record["_t"], cost))
+    return found
+
+
+def pings_section(src: Sources, start: float, end: float) -> list[str]:
+    out = [f"## Пінги сторожа: {stamp(start)} → {stamp(end)} UTC", ""]
+    found = pings(src, start, end)
+    priced = [c for _, _, c in found if c is not None]
+    out.append(f"Пінгів «ти мовчиш» (задача 427): {len(found)}; перший виклик моделі у відповідь коштував разом "
+               f"${sum(priced):.2f}" + (f" (без ціни: {len(found) - len(priced)})" if len(priced) < len(found) else "") + ".")
+    out += [f"- {who}: {stamp(when)}" + (f", ${cost:.2f}" if cost is not None else ", ціна невідома")
+            for who, when, cost in sorted(found, key=lambda f: f[1])]
+    return out + [""]
+
+
+def uncommitted_section(roots: list[Path], now: float) -> list[str]:
+    """Board 427 item 5: tracked changes older than a day with no commit and no live attempt — as the tree is now."""
+    out = ["## Робота без commit-а понад добу", ""]
+    rows = []
+    for root in roots:
+        found = stall_check.uncommitted(root, now, stall_check.events(root, now))
+        if found:
+            rows.append(f"- {root.name}: робота без commit-а: {found[0]} файлів, найстаріша {stamp(found[1])} "
+                        f"({hours((now - found[1]) / 3600)} год тому)")
+    return out + (rows or ["Немає: у жодному проєкті зміни відстежуваних файлів не лежать понад добу без commit-а."]) + [""]
+
+
+def wake_section(roots: list[Path], start: float, end: float) -> list[str]:
+    """Board 427 item 3: the records «come back at a time» whose time fell in the window, and how they were delivered."""
+    out = [f"## Записи «повернутись у час»: {stamp(start)} → {stamp(end)} UTC", ""]
+    rows = []
+    for root in roots:
+        for record in wake_at.load(root):
+            when = wake_at.parse_when(str(record.get("at", "")))
+            if when is None or not start <= when.timestamp() < end:
+                continue
+            how = (f"доставлено {record['done']} ({record.get('via') or 'як — не записано'})" if record.get("done")
+                   else "**не доставлено**")
+            rows.append(f"- {root.name}: `{record['id']}` на {stamp(when.timestamp())} — «{short(str(record.get('text', '')), 120)}»: {how}")
+    return out + (rows or ["Жодного запису на цей час."]) + [""]
+
+
 def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[Path], span: tuple[float, float] | None) -> str:
     out = [f"# Простої {day:%Y-%m-%d}", "",
            f"Згенеровано {stamp(now)} UTC скриптом `.claude/unattended/idle_report.py` (задача 505). Сесії: "
@@ -711,6 +791,9 @@ def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[
     out += critics_section(roots, spans[-1][1], min(spans[-1][2], now))
     out += decided_section(roots, spans[-1][1], min(spans[-1][2], now))
     out += tokenless_section(roots, now)
+    out += pings_section(src, spans[-1][1], min(spans[-1][2], now))
+    out += uncommitted_section(roots, now)
+    out += wake_section(roots, spans[-1][1], min(spans[-1][2], now))
     out += ["## Фікси на спостереженні", ""]
     watched = observed(roots, now)
     if not watched:
@@ -732,6 +815,28 @@ def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[
     return "\n".join(out)
 
 
+METRICS = {
+    "no-reason-night": "the most hours «без причини» one session or runner stood in one night (the owner's interrupt aside)",
+    "interrupt-over-night": "the most hours one session stood in one night past the cover of the owner's interrupt",
+}
+
+
+def metric(name: str, src: Sources, start: float, end: float, min_gap: float) -> float | None:
+    """Board 427: one number over the nights (18:00 → 06:00 UTC) that end inside (start, end]; None — no such night."""
+    six = datetime.fromtimestamp(start, UTC).replace(hour=6, minute=0, second=0, microsecond=0)
+    best: float | None = None
+    while six.timestamp() <= end:
+        if six.timestamp() > start:
+            hours_of: dict[str, float] = {}
+            for s in collect(src, six.timestamp() - 12 * 3600, six.timestamp(), min_gap):
+                over = s.detail.startswith("власник перервав turn")
+                if s.reason == "no-reason" and over == (name == "interrupt-over-night"):
+                    hours_of[s.who] = hours_of.get(s.who, 0.0) + s.hours
+            best = max(best or 0.0, max(hours_of.values(), default=0.0))
+        six += timedelta(days=1)
+    return best
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     home = Path.home()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -747,9 +852,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--min-gap-min", type=float, default=MIN_GAP_MIN)
     parser.add_argument("--out", type=Path, help="default: ~/engine-ops/idle/<date>.md")
     parser.add_argument("--print", action="store_true", help="print the report instead of writing it")
+    parser.add_argument("--metric", choices=sorted(METRICS),
+                        help="print one number for the nights of --from/--to (board 427's forecasts, failures.py)")
     args = parser.parse_args(argv)
     if bool(args.since) != bool(args.until):
         parser.error("--from and --to go together")
+    if args.metric and not args.since:
+        parser.error("--metric needs --from and --to")
     return args
 
 
@@ -765,9 +874,20 @@ def main(argv: list[str]) -> int:
         return 2
     engine = args.engine.resolve()
     runners = list(dict.fromkeys([*projects_of(args.projects), engine]))
-    sessions = [*watches(crontab_text(args.crontab), args.watch), ("engine", engine)]
+    sessions, seen = [], set()
+    for who, path in [*watches(crontab_text(args.crontab), args.watch), ("engine", engine)]:
+        if path.resolve() not in seen:  # board 427: one conversation under two names is one row and one count of hours
+            seen.add(path.resolve())
+            sessions.append((who, path))
     names = sorted({p.name for p in runners} | {p.name for _, p in sessions} | {"engine"}, key=len, reverse=True)
     src = Sources(sessions, runners, requests_of(args.operator_dir), names)
+    if args.metric and span is not None:
+        value = metric(args.metric, src, span[0], min(span[1], now), args.min_gap_min * 60)
+        if value is None:
+            print(f"{METRICS[args.metric]}: —")
+            return 3
+        print(f"{METRICS[args.metric]}: {value:.1f}")
+        return 0
     text = render(day, src, now, args.min_gap_min * 60, runners, span)
     if args.print:
         print(text)

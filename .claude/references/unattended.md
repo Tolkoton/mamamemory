@@ -78,6 +78,17 @@ follows the «Правила для агента» of `tasks/README.md`: it ends
 by waiting. The feature DAG (`.engine/architecture/feature-dag.json`) is a plan `/feature-architect`
 writes and follows inside a task — nothing executes it by itself.
 
+**A design stage ends committed, its next step on record** (board 218). The design commands (`/business-analyst`,
+`/journey-architect`, `/master-architect`, `/feature-architect`, `/plan-slice`, `/mvp-architect`, `/onboard`) close a
+stage once it is sealed or approved with `python3 .claude/hooks/design_stage.py close <stage> --next <stage|done>
+--turn session|owner [--not-before <date>] [--needs <text>]`: on any `unattended/*` branch (`unattended/work` too)
+it commits through `commit_checkpoint.sh`; on another branch it stages the files and says in one line that the commit
+is the owner's. The line «Design next:» at the top of `.engine/PROGRESS.md` answers without a conversation what is
+next, whose turn and from what date (`design_stage.py next`); the watchdog reads it when the board is empty
+(`stall_check.py`). A check due at a date (a PoC «+1 and +7 days») is a record «come back at a time» when it is
+scheduled — `--not-before`, or `.claude/unattended/wake_at.py add` — never a proposal without a date; one that needs a
+person is a card in `tasks/blocked/` with the date in its question.
+
 **The owner's word arrives in the branch or through the inbox, and the owner may name an operator**
 (board 405): an agent outside Claude Code (on the engine's server, Сонько) or a person who acts in the
 terminal for the owner, named by the owner in `~/engine-ops/operator.md`. A file the operator puts in the

@@ -77,6 +77,12 @@ reiterate the loop as many times as needed. On approval: write the map(s) + an A
 ratified one-way door.
 ```
 
+**Close the stage (board 218).** On the owner's approval of M1, M2, M3 or M4 (after the maps and ADRs are written):
+`python3 .claude/hooks/design_stage.py close M<n> --approved «<the owner's words, verbatim>» --next <M<n+1> | the first
+feature's /feature-architect> --turn session|owner [--not-before <date>] [--needs <a PoC, a person, …>]` — on any `unattended/*` branch it commits (`commit_checkpoint.sh`), on another it stages the files and prints the one line that the commit is the owner's — say that line; `NOT SEALED` means the stage is not closed and nothing is committed. The next step lives in that record, never only in a reply (`.claude/references/unattended.md`).
+A PoC or a check due at a date («+1 and +7 days») is `--not-before` or `wake_at.py add` when it is scheduled, never a
+proposal without a date.
+
 Convergence is the critic's PASS **plus** the owner's approval — never friction (Art. 3), and never a
 round number. The loop runs to PASS within three rounds a draft (`critic_rounds.py`, board 212: the
 critic gives every blocking objection at once, and later rounds judge only what is open and what
@@ -465,3 +471,12 @@ Ledger each milestone:
   first doing what does not depend on the answer (the next section, the next stage's draft), with one line
   saying what waits. A halt in a message that names its own next work («далі беру …») is refused (board 211).
 - **Record premises**; keep the maps current; one ADR per ratified one-way door.
+- **Every approved stage closed** with `design_stage.py close` (committed on `unattended/*`, the next step on record).
+- **Asking the owner (board 323).** Every stop for the owner — a halt, a question at the end, a go-ahead — carries
+  the line `Причина зупинки: рішення | людина | передумова` and names each thing in words first, its code in brackets
+  after them; never a bare code (`J-4`, `M4`, `AC-12`, a slice's name). A stop with none of the three reasons is no
+  stop: do it. Otherwise the Stop hook refuses it once (`owner_question.py`). For example:
+
+      Затверджуєш зміну в сценарії «клієнт відповів» (J-4): нагадування через два дні, а не через три?
+      Причина зупинки: рішення — зміна затвердженого сценарію «клієнт відповів» (J-4).
+      OVERSEER_SLICE_AWAITING_OWNER: затвердити зміну сценарію «клієнт відповів» (J-4) — нагадування через два дні.

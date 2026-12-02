@@ -47,7 +47,12 @@ METRICS (`metric NAME`), over this project and every project of ~/.config/claude
   critic-rounds   the median of journey-critic rounds a draft (board 212; the morning report's «Критики»);
   cap-stops       cards that arrived in blocked/ about a critic's loop or a seal at its cap (board 213);
   tester-share    the share, %, of point-(a) decisions that went to the slice-tester (board 214; `testing.py stats`);
-  process-cards   the share, %, of new cards in blocked/ that are about the engine's process (board 419).
+  process-cards   the share, %, of new cards in blocked/ that are about the engine's process (board 419);
+  silent-promises turn ends that promised work no wait kept, then ≥ 30 min of silence, in the projects' transcripts
+                  (board 322; `turn_promise.silent_promises`; no turn end that long in the window → `—`);
+  unreasoned-stops turn ends that stopped for the owner without the line `Причина зупинки:` and were answered by the
+                  owner's word, in the projects' transcripts (board 323; `owner_question.reached_owner`);
+  coded-stops     the same stops whose question, halt line or reason line names a record's code without words (board 323).
 Fewer than MIN_DATA cases in the window → `—`, exit 3.
 
 Standard library only; Python 3.11+.
@@ -337,9 +342,42 @@ def metric_process_cards(roots: list[Path], since: float, until: float) -> float
     return round(100 * sum(1 for name, text in cards if card_class(name, text)) / len(cards))
 
 
+def metric_silent_promises(roots: list[Path], since: float, until: float) -> float | None:
+    import turn_promise
+    from session_watchdog import transcripts_dir
+
+    counted = [turn_promise.silent_promises(transcripts_dir(r), since, until) for r in roots]
+    return float(sum(silent for _ends, silent in counted)) if sum(ends for ends, _silent in counted) else None
+
+
+def _owner_stops(roots: list[Path], since: float, until: float) -> list[str] | None:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
+    import owner_question
+    from session_watchdog import transcripts_dir
+
+    dirs = [transcripts_dir(r) for r in roots]
+    if not any(d.is_dir() for d in dirs):
+        return None
+    return [text for d in dirs for text in owner_question.reached_owner(d, since, until)]
+
+
+def metric_unreasoned_stops(roots: list[Path], since: float, until: float) -> float | None:
+    import owner_question
+    stops = _owner_stops(roots, since, until)
+    return None if stops is None else float(sum(1 for text in stops if not owner_question.REASON_TAG.search(text)))
+
+
+def metric_coded_stops(roots: list[Path], since: float, until: float) -> float | None:
+    import owner_question
+    stops = _owner_stops(roots, since, until)
+    return None if stops is None else float(sum(1 for text in stops if owner_question.bare_codes(owner_question._closing(text))))
+
+
 METRICS: dict[str, Callable[[list[Path], float, float], float | None]] = {
     "critic-rounds": metric_critic_rounds, "cap-stops": metric_cap_stops,
     "tester-share": metric_tester_share, "process-cards": metric_process_cards,
+    "silent-promises": metric_silent_promises, "unreasoned-stops": metric_unreasoned_stops,
+    "coded-stops": metric_coded_stops,
 }
 
 

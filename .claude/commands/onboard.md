@@ -304,3 +304,17 @@ Everything about the project that could not be checked — a command not run, a 
 was unsure of, a part not read, a behaviour assumed from a document — goes into
 `.engine/premises/premise-log.md` as an unverified premise, with what would verify it (Article 8).
 Close with: the files written, the questions left open, the commands the owner still has to run.
+
+**Close the stage (board 218).** After the owner's verdicts are in the profile:
+`python3 .claude/hooks/design_stage.py close onboard --approved «<the owner's words, verbatim>» --next <the first piece of work> --turn owner|session
+--needs <the commands the owner still has to run> .engine/onboard/profile.md AGENTS.md .claude/project.env
+.engine/premises/premise-log.md` — on any `unattended/*` branch it commits (`commit_checkpoint.sh`), on another it stages the files and prints the one line that the commit is the owner's — say that line; `NOT SEALED` means the stage is not closed and nothing is committed. The next step lives in that record, never only in a reply (`.claude/references/unattended.md`).
+
+**Asking the owner (board 323).** Every stop for the owner — a halt, a question at the end, a go-ahead — carries
+the line `Причина зупинки: рішення | людина | передумова` and names each thing in words first, its code in brackets
+after them; never a bare code (`J-4`, `M4`, `AC-12`, a slice's name). A stop with none of the three reasons is no
+stop: do it. Otherwise the Stop hook refuses it once (`owner_question.py`). For example:
+
+    Затверджуєш зміну в сценарії «клієнт відповів» (J-4): нагадування через два дні, а не через три?
+    Причина зупинки: рішення — зміна затвердженого сценарію «клієнт відповів» (J-4).
+    OVERSEER_SLICE_AWAITING_OWNER: затвердити зміну сценарію «клієнт відповів» (J-4) — нагадування через два дні.

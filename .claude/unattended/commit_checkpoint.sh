@@ -153,7 +153,7 @@ case "$FINAL_BRANCH" in
   *)
     if ! cloud_branch_allowed "$FINAL_BRANCH"; then
       echo "[checkpoint] REFUSING to commit on branch '${FINAL_BRANCH:-unknown}'." >&2
-      echo "[checkpoint] Commits are legal only on unattended/<date>, or on a cloud session's own" >&2
+      echo "[checkpoint] Commits are legal only on an unattended/* branch (any name: unattended/work too), or on a cloud session's own" >&2
       echo "[checkpoint] branch when CLOUD_COMMIT_POLICY says session-branch. Nothing was committed." >&2
       exit 1
     fi

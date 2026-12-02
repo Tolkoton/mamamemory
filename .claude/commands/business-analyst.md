@@ -90,6 +90,9 @@ and the journal verbatim, read it back in one message and seal: `python3 .claude
 in so many words, and the yes is the answer you pass. An answer that leaves a decision open,
 contradicts the record or is «так, але…» (the script refuses it) gets one clarifying question, not a seal.
 
+**Close the stage (board 218).** Right after the seal: `python3 .claude/hooks/design_stage.py close goals
+--next <journey:index | M1> --turn session` (`--turn owner --needs <what>` when the next move is the owner's) — on any `unattended/*` branch it commits (`commit_checkpoint.sh`), on another it stages the files and prints the one line that the commit is the owner's — say that line; `NOT SEALED` means the stage is not closed and nothing is committed. The next step lives in that record, never only in a reply (`.claude/references/unattended.md`).
+
 **The hand-off (board 205).** When `seal` printed `NEXT: /master-architect` (a first seal, and no
 matrix or map yet: a new project), the architecture starts now, without a command from the owner:
 tell the owner so in one line and start `/master-architect` yourself in this session (the Skill
@@ -122,3 +125,11 @@ your method yourself.
 - On a pause for the owner: first do what does not depend on the answer — the next section of the draft,
   the journal — then emit `OVERSEER_SLICE_AWAITING_OWNER:` with the question and one line saying what
   waits. A halt in a message that names its own next work («далі беру …») is refused (board 211).
+- **Asking the owner (board 323).** Every stop for the owner — a halt, a question at the end, a go-ahead — carries
+  the line `Причина зупинки: рішення | людина | передумова` and names each thing in words first, its code in brackets
+  after them; never a bare code (`J-4`, `M4`, `AC-12`, a slice's name). A stop with none of the three reasons is no
+  stop: do it. Otherwise the Stop hook refuses it once (`owner_question.py`). For example:
+
+      Затверджуєш зміну в сценарії «клієнт відповів» (J-4): нагадування через два дні, а не через три?
+      Причина зупинки: рішення — зміна затвердженого сценарію «клієнт відповів» (J-4).
+      OVERSEER_SLICE_AWAITING_OWNER: затвердити зміну сценарію «клієнт відповів» (J-4) — нагадування через два дні.

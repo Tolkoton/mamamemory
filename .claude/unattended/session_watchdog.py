@@ -69,6 +69,8 @@ tool answers «Not sent because you're active in this terminal» (seen live in t
 Board 423 — under all the named reasons, one check that does not care about the reason (stall_check.py): for the
 engine and every project, work that can move and no movement for --stall-after-min (30) → a wake, then a request to
 the operator with the exact restart command, then one line to the owner; once each per stall.
+Board 427 — the conversation's silence is that work too: one ping per silence; the owner's interrupt past 2 h, work
+without a commit for a day and the records «come back at a time» (stall_check.py, docs/session-watchdog.md).
 
 The newest transcript is taken as the live one: the entrypoint does not tell a live session from a
 `claude -p` run (the remote-control child writes "sdk-cli" too), so in a project where the board
@@ -314,7 +316,7 @@ def notice(project: Path, talk: list[Entry], now: float, after: float, max_age: 
 # User messages that are not the owner speaking: the CLI's compaction notice, a background task's or another
 # session's message, and every line this watchdog types. A stop is the owner's last word plus what came after it.
 MACHINE_PROMPTS = ("This session is being continued", "<task-notification>", "Another Claude session sent", "<",
-                   ASK_WAKE_START, MESSAGE, "Оператор відповів: ", "Сонько не відповів на ", "runner ")
+                   ASK_WAKE_START, MESSAGE, "Оператор відповів: ", "Сонько не відповів на ", "runner ", "Сторож: ")
 
 
 def owner_anchor(talk: list[Entry]) -> str:
@@ -351,6 +353,8 @@ def request_text(name: str, project: Path, reason: str, line: str, now: float) -
     if reason == "owner-limit":
         what = ("сесія стоїть на ліміті, який знімає лише власник: «" + line + "». Підняти ліміт — https://claude.ai/settings/usage; "
                 "після цього сесія продовжить сама або на «Продовжуй».")
+    elif reason == "interrupted":  # board 427: the line is said as it is, the owner took the wheel
+        what = line + ". Сесію сторож не будить: розмову перервали ви."
     elif reason == "runner-waits":
         what = ("board runner проєкту стоїть і чекає відповіді власника на " + line + ". Відповісти — під `Відповідь:` у "
                 "картці в `tasks/blocked/` проєкту або файлом в inbox.")
@@ -673,7 +677,15 @@ def overdue_requests(args: argparse.Namespace, project: Path, entries: list[Entr
     return late
 
 
+STATUS: dict[str, str] = {}  # the runner's `--status` of this run, per project (board 427: stall_check reads its limit)
+
+
 def runner_status(project: Path) -> str:
+    STATUS[str(project.resolve())] = shown = _runner_status(project)
+    return shown
+
+
+def _runner_status(project: Path) -> str:
     script = project / ".claude/unattended/board-runner.sh"
     if not script.is_file():
         return ""
@@ -798,6 +810,7 @@ def main(argv: list[str]) -> int:
     watches = {Path(p).expanduser().resolve(): n for n, _, p in (w.partition("=") for w in args.watch)}
     failed = runner_side(args, watches, now, state) or failed
     import stall_check  # board 423: under the named reasons, one check that does not care about the reason
+    stall_check.RUNNER_STATUS = STATUS  # this run's `--status` (run as __main__, this module is not stall_check's `sw`)
     failed = stall_check.stall_side(args, watches, now, state) or failed
     return 1 if failed else 0
 
