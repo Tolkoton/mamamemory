@@ -4,8 +4,8 @@ root with a counting client, a fixed `git` and a fixed clock, guarded so that it
 repository's own `evals/local/results/`.
 
 Written by the slice tester from the sealed contract `.engine/slices/eval-run.md` («Seam (contract)»,
-«Hardest seams», «Invariants», «Premise verified»), without the code. The `when` cases are the seed's own
-(`evals/when.jsonl`, sealed by eval-cases); the answers of `parse_when` are in the form of
+«Hardest seams», «Invariants», «Premise verified»), without the code. The `when` cases are the five rows of
+`eval_run_when_fixture.jsonl` (the former seed's, task 501); the answers of `parse_when` are in the form of
 `planning.WHEN_ALL_SCHEMA`, as `tests.when_answer_all_world.answer` writes them. Case times are in the past
 (19–20 November 2026), so a deadline counted from the case's `now` has already passed.
 """
@@ -235,10 +235,15 @@ def when_case(case_id: str, expect: dict[str, Any]) -> Case:
     return Case(case_id, "when", "12:30", seed.input, expect, "test")
 
 
+WHEN_FIXTURE = Path(__file__).with_name("eval_run_when_fixture.jsonl")
+"""The five `when` rows the eval-run tests replay — copied from the former seed `evals/when.jsonl` when task
+501 (owner 2026-12-03) emptied the seed: a fixture of the step replay, not a case of the eval dataset."""
+
+
 def seed_when(case_id: str) -> Case:
-    """A `when` case of the seed `evals/when.jsonl` by its id."""
-    found = [c for c in dataset.load([REPO / "evals" / "when.jsonl"]) if c.id == case_id]
-    assert found, f"evals/when.jsonl has no case {case_id}"
+    """A `when` row of the fixture by its id."""
+    found = [c for c in dataset.load([WHEN_FIXTURE]) if c.id == case_id]
+    assert found, f"{WHEN_FIXTURE.name} has no case {case_id}"
     return found[0]
 
 

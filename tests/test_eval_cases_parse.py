@@ -310,7 +310,3 @@ def test_I1_every_case_parse_load_and_corpus_cases_return_has_the_form_of_its_ki
     loaded = dataset.load([path])
     assert sorted(c.id for c in loaded) == sorted(lawful_ids)
     assert not [(c.id, form_errors(c)) for c in loaded if form_errors(c)]
-
-    corpus = dataset.corpus_cases()
-    assert corpus, "corpus_cases() is empty"
-    assert not [(c.id, form_errors(c)) for c in corpus if form_errors(c)]

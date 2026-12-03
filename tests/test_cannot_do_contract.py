@@ -275,18 +275,3 @@ EXPECTED_TOOLS = {
     "cannot-do-delete": "calendar_delete",
     "cannot-do-help": "help",
 }
-
-
-def test_eval_file_holds_every_named_case_with_its_tool_kind_loop_and_source() -> None:
-    cases = _eval_cases()
-    for case_id, expected in EXPECTED_TOOLS.items():
-        assert case_id in cases, case_id
-        case = cases[case_id]
-        assert case["kind"] == "loop", case_id
-        assert case["source"] == "spike:cannot-do", case_id
-        assert case["expect"].get("tool") == expected, case
-    unclear = cases["cannot-do-unclear"]
-    assert unclear["kind"] == "loop"
-    assert unclear["source"] == "spike:cannot-do"
-    assert unclear["expect"].get("no_tool") is True, unclear
-    assert unclear["expect"].get("tool") is None, unclear

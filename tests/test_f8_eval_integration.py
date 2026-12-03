@@ -16,7 +16,6 @@ import copy
 import importlib.util
 import subprocess
 from collections.abc import Callable
-from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
@@ -24,15 +23,13 @@ from typing import Any
 
 import pytest
 
-from mamamemory import assistant, dataset, eval_run
-from mamamemory.config import DEFAULT_MODELS, ModelChoice
+from mamamemory import dataset, eval_run
 from mamamemory.dataset import Case
 from mamamemory.eval_run import WatchingAI
 from mamamemory.replies import Question
 from tests.eval_run_world import NO_CALL, SHA, FakeClient, Sent, by_kind, git_says, read_doc, run_main, served
 from tests.eval_run_world import text_answer as model_text
 from tests.f6_close_world import task as gtask
-from tests.f6_close_world import text_of
 from tests.f6_tools_world import NOW
 from tests.f8_eval_world import (
     FIELDS,
@@ -59,7 +56,6 @@ from tests.f8_eval_world import (
 )
 from tests.json_retry_world import server_error
 from tests.plan_edit_exits_world import NEW_COMMAND
-from tests.when_answer_all_world import answer as when_answer
 
 REPO = Path(__file__).resolve().parents[1]
 CANNOT = "Не зрозуміла. Скажіть «що ти вмієш?» — розкажу."
@@ -340,77 +336,6 @@ def factory(client: FakeClient) -> Callable[[], Any]:
     return lambda: client
 
 
-def test_s2_to_s3_every_seed_case_replays_with_its_input_and_is_judged_by_its_expect() -> None:
-    config = replace(served(), models={name: ModelChoice("m-" + name) for name in DEFAULT_MODELS})
-
-    def answer(n: int, sent: Sent) -> Any:
-        if sent.is_tools:
-            return NO_CALL
-        if _task_model(sent) == "parse_when":
-            return model_text(when_answer(is_answer=False))
-        if _task_model(sent) == "parse_edit":
-            return model_text({"kind": "unclear"})
-        if _task_model(sent) == "parse_rename":
-            return model_text({"kind": "other"})
-        return model_text({"intent": "other"})
-
-    cases = dataset.load(dataset.seed_paths(REPO)) + dataset.corpus_cases()
-    # plan-edit-exits (sealed 2026-11-28) adds the seed kind `plan_answer` («новий вид `plan_answer` чи
-    # наявний `when`»); rename-narrow-name (sealed 2026-12-02) adds `rename_answer` («a new eval kind
-    # `rename_answer` (added to `eval_run.KINDS` …)»); every seed case of every kind replays with its input.
-    assert {case.kind for case in cases} == {"route", "loop", "when", "plan_answer", "rename_answer"}
-    judged: dict[str, bool] = {}
-    for case in cases:
-        client = FakeClient(answer)
-        outcome = eval_run.replay(case, WatchingAI(factory(client), config), config)
-        assert outcome.error is None, (case.id, outcome)
-        if case.kind == "route":
-            assert outcome.got == {"intent": "other"}, (case.id, outcome)
-        elif case.kind == "loop":
-            assert outcome.got == {"no_tool": True}, (case.id, outcome)
-            first = next(sent for sent in client.models.sent if sent.is_tools)
-            system = text_of(getattr(first.config, "system_instruction", None))
-            assert system == assistant.loop_system(
-                case.input["zone"],
-                datetime.fromisoformat(case.input["now"]),
-                case.input["memory"],
-                case.input["exchanges"],
-            ), case.id
-        elif case.kind == "plan_answer":
-            # The phrase under the case's own proposal goes to the one `parse_edit` call; its kind is read.
-            assert outcome.got is not None and outcome.got["kind"] == "unclear", (case.id, outcome)
-            parsed = [sent for sent in client.models.sent if _task_model(sent) == "parse_edit"]
-            assert len(parsed) == 1, (case.id, client.models.sent)
-            assert case.phrase in parsed[0].text(), case.id
-        elif case.kind == "rename_answer":
-            # `parse_answer` on `{stage, item, text}`: a phrase that is neither a stop nor a repeat word goes
-            # to the one `parse_rename` call; `other` from it is `{"kind": "other"}`.
-            assert outcome.got == {"kind": "other"}, (case.id, outcome)
-            parsed = [sent for sent in client.models.sent if _task_model(sent) == "parse_rename"]
-            assert len(parsed) == 1, (case.id, client.models.sent)
-            assert case.phrase in parsed[0].text(), case.id
-        elif outcome.got != {"not_answer": True}:
-            # The clock reads some answers without the model: a task's times, in the case's own form.
-            assert outcome.got is not None and set(outcome.got) == {"times"}, (case.id, outcome)
-            for row in outcome.got["times"].values():
-                assert set(row) == {"day", "start", "end", "from_now"}, (case.id, row)
-        judged[case.id] = eval_run.right(case, outcome)
-
-    # By hand, from the seed: what a model that hears no answer and calls no tool gets right.
-    assert judged["owner-not-an-answer-question"] is True
-    assert judged["owner-not-an-answer-new-task"] is True
-    assert judged["unrelated"] is True
-    assert judged["one-row-card"] is False
-    assert judged["unclear-mmm"] is True
-    assert judged["spike-add-task"] is False
-    assert judged["trace-005-from-11-to-2"] is False
-    # rename_answer: correct when `got.kind == expect.kind` — `other` for a new command, not for a text.
-    assert judged["rename-answer-9"] is True
-    assert judged["rename-answer-27"] is True
-    assert judged["rename-answer-1"] is False
-    assert judged["rename-answer-18"] is False
-
-
 # ------------------------------------------------------------------ acceptance criteria
 
 
@@ -568,17 +493,6 @@ def test_AC3_cases_from_real_traces_stay_out_of_git_and_the_seed_is_in_it(
         check=False,
     )
     assert sorted(ignored.stdout.split()) == sorted(paths), ignored
-
-    seed = [p.relative_to(REPO).as_posix() for p in dataset.seed_paths(REPO)]
-    assert seed, "no seed file"
-    tracked = subprocess.run(
-        ["git", "-C", str(REPO), "ls-files", "--error-unmatch", *seed],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert tracked.returncode == 0, tracked.stderr
-    assert all(not path.startswith("evals/local/") for path in seed), seed
 
 
 def test_AC4_one_run_over_the_seed_and_the_exported_cases_names_a_regression_against_the_clean_base(

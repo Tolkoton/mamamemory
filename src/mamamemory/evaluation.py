@@ -44,45 +44,10 @@ class Score:
     p90_s: float
 
 
-PLAN = ("подзвонити нотаріусу", "купити ліки")
-ASKED = "Покласти в справу «пані Шмідт»?"
-
-CORPUS: tuple[Case, ...] = (
-    # Інструменти: кожен має фразу; `intent` — намір, що обслуговує фразу без інструментів (`None` — жоден).
-    Case("що в мене завтра?", "schedule", "calendar_list"),
-    Case("які в мене задачі?", "tasks", "tasks_list"),
-    Case("видали задачу купити ліки", None, "tasks_delete"),
-    Case("я вже купила хліб, познач, що зроблено", None, "tasks_complete"),
-    Case("прибери з календаря зустріч з нотаріусом", None, "calendar_delete"),
-    Case("перенеси лікаря в календарі на четвер о десятій", None, "calendar_edit"),
-    Case("зміни задачу купити ліки на купити вітаміни", None, "rename"),
-    Case("зроби лікаря повторюваним щотижня", None, "cannot_do"),  # cannot-do: J-2 S17
-    Case("перенеси задачу купити ліки на пʼятницю", None, "tasks_edit"),
-    Case("покажи мені сам документ", None, "case_show_material"),
-    Case("додай задачу купити хліб", "new_task", "tasks_add"),
-    Case("сплануй мені тиждень", "plan_week", "plan_week"),
-    Case("запиши до пані Шмідт, що в неї алергія на пеніцилін", "note", "case_note"),
-    Case("нотатку про Шмідт перенеси в Мюллер", "move", "case_move"),
-    Case("що ми знаємо про пані Шмідт?", "recall", "case_recall"),
-    Case("зараз працюю над звітом для каси", "working_on", "journal_working_on"),
-    Case("що я робила вчора?", "work_question", "journal_ask"),
-    Case("що ти вмієш?", "help", "help"),
-    Case("знайди мій договір оренди", None, "document_find"),
-    Case("які в мене файли?", None, "documents_list"),
-    # Контрасти й наміри без інструмента.
-    Case("як вийти з акаунта?", "sign_out", None),
-    Case("нагадай вийти з дому о восьмій", "new_task", "tasks_add"),
-    Case("ну не знаю", "other", None),
-    Case("пані Шмідт просила передзвонити", "unsure", None),
-    # Під показаним планом.
-    Case("так, записуй", "yes", None, "plan", PLAN),
-    Case("нотаріусу подзвонити в п'ятницю зранку", "edit", None, "plan", PLAN),
-    # Під питанням справи.
-    Case("так, туди", "yes", None, "case", asked=ASKED),
-    Case("ні, не ця", "no", None, "case", asked=ASKED),
-    Case("не треба, без справи", "not_needed", None, "case", asked=ASKED),
-    Case("до пана Коха", "case_name", None, "case", asked=ASKED),
-)
+CORPUS: tuple[Case, ...] = ()
+"""Порожній: усі рядки були фразами, які агент вигадав сам; власник 2026-12-03 «всі тест-кейси, які він
+придумав сам. Їх не має бути в датасеті» (задача 501). Справжній набір — `evals/local/real/`
+(`scripts/real_eval.py`)."""
 
 
 def timed_out(got: str | None, seconds: float, limit_s: float) -> bool:

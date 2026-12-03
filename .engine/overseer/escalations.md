@@ -1140,3 +1140,20 @@ one; do not reopen the old one in conversation.
 
 ## 2026-12-02 — rename-narrow-time cold reader 1: three blocking fixed by the planner (AUTONOMOUS)
 - The AC-64 smoke text with the «На завтра» day label; ordinals asked and read to «десяту» (more than ten rows → `NO_SUBJECT`); «завтра» on a «На наступний тиждень» card on a Sunday is Monday (Q3). Plus a no-text eval case. Cost to reverse: low — contract text before code.
+
+## 2026-12-03 — task 501: sealed tests that pinned invented eval cases removed by the owner's word (AUTONOMOUS)
+- Owner 2026-12-03 (engine session engine-a7, verbatim, task 501): «викидай всі траси, які він придумав сам. Ну,
+  точніше, всі тест-кейси, які він придумав сам. Їх не має бути в датасеті»; the task names the tests that only pin
+  those cases as covered by these words. Removed: `evals/*.jsonl` (235 rows, all step-level; the ~10 with a real
+  source come back end-to-end in `evals/local/real/`), `evaluation.CORPUS` rows (all invented), `scripts/build_*`.
+- Sealed tests changed (only their checks of the removed data; the machinery checks stay): cannot-do
+  (test_cannot_do_contract.py, …_disputed.py), eval-cases (test_eval_cases_parse.py, test_eval_cases_seed.py gone,
+  test_eval_cases_disputed.py), eval-switch (test_eval_switch_corpus.py gone, test_eval_switch_disputed.py,
+  test_f6_tools_feature_close.py), trace-candidates (test_f8_eval_integration.py), loop-flash-all
+  (test_loop_flash_all.py, …_disputed.py). eval-run's sealed tests unchanged: their five `when` rows moved into the
+  fixture `tests/eval_run_when_fixture.jsonl` (helper `tests/eval_run_world.py`).
+- Path tried: an objection cannot remove a test (slice-tester «in an objection a test is corrected, never
+  removed»); supersede needs a new sealed contract (the task forbids new slices); the owner card for `reseal` was
+  refused by `board.py open-item` («питання про процес двигуна, не до власника»). So decided and logged. The seals
+  stay CHANGED until `python3 .claude/hooks/testing.py reseal <slice> --owner-answer <card>` for each of the five.
+- Cost to reverse: low — `git revert` of the cleanup commit restores files and seals match again.

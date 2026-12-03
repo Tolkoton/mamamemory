@@ -16,9 +16,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
-from mamamemory import evaluation, planning, tools
-from mamamemory.assistant import ROUTE_SCHEMA
-from mamamemory.evaluation import Run
+from mamamemory import planning
 from mamamemory.integrations.ai import AI
 from tests.f6_close_world import (
     JPEG,
@@ -677,18 +675,3 @@ def test_tech_use_tools_switches_the_path_and_the_eval_holds_loop_and_router_on_
     after = app.message(TASKS_PHRASE, "m-2")
     assert len(app.model.tool_configs) == 1
     assert texts_of(after) == ["Купити ліки"]
-
-    corpus = evaluation.CORPUS
-    plain = [case for case in corpus if case.reply_to is None]
-    assert {t.name for t in tools.TOOLS} <= {case.tool for case in plain}
-    assert {case.intent for case in corpus if case.intent is not None} <= set(
-        ROUTE_SCHEMA["properties"]["intent"]["enum"]
-    )
-    runs = [Run(case, "loop", "loop-model", case.tool, 1.0, False) for case in corpus]
-    runs += [Run(case, "route", "router", case.intent, 1.0, False) for case in corpus]
-    loop, route = evaluation.scores(runs)
-    assert (loop.kind, route.kind) == ("loop", "route")
-    assert loop.total == len(plain) == route.plain_total
-    assert loop.right == len(plain)
-    assert route.plain_right == len([case for case in plain if case.intent is not None])
-    assert route.total == len(corpus)

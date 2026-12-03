@@ -14,7 +14,7 @@ Written by the slice tester from the sealed contract `.engine/slices/eval-switch
 
 import re
 
-from mamamemory.evaluation import CORPUS, Case, Run, Score, scores
+from mamamemory.evaluation import Case, Run, Score, scores
 
 CASE_ROW = Case("ні", "no", None, reply_to="case", asked="Створити справу «Пенсія»?")
 PLAN_ROW = Case("так", "yes", None, reply_to="plan", titles=("Купити ліки", "Подзвонити в банк"))
@@ -52,37 +52,3 @@ def test_q2_nearest_rank_is_the_ceiling_of_p_times_n() -> None:
     order = (7, 19, 2, 14, 10, 1, 16, 5, 12, 20, 3, 9, 18, 6, 11, 15, 4, 17, 8, 13)
     twenty = scores([loop(TOOL_ROW, "twenty", "tasks_add", float(n)) for n in order])
     assert [(s.p50_s, s.p90_s) for s in twenty] == [(10.0, 18.0)]  # ranks ⌈10.0⌉ = 10 and ⌈18.0⌉ = 18
-
-
-def test_q3_no_phrase_repeats_across_the_corpus() -> None:
-    assert CORPUS, "the corpus is empty"
-    seen: set[str] = set()
-    repeats = []
-    for case in CORPUS:
-        key = " ".join(case.phrase.casefold().split())
-        if key in seen:
-            repeats.append(case.phrase)
-        seen.add(key)
-    assert not repeats, f"phrases repeated in the corpus: {repeats}"
-
-
-def test_q4_the_contrasts_are_rows_without_reply_to() -> None:
-    for phrase, intent, tool in CONTRASTS:
-        rows = [
-            case
-            for case in CORPUS
-            if same_words(case.phrase) == same_words(phrase) and case.intent == intent and case.tool == tool
-        ]
-        assert rows, f"the contrast «{phrase}» ({intent}, {tool}) is not in the corpus"
-        assert any(case.reply_to is None for case in rows), (
-            f"«{phrase}» only under {[c.reply_to for c in rows]}"
-        )
-
-
-def test_q5_edit_under_a_plan_names_a_whole_word_of_its_titles() -> None:
-    rows = [case for case in CORPUS if case.intent == "edit" and case.reply_to == "plan"]
-    assert rows, "no edit row under a plan"
-    silent = [
-        (case.phrase, case.titles) for case in rows if not words(case.phrase) & words(" ".join(case.titles))
-    ]
-    assert not silent, f"edit rows naming no word of their plan's titles: {silent}"
