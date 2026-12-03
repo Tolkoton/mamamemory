@@ -174,6 +174,7 @@ def test_main_writes_one_result_with_the_whole_number_and_the_first_five(tmp_pat
     assert doc["summary"] == {
         "right": 1,
         "total": 4,
+        "unjudged": 0,
         "first_five_right": 1,
         "first_five_total": 3,
         "places": {"asr": 0, "understanding": 0, "action": 3, "screen": 0, "outside": 0},
@@ -245,3 +246,27 @@ def test_a_press_before_a_turn_confirms_the_last_plan_and_its_tasks_are_written(
     assert played[1].pressed is not None and "натиск" not in played[1].pressed, played[1].pressed
     assert "Купити мило" in played[1].pressed and played[1].writes["tasks"]["added"] == [], played[1]
     assert "натиснула «так» під планом" in real_eval.judge_prompt(conversation, played, 1)
+
+
+def test_main_keeps_judged_turns_when_one_judge_call_fails(tmp_path: Path) -> None:
+    write(tmp_path / real_eval.DATASET, conversation_row(*[turn_row(f"фраза {n}") for n in range(3)]))
+
+    def answer(n: int, sent: Sent) -> Any:
+        if sent.is_tools:
+            return call_answer(("tasks_list", {}))
+        if sent.model == real_eval.JUDGE_MODEL:
+            if "Фраза: фраза 1" in sent.text():
+                raise TimeoutError("the judge is silent")
+            return text_answer({"ok": True, "place": "none", "why": "-"})
+        return text_answer({"intent": "other"})
+
+    said: list[str] = []
+    code = real_eval.main(
+        tmp_path, {}, lambda config, timeout: FakeClient(answer), connect, lambda root: ("a" * 40, False),
+        lambda: datetime(2026, 12, 3, 12, tzinfo=UTC), said.append,
+    )  # fmt: skip
+    assert code == 0, said
+    doc = json.loads(next((tmp_path / real_eval.RESULTS).iterdir()).read_text(encoding="utf-8"))
+    assert (doc["summary"]["right"], doc["summary"]["total"], doc["summary"]["unjudged"]) == (2, 2, 1)
+    assert [row["judged"] for row in doc["turns"]] == [True, False, True]
+    assert "Неоцінені (суддя не відповів): 1" in said[-2]

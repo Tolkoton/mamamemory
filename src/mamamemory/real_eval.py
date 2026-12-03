@@ -449,7 +449,7 @@ def run(
             verdict = (
                 Verdict(False, "action", f"запит не вдався: {item.error}")
                 if item.reply is None
-                else decide(judge_prompt(conversation, played, index))
+                else _decided(decide, judge_prompt(conversation, played, index))
             )
             rows.append(_row(conversation, index, item, verdict))
         right = sum(1 for row in rows if row["conversation"] == conversation.id and row["ok"])
@@ -457,7 +457,16 @@ def run(
     return rows
 
 
-def _row(conversation: Conversation, index: int, item: Played, verdict: Verdict) -> dict[str, Any]:
+def _decided(decide: Callable[[str], Verdict], prompt: str) -> Verdict | None:
+    """Вердикт судді; суддя не відповів (будь-який виняток) — `None`: фраза неоцінена, прогін іде далі."""
+    try:
+        return decide(prompt)
+    except Exception as exc:
+        print(f"суддя не відповів: {type(exc).__name__}")
+        return None
+
+
+def _row(conversation: Conversation, index: int, item: Played, verdict: Verdict | None) -> dict[str, Any]:
     return {
         "conversation": conversation.id,
         "who": conversation.who,
@@ -474,17 +483,21 @@ def _row(conversation: Conversation, index: int, item: Played, verdict: Verdict)
         "reply": item.reply,
         "writes": item.writes,
         "seconds": round(item.seconds, 2),
-        "ok": verdict.ok,
-        "place": verdict.place,
-        "why": verdict.why,
+        "judged": verdict is not None,
+        "ok": verdict.ok if verdict else False,
+        "place": verdict.place if verdict else None,
+        "why": verdict.why if verdict else "суддя не відповів — фраза неоцінена",
     }
 
 
 def summary(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    first = [row for row in rows if row["first_five"]]
+    """Числа — над оціненими фразами; неоцінені (суддя не відповів) — окремо."""
+    judged = [row for row in rows if row["judged"]]
+    first = [row for row in judged if row["first_five"]]
     return {
-        "right": sum(1 for row in rows if row["ok"]),
-        "total": len(rows),
+        "right": sum(1 for row in judged if row["ok"]),
+        "total": len(judged),
+        "unjudged": len(rows) - len(judged),
         "first_five_right": sum(1 for row in first if row["ok"]),
         "first_five_total": len(first),
         "places": {place: sum(1 for row in rows if row["place"] == place) for place in PLACES},
@@ -497,6 +510,7 @@ def report(totals: dict[str, Any]) -> str:
         f"Усього: {totals['right']} з {totals['total']}\n"
         f"Перші п'ять хвилин: {totals['first_five_right']} з {totals['first_five_total']}\n"
         f"Провали за місцем: {places or 'немає'}"
+        + (f"\nНеоцінені (суддя не відповів): {totals['unjudged']}" if totals["unjudged"] else "")
     )
 
 
