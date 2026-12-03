@@ -100,6 +100,25 @@ async function expectBarsInView(page: Page, where: string): Promise<void> {
   ] as const) {
     await expect(locator, `${name} in the viewport, scrolled to ${where}`).toBeInViewport({ ratio: 1 });
   }
+  // toBeInViewport measures the layout viewport; a page wider than the phone is zoomed out and the layout viewport
+  // grows past what she sees. So: nothing wider than the screen, every bar inside the visual viewport, and a tap on
+  // the centre of 🎤, ➤, ＋ and the field lands on them (nothing of the conversation over them).
+  const seen = await page.evaluate(() => {
+    const vv = window.visualViewport!;
+    const problems: string[] = [];
+    if (document.scrollingElement!.scrollWidth > window.innerWidth) {
+      problems.push(`page ${document.scrollingElement!.scrollWidth}px wide on a ${window.innerWidth}px screen`);
+    }
+    for (const id of ['draft', 'mic', 'send', 'add', 'help']) {
+      const el = document.getElementById(id)!;
+      const r = el.getBoundingClientRect();
+      if (r.top < 0 || r.bottom > vv.height || r.left < 0 || r.right > vv.width) problems.push(`#${id} outside what she sees`);
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (hit !== el && !el.contains(hit)) problems.push(`#${id} covered by ${hit?.tagName}`);
+    }
+    return problems;
+  });
+  expect(seen, `scrolled to ${where}`).toEqual([]);
 }
 
 test('(a) AC-10: a long conversation — the field and 🎤 ➤ ＋ at the bottom, «Що я вмію» at the top', async ({ page }) => {

@@ -20,7 +20,11 @@
     .card h3 { margin: 0 0 8px; font-size: 24px; color: #2f6b4f; }
     .card h4 { margin: 12px 0 4px; font-size: 22px; }
     .card ul { list-style: none; margin: 0; padding: 0; }
-    .card li { display: flex; gap: 12px; padding: 4px 0; border-bottom: 1px solid #eef4f0; }
+    .card li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 4px 0; border-bottom: 1px solid #eef4f0; }
+    /* basics-1127: ніщо в розмові не ширше за екран — інакше телефон зменшує сторінку і прибитий низ виїжджає з виду. */
+    #conversation { min-width: 0; overflow-wrap: anywhere; }
+    .card-text { flex: 1 1 8em; min-width: 0; }
+    #conversation .card button.card-press { font-size: 18px; padding: 10px 16px; }
     .card-time { font-weight: bold; min-width: 5.5em; }
     .card-note { color: #777; margin-left: auto; }
     button.stale { background: #c9cfcb !important; color: #555 !important; }
