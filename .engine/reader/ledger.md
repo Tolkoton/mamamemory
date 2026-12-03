@@ -96,3 +96,13 @@
 - Record: tasks/done/502-model-leads-sketch/report.md
 - Reason: Every figure and phrase reference I could check matches its source. The phrases that caused the attempt-1 BLOCK (mama-2026-11-27#8 and owner-2026-12-01#2) are gone, and each phrase now named under «лише в ескізі» or «лише в чинному» has the matching row in the compare.py output. Every item of «Що зробити» and «Готово, коли» is answered, there is no open question for the owner, and the technical terms are in English (reader, commit).
 - Request: 20261203T155350Z-b63b37 (attempt 2)
+
+## 2026-12-03T15:58:13Z — 409-cleanup-2026-12-03 — READER_BLOCK
+- Record: tasks/done/409-cleanup-2026-12-03/report.md
+- Reason: Question 1 fails on one number. The report says the request has 66 complexity/nesting signals (lines 39 and 56), but the request file has 68. 66 + 5 + 2 + 4 makes 77, not the 79 signals the report itself states. Questions 2, 3 and 4 hold: every item of «Що зробити» is answered, there are no open questions for the owner, and the technical terms are in English.
+- Request: 20261203T155736Z-ae32da (attempt 1)
+
+## 2026-12-03T15:58:57Z — 409-cleanup-2026-12-03 — READER_PASS
+- Record: tasks/done/409-cleanup-2026-12-03/report.md
+- Reason: All four questions hold. Every file and line I could check says what the report says, every item of «Що зробити» is answered (nothing had to be removed, and the report explains why), the task has no open question for the owner, and engine terms stay in English (simplifier, lens, scope, sealed, commit, signals). Command outputs that are not saved in any file are marked «не перевірено» below.
+- Request: 20261203T155816Z-521666 (attempt 2)

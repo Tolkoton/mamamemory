@@ -166,3 +166,21 @@ Nothing listed here was removed.
   - test safety none, reversal risk low, protected false, traces to: J-5#AC-14 → S7
 
 ### flag_only (0)
+
+## 2026-12-03T15:57:07Z — code, nightly 2026-12-03
+
+### confirm (2)
+- `F-6e7ab74e` **src/mamamemory/planning/__init__.py:74** — dead_code: The constant PLAN_YES is never read: the plan-edit-more contract replaced it with the YES_WORDS/YES_CORE rule (lines 90-91), so removing it leaves the consent check unchanged.
+  - evidence: signal S-3484b63b vulture: unused variable 'PLAN_YES' (60% confidence); grep src/mamamemory/planning/__init__.py:74 in src and tests, 'PLAN_YES' appears only at its definition. The other hits are the slice documents; read .engine/slices/plan-edit-more.md:58-62 the contract defines plan_yes(text) over YES_WORDS/YES_CORE and calls PLAN_YES from S1 'a subset of this rule'. It replaced PLAN_YES and gave it no further job; read tests/test_plan_edit_exits.py:112-118 the test still checks the yes words by what the user sees, not through the constant
+  - test safety characterization_exists, reversal risk low, protected false, traces to: none found (superseded by plan-edit-more YES_WORDS/YES_CORE)
+- `F-9e73c56a` **src/mamamemory/errors.py:12** — dead_code: Nothing raises, catches or imports the exception class OAuthStateMismatch. The state check in the callback (src/mamamemory/http/app.py:973-974) compares the strings directly and passes only the literal journal kind "OAuthStateMismatch", so that check stays exactly as it is without the class.
+  - evidence: signal S-289b292c vulture: unused class 'OAuthStateMismatch' (60% confidence); read src/mamamemory/http/app.py:32-37 app.py imports AudioRejected, LoginExpired, MissingScopes and NotSignedIn from errors, not OAuthStateMismatch; read src/mamamemory/http/app.py:973-974 the security check is the inline comparison of state, which logs the string kind 'OAuthStateMismatch'; read tests/test_error_log.py:84-97 the tests check the 200 failed page and the journal kind string, and neither needs the class
+  - test safety characterization_exists, reversal risk low, protected false, traces to: none found (the sign-in-pages slice replaced raising it with an inline answer)
+
+### flag_only (2)
+- `F-a9892b0a` **src/mamamemory/planning/__init__.py:32** — dead_code: The module constant TASK_ID = "t1" is defined and never read in src, tests or scripts. Removing it changes no behaviour.
+  - evidence: signal S-cca419b5 vulture: unused variable 'TASK_ID' (60% confidence); grep src/mamamemory/planning/__init__.py:32 across the repository, 'TASK_ID' appears in code only at its definition. All other hits are engine reports that flagged it earlier (tasks 403-407)
+  - test safety none, reversal risk low, protected false, traces to: none found
+- `F-37222528` **src/mamamemory/cases/documents.py:26** — dead_code: Python code never reads the constant LOGIN_AGAIN. The text the user sees comes from LOGIN_AGAIN in src/mamamemory/web/documents.js:6, so the Python copy can go and nothing changes.
+  - evidence: signal S-97c1e857 vulture: unused variable 'LOGIN_AGAIN' (60% confidence); grep src/mamamemory/cases/documents.py:26 no Python file reads LOGIN_AGAIN. Its other uses are web/documents.js:6,83 and its JS contract test
+  - test safety characterization_exists, reversal risk low, protected false, traces to: none found

@@ -1,0 +1,640 @@
+LENS: code
+SCOPE: src
+
+DETERMINISTIC SIGNALS (cite a signal by its id):
+[
+ {
+  "id": "S-416f82a9",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 101,
+  "message": "_which_of_same: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-df301561",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 156,
+  "message": "_answer_claimed: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-4fd083dc",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 234,
+  "message": "_next_one: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-d328d8af",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 276,
+  "message": "_question: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-f45ff912",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 378,
+  "message": "_answer_edit: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-0f63430d",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 430,
+  "message": "_picked: complexity 18, the limit is 10"
+ },
+ {
+  "id": "S-da4b3482",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 574,
+  "message": "_edit_question: complexity 17, the limit is 10"
+ },
+ {
+  "id": "S-ca5cf265",
+  "tool": "ast",
+  "kind": "nesting",
+  "file": "src/mamamemory/actions.py",
+  "line": 615,
+  "message": "_labels: nesting 4, the limit is 3"
+ },
+ {
+  "id": "S-9202bb08",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 851,
+  "message": "_answer_rename: complexity 14, the limit is 10"
+ },
+ {
+  "id": "S-bda2deab",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 895,
+  "message": "_execute_rename: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-c66aaedf",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/actions.py",
+  "line": 1005,
+  "message": "_without_fillers: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-f5f3e161",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/assistant.py",
+  "line": 75,
+  "message": "handle_message: complexity 31, the limit is 10"
+ },
+ {
+  "id": "S-37c491ee",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/assistant.py",
+  "line": 270,
+  "message": "_dispatch: complexity 18, the limit is 10"
+ },
+ {
+  "id": "S-27cd33d9",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/cases/__init__.py",
+  "line": 456,
+  "message": "move_material: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-b8e1d7da",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/cases/documents.py",
+  "line": 403,
+  "message": "catalogue: complexity 16, the limit is 10"
+ },
+ {
+  "id": "S-5d12aef6",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/cases/documents.py",
+  "line": 449,
+  "message": "index_lines: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-69ad0d05",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/dataset.py",
+  "line": 118,
+  "message": "_input_problem: complexity 23, the limit is 10"
+ },
+ {
+  "id": "S-0798db85",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/dataset.py",
+  "line": 159,
+  "message": "_expect_problem: complexity 26, the limit is 10"
+ },
+ {
+  "id": "S-ef761d45",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/dataset.py",
+  "line": 271,
+  "message": "_plan_answer_problem: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-a1e8cf46",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/eval_run.py",
+  "line": 253,
+  "message": "_plan_answer_right: complexity 21, the limit is 10"
+ },
+ {
+  "id": "S-30feff49",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/eval_run.py",
+  "line": 396,
+  "message": "report: complexity 20, the limit is 10"
+ },
+ {
+  "id": "S-5d962159",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/eval_run.py",
+  "line": 476,
+  "message": "_main: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-ee450e4f",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/evaluation.py",
+  "line": 66,
+  "message": "_score: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-9392e51e",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/http/app.py",
+  "line": 425,
+  "message": "_redraw: complexity 25, the limit is 10"
+ },
+ {
+  "id": "S-c2e55b69",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/http/app.py",
+  "line": 470,
+  "message": "_agenda_entries: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-ea7d0f94",
+  "tool": "ast",
+  "kind": "nesting",
+  "file": "src/mamamemory/http/app.py",
+  "line": 858,
+  "message": "_trim_card: nesting 4, the limit is 3"
+ },
+ {
+  "id": "S-598d530c",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/integrations/ai.py",
+  "line": 50,
+  "message": "AI.run_tools: complexity 24, the limit is 10"
+ },
+ {
+  "id": "S-5b8c6c71",
+  "tool": "ast",
+  "kind": "nesting",
+  "file": "src/mamamemory/integrations/ai.py",
+  "line": 50,
+  "message": "AI.run_tools: nesting 4, the limit is 3"
+ },
+ {
+  "id": "S-23f661a9",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/memory.py",
+  "line": 51,
+  "message": "_places: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-dcab778f",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 278,
+  "message": "start: complexity 34, the limit is 10"
+ },
+ {
+  "id": "S-8ba1d2b2",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 421,
+  "message": "try_answer_duration: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-5ce3f6fc",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 453,
+  "message": "try_answer_when: complexity 28, the limit is 10"
+ },
+ {
+  "id": "S-9e59a8eb",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 608,
+  "message": "_when_updates: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-748fd7d2",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 717,
+  "message": "confirm: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-d5d94086",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 776,
+  "message": "answer_plan: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-4a127ee8",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 996,
+  "message": "try_answer_limits: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-81e0dbde",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1158,
+  "message": "_question_reply: complexity 14, the limit is 10"
+ },
+ {
+  "id": "S-21bcd38e",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1214,
+  "message": "_refresh: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-8bb23fde",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1274,
+  "message": "_clashes: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-13df214b",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1289,
+  "message": "_found_own: complexity 18, the limit is 10"
+ },
+ {
+  "id": "S-4e2cdbf1",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1362,
+  "message": "_plan_text: complexity 15, the limit is 10"
+ },
+ {
+  "id": "S-e7f90e3e",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1419,
+  "message": "_write: complexity 13, the limit is 10"
+ },
+ {
+  "id": "S-cffca8d0",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1465,
+  "message": "_write_tasks: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-6f79e51c",
+  "tool": "ast",
+  "kind": "nesting",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1538,
+  "message": "_transact.decide: nesting 5, the limit is 3"
+ },
+ {
+  "id": "S-df219c4a",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1658,
+  "message": "_normalized: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-32109cd1",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1750,
+  "message": "_task_spec: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-8537f12c",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1883,
+  "message": "_limits_from: complexity 19, the limit is 10"
+ },
+ {
+  "id": "S-a9da53b1",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 1947,
+  "message": "_reordered: complexity 21, the limit is 10"
+ },
+ {
+  "id": "S-5221d8d8",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 2010,
+  "message": "_edit_task: complexity 19, the limit is 10"
+ },
+ {
+  "id": "S-a6e92e9b",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 2057,
+  "message": "_merged: complexity 20, the limit is 10"
+ },
+ {
+  "id": "S-25781a41",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 2092,
+  "message": "_split: complexity 19, the limit is 10"
+ },
+ {
+  "id": "S-adb7325c",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/placement.py",
+  "line": 106,
+  "message": "place_many: complexity 17, the limit is 10"
+ },
+ {
+  "id": "S-a44a008a",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/placement.py",
+  "line": 140,
+  "message": "_windows: complexity 16, the limit is 10"
+ },
+ {
+  "id": "S-b1593ebf",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/plan.py",
+  "line": 26,
+  "message": "decide: complexity 17, the limit is 10"
+ },
+ {
+  "id": "S-ee321b13",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/schedule.py",
+  "line": 230,
+  "message": "overlaid: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-cc0a9836",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/schedule.py",
+  "line": 264,
+  "message": "overlaid_events: complexity 20, the limit is 10"
+ },
+ {
+  "id": "S-b30b79a5",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/planning/schedule.py",
+  "line": 326,
+  "message": "stale_record: complexity 17, the limit is 10"
+ },
+ {
+  "id": "S-40969abe",
+  "tool": "ast",
+  "kind": "nesting",
+  "file": "src/mamamemory/planning/schedule.py",
+  "line": 326,
+  "message": "stale_record: nesting 5, the limit is 3"
+ },
+ {
+  "id": "S-e8e7e6ef",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/real_eval.py",
+  "line": 130,
+  "message": "parse: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-6e84502f",
+  "tool": "ast",
+  "kind": "nesting",
+  "file": "src/mamamemory/real_eval.py",
+  "line": 272,
+  "message": "replay: nesting 4, the limit is 3"
+ },
+ {
+  "id": "S-9d02a0b3",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/real_eval.py",
+  "line": 493,
+  "message": "summary: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-155a4fd8",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/tools.py",
+  "line": 160,
+  "message": "_tasks_for: complexity 18, the limit is 10"
+ },
+ {
+  "id": "S-26b2cd5d",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/tools.py",
+  "line": 328,
+  "message": "_rename: complexity 22, the limit is 10"
+ },
+ {
+  "id": "S-a04a9abf",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/tools.py",
+  "line": 468,
+  "message": "resolve_by_time: complexity 18, the limit is 10"
+ },
+ {
+  "id": "S-2529f89d",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/trace_export.py",
+  "line": 136,
+  "message": "_main: complexity 12, the limit is 10"
+ },
+ {
+  "id": "S-9ea49f57",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/trace_export.py",
+  "line": 258,
+  "message": "_drafts: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-6a268405",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/trace_export.py",
+  "line": 304,
+  "message": "_report: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-5a320072",
+  "tool": "ast",
+  "kind": "complexity",
+  "file": "src/mamamemory/walker.py",
+  "line": 63,
+  "message": "MemoryGoogle._answer: complexity 11, the limit is 10"
+ },
+ {
+  "id": "S-97c1e857",
+  "tool": "vulture",
+  "kind": "dead-code",
+  "file": "src/mamamemory/cases/documents.py",
+  "line": 26,
+  "message": "unused variable 'LOGIN_AGAIN' (60% confidence)"
+ },
+ {
+  "id": "S-289b292c",
+  "tool": "vulture",
+  "kind": "dead-code",
+  "file": "src/mamamemory/errors.py",
+  "line": 12,
+  "message": "unused class 'OAuthStateMismatch' (60% confidence)"
+ },
+ {
+  "id": "S-244418ab",
+  "tool": "vulture",
+  "kind": "dead-code",
+  "file": "src/mamamemory/integrations/google_auth.py",
+  "line": 37,
+  "message": "unused variable 'email_verified' (60% confidence)"
+ },
+ {
+  "id": "S-cca419b5",
+  "tool": "vulture",
+  "kind": "dead-code",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 32,
+  "message": "unused variable 'TASK_ID' (60% confidence)"
+ },
+ {
+  "id": "S-3484b63b",
+  "tool": "vulture",
+  "kind": "dead-code",
+  "file": "src/mamamemory/planning/__init__.py",
+  "line": 74,
+  "message": "unused variable 'PLAN_YES' (60% confidence)"
+ },
+ {
+  "id": "S-f8fe5b4f",
+  "tool": "pyproject",
+  "kind": "unused-dependency",
+  "file": "pyproject.toml",
+  "line": 16,
+  "message": "tzdata is declared and no module named tzdata is imported"
+ },
+ {
+  "id": "S-b4ba60e6",
+  "tool": "pyproject",
+  "kind": "unused-dependency",
+  "file": "pyproject.toml",
+  "line": 17,
+  "message": "uvicorn is a runtime dependency imported only by tests: tests/test_smoke_script.py"
+ },
+ {
+  "id": "S-035bf026",
+  "tool": "history",
+  "kind": "trend",
+  "file": null,
+  "line": null,
+  "message": "lines grew from 9577 (median of the last 5 runs) to 12192"
+ },
+ {
+  "id": "S-7b6e9235",
+  "tool": "history",
+  "kind": "trend",
+  "file": null,
+  "line": null,
+  "message": "functions grew from 621 (median of the last 5 runs) to 760"
+ },
+ {
+  "id": "S-246bdfa1",
+  "tool": "history",
+  "kind": "trend",
+  "file": null,
+  "line": null,
+  "message": "complexity grew from 37 (median of the last 5 runs) to 62"
+ },
+ {
+  "id": "S-0704be6c",
+  "tool": "history",
+  "kind": "trend",
+  "file": null,
+  "line": null,
+  "message": "nesting grew from 3 (median of the last 5 runs) to 6"
+ }
+]
+
+Answer with the JSON list of findings and nothing else.
