@@ -81,3 +81,18 @@
 - Record: tasks/done/501-real-eval-dataset/report.md
 - Reason: All four questions hold. The references I could check match their files: the numbers, the run log, the cleanup, docs/infra.md, escalations.md and the operator's export. Every item of «Що зробити» has an answer. The one item not done as the task asked (a card for the owner to reseal the tests) is explained, with where the decision went. No question is open for the owner, and engine terms stay in English.
 - Request: 20261203T141555Z-cc3f1d (attempt 1)
+
+## 2026-12-03T15:52:03Z — 502-model-leads-sketch — READER_PASS
+- Record: .engine/sketches/model-leads.md
+- Reason: The recorded output of `run.py` shows «Усього: 48 з 61» (Flash) and «Усього: 56 з 61» (Hydrogen), with «Перші п'ять хвилин» 13 and 15 of 16. The `compare.py` output, measured against the task-501 run, shows 22/7 and 25/2 phrases that pass in only one of the two paths. That puts the current path at 33 of 61 (48−22+7 = 56−25+2 = 33), which matches the 501 report. A gain of 15–23 phrases is well beyond the «кілька фраз» run-to-run variation that 501 names, so the output proves the answer «так».
+- Request: 20261203T155136Z-522bf2 (attempt 1)
+
+## 2026-12-03T15:53:43Z — 502-model-leads-sketch — READER_BLOCK
+- Record: tasks/done/502-model-leads-sketch/report.md
+- Reason: Question 1 fails. Under «Проходять лише в ескізі» the report names two phrases that also pass on the current path. In the 501 run, «з 11:00 до 2:00 Шарлотта» (mama-2026-11-27#8) and «Відредагуй таску на 16:00…» (owner-2026-12-01#2) are both ok: true, and neither appears in the compare.py list of phrases that differ between paths. The other figures (48/56/33 з 61, 13/15/9 з 16, p50/p90, prices, 22/25 and 7/2, the flash model in config.py, prices in poc/common.py, the 30 s limit, the reader PASS) match their sources. Questions 2–4 hold.
+- Request: 20261203T155236Z-adab25 (attempt 1)
+
+## 2026-12-03T15:54:33Z — 502-model-leads-sketch — READER_PASS
+- Record: tasks/done/502-model-leads-sketch/report.md
+- Reason: Every figure and phrase reference I could check matches its source. The phrases that caused the attempt-1 BLOCK (mama-2026-11-27#8 and owner-2026-12-01#2) are gone, and each phrase now named under «лише в ескізі» or «лише в чинному» has the matching row in the compare.py output. Every item of «Що зробити» and «Готово, коли» is answered, there is no open question for the owner, and the technical terms are in English (reader, commit).
+- Request: 20261203T155350Z-b63b37 (attempt 2)
