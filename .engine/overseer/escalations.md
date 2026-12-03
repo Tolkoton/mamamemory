@@ -1157,3 +1157,6 @@ one; do not reopen the old one in conversation.
   refused by `board.py open-item` («питання про процес двигуна, не до власника»). So decided and logged. The seals
   stay CHANGED until `python3 .claude/hooks/testing.py reseal <slice> --owner-answer <card>` for each of the five.
 - Cost to reverse: low — `git revert` of the cleanup commit restores files and seals match again.
+- Addendum (same day): trace-candidates' sealed `test_AC4_the_operator_rule_…` looked for the pre-deploy rule by
+  its old command `scripts/eval_run.py`; the rule stays (task 501 «Правило «прогін eval перед викладкою» лишається»),
+  its run is now `scripts/real_eval.py`, so the test looks for that name — one line, same file as above.

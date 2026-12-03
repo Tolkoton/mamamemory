@@ -547,7 +547,8 @@ def test_AC4_one_run_over_the_seed_and_the_exported_cases_names_a_regression_aga
 def test_AC4_the_operator_rule_names_the_run_before_a_model_prompt_or_schema_deploy() -> None:
     text = (REPO / "docs" / "infra.md").read_text(encoding="utf-8")
     paragraphs = text.split("\n- ")
-    rule = [p for p in paragraphs if "scripts/eval_run.py" in p]
-    assert rule, "docs/infra.md has no line with scripts/eval_run.py"
+    # task 501 (owner 2026-12-03): the rule stays, its run is now the real dataset's `scripts/real_eval.py`
+    rule = [p for p in paragraphs if "scripts/real_eval.py" in p]
+    assert rule, "docs/infra.md has no line with scripts/real_eval.py"
     assert any("модель" in p and "підказк" in p and "схем" in p and "викладк" in p for p in rule), rule
     assert any("scripts/export_turns.py" in p for p in paragraphs), "docs/infra.md has no export command"
