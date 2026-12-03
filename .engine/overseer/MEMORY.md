@@ -25,7 +25,7 @@ memory pollution and confabulation amplification.
 
 PROGRESS marks a slice DONE only when every line of its sealed exit criterion is met or parked on the board; until then CODE COMPLETE — SMOKE PENDING/PARKED.
 
-Cited: c3974d9a; 4d5a1f1f. Origin: lesson #c3974d9a (overseer, tools-speed, 2026-11-16).
+Cited: 2026-11-16 tools-speed (overseer BLOCK #1 false-DONE); 2026-11-18 walker-mode (overseer BLOCK #1 false-DONE). Origin: lesson #c3974d9a (overseer, tools-speed, 2026-11-16).
 
 ## 2026-12-02 — A change to a tool description or prompt is proven only by the full eval run (scripts/eval
 
