@@ -63,3 +63,4 @@ J до: v2
 
 ## Що зроблено
 1) J-1 v3: крок 7 «чоловічим голосом», AC-12 — нова видима поведінка, на печатку власникові.
+2) Зроблено: 🔊 читає голосом Charon (`tts.VOICE`); викладена ревізія відповідає `X-Voice: Charon` (перевірка (d)). slice basics-1127 (задача 503), коміт `ba8f75c`, викладено 2026-12-03: робочий `mamamemory-00077-5v2`; перевірка `scripts/check_basics_1127.spec.ts` на тегу `basics-ba8f75c` — 4 passed (`~/sonko/done/2026-12-03-mamamemory-basics-1127-deploy-2.md`), знімки `.engine/artifacts/basics-1127/`.

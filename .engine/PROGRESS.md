@@ -1087,7 +1087,7 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
   з трьома рядками модель мовчала 2/3 → речення в описі `rename`, 3/3. Критик: фази 2–5 PASS; холодний читач
   REVISE → PASS.
 
-## Slice поле внизу, прибиті кнопки, голос Charon — basics-1127 (CODE COMPLETE — DEPLOY PENDING)
+## Slice поле внизу, прибиті кнопки, голос Charon — basics-1127 (DONE 2026-12-03)
 
 - Задача 503. Контракт `.engine/slices/basics-1127.md`, запечатано 2026-12-03 (J-1 v3 AC-10…AC-15; рамка — із
   затвердженого journey, без нагляду). Критик: фаза 2 — 1 коло, фази 3–5 — 2 кола, холодний читач REVISE → PASS.
@@ -1109,3 +1109,7 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
   сторінки, видиму частину (`visualViewport`) і що натиск на 🎤 ➤ ＋ і поле влучає в них. Локально — зелено.
 - 2026-12-03: overseer — PASS (`ba8f75c`). Друга спроба викладки й перевірки: `~/sonko/requests/2026-12-03-mamamemory-basics-1127-deploy-2.md`
   (тег `basics-ba8f75c`). Брак тесту верстки без викладки — `tasks/proposed/1746-…`.
+- 2026-12-03: друга спроба Сонька (`~/sonko/done/2026-12-03-mamamemory-basics-1127-deploy-2.md`): тег `basics-ba8f75c`
+  (walker `00028-cud`) — перевірка `4 passed`, `exit 0`, `X-Voice: Charon`; робочий `mamamemory-00077-5v2` на 100%;
+  `smoke_access_shell` — `SMOKE PASSED`, `WALKER_TOKEN` 0. Знімки — `.engine/artifacts/basics-1127/`. `speak.ogg` — 0 байт:
+  Playwright не віддав тіло відповіді, яку вже прочитала сторінка; звук грав (на знімку `d-speaking.png` кнопка ⏹).
