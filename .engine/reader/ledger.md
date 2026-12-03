@@ -71,3 +71,8 @@
 - Record: tasks/done/407-cleanup-2026-11-26/report.md
 - Reason: All four questions hold. The file, line and commit references I could check say what the report says they do. Each of the four «Що зробити» items has its answer: nightly ran, one simplifier pass, no auto_remove to apply, confirm/flag_only left for the owner. There is no open question for the owner, and engine terms stay English. The quoted outputs of nightly, extra-allowed, validate and route, and the token count, are not recorded in any file I can read, so they are not checked.
 - Request: 20261126T170017Z-b0d5c1 (attempt 1)
+
+## 2026-12-03T13:33:50Z — 408-maintain-2026-12-03 — READER_PASS
+- Record: tasks/done/408-maintain-2026-12-03/report.md
+- Reason: All four questions hold. Every reference I could check says what the report claims: the numbers match the maintain report, the four proposals and the two blocked rule proposals exist, commit f57ae6a is the v0.18.0 engine update, and the journal and SKILL lines say what is cited. The three «Готово, коли» items are each answered. There is no open question for the owner, and engine terms stay in English.
+- Request: 20261203T123124Z-0aca32 (attempt 1)
