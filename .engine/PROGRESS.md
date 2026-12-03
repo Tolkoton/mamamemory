@@ -1097,4 +1097,7 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
   id="draft">`, `interactive-widget=resizes-content`), `app.js` (поле, підпис запиту через стан, `reveal`),
   `tts.VOICE = "Charon"`, `X-Voice`, маршрут `/reveal.js`. Запечатаний тест голосу read-aloud — supersede, `superseded`.
   Перевірки: 243 node, 2527 pytest, ruff, mypy — зелені. Локальна репетиція верстки (Playwright 390×664, відповіді
-  підставлені) — усе на місці. Перевірка на викладеній ревізії: `scripts/check_basics_1127.spec.ts` — Сонько.
+  підставлені) — усе на місці. Overseer — PASS (`751b686`). Викладка й перевірка на викладеній ревізії
+  (`scripts/check_basics_1127.spec.ts`, тег `basics-751b686`) — запит Сонькові
+  `~/sonko/requests/2026-12-03-mamamemory-basics-1127-deploy.md`, дедлайн 2026-12-04 18:00 UTC. Specs J-1…J-4 на v3 —
+  `tasks/proposed/1745-…`.
