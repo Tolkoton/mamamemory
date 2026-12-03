@@ -1160,3 +1160,11 @@ one; do not reopen the old one in conversation.
 - Addendum (same day): trace-candidates' sealed `test_AC4_the_operator_rule_…` looked for the pre-deploy rule by
   its old command `scripts/eval_run.py`; the rule stays (task 501 «Правило «прогін eval перед викладкою» лишається»),
   its run is now `scripts/real_eval.py`, so the test looks for that name — one line, same file as above.
+
+## 2026-12-03 — basics-1127 cold-reader round 1 — AUTONOMOUS
+- Objections: B1 a new web module `reveal.js` needs its own route (`app.py` serves each script by route); B2 the
+  supersede command named the new slice as the old one and had no `--package`.
+- Decision: Seam C adds `GET /reveal.js` with a served-script test; the supersede line is `testing.py request
+  read-aloud --tester supersede --by basics-1127 --package <file>`. Notes N1–N5 folded in (`inflight` count, status
+  writers, S6 out of scope, one-slice reason, `X-Voice` consumer).
+- Cost to reverse: minutes — contract text only, before any code.

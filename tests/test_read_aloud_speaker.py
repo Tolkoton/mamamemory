@@ -50,12 +50,13 @@ def test_say_returns_the_audio_of_the_one_part_it_sent() -> None:
     assert tts.requests[0].input.text == "Завтра о десятій нотаріус."
 
 
-def test_say_asks_for_kore_gemini_tts_in_uk_ua_as_ogg_opus() -> None:
+def test_say_asks_for_charon_gemini_tts_in_uk_ua_as_ogg_opus() -> None:
     tts = FakeTTS()
     speaker(tts).say("Так.", "uk", deadline=DEADLINE, now=at(T0))
     request = tts.requests[0]
     assert request.voice.language_code == "uk-UA"
-    assert request.voice.name == "Kore"
+    # The voice the owner chose (basics-1127, Seam C: `tts.VOICE = "Charon"`), read from the built request.
+    assert request.voice.name == "Charon"
     assert request.voice.model_name == "gemini-2.5-flash-tts"
     assert request.audio_config.audio_encoding == texttospeech.AudioEncoding.OGG_OPUS
 

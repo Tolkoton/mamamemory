@@ -1086,3 +1086,15 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
   рядків о годині — «О <час> кілька. Яку саме? Скажіть назву.»; відповіді читає код (без моделі). Спайк: на картці дня
   з трьома рядками модель мовчала 2/3 → речення в описі `rename`, 3/3. Критик: фази 2–5 PASS; холодний читач
   REVISE → PASS.
+
+## Slice поле внизу, прибиті кнопки, голос Charon — basics-1127 (CODE COMPLETE — DEPLOY PENDING)
+
+- Задача 503. Контракт `.engine/slices/basics-1127.md`, запечатано 2026-12-03 (J-1 v3 AC-10…AC-15; рамка — із
+  затвердженого journey, без нагляду). Критик: фаза 2 — 1 коло, фази 3–5 — 2 кола, холодний читач REVISE → PASS.
+- 2026-12-03: збірка. Точка (a): NOT A RISK, будівник. RED: `voice_state_typed.test.js` (перший — «typed → 🎤 keeps
+  the typed text»), `reveal.test.js`, `tests/test_basics_1127.py`. Код: `voice_state.js` (`typed`, `waiting`/`answered`
+  з лічильником, `before`/`edited`, нові підписи), `reveal.js`, `index.html` (sticky `#top` і `#dock`, `<textarea
+  id="draft">`, `interactive-widget=resizes-content`), `app.js` (поле, підпис запиту через стан, `reveal`),
+  `tts.VOICE = "Charon"`, `X-Voice`, маршрут `/reveal.js`. Запечатаний тест голосу read-aloud — supersede, `superseded`.
+  Перевірки: 243 node, 2527 pytest, ruff, mypy — зелені. Локальна репетиція верстки (Playwright 390×664, відповіді
+  підставлені) — усе на місці. Перевірка на викладеній ревізії: `scripts/check_basics_1127.spec.ts` — Сонько.

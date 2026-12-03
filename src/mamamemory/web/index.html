@@ -2,13 +2,18 @@
 <html lang="uk">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
   <title>Мамина пам'ять</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="theme-color" content="#2f6b4f">
   <style>
-    body { font-family: system-ui, sans-serif; font-size: 22px; margin: 0; padding: 16px; background: #fbfaf7; color: #1d1d1d; }
-    h1 { font-size: 26px; margin: 0 0 12px; color: #2f6b4f; }
+    body { font-family: system-ui, sans-serif; font-size: 22px; margin: 0; padding: 0 16px; background: #fbfaf7; color: #1d1d1d; }
+    /* basics-1127 (J-1 v3 AC-10): рядок угорі й поле з 🎤 ➤ ＋ унизу прибито, розмова гортається між ними. */
+    #top { position: sticky; top: 0; z-index: 10; background: #fbfaf7; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #e3e8e5; }
+    h1 { font-size: 24px; margin: 0; color: #2f6b4f; flex: 1; }
+    main { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+    #conversation { flex: 1; }
+    #dock { position: sticky; bottom: 0; z-index: 10; background: #fbfaf7; padding: 6px 0 10px; border-top: 1px solid #e3e8e5; }
     #conversation p { background: #eef4f0; border-radius: 12px; padding: 12px; margin: 8px 0; white-space: pre-line; }
     #conversation p.mine { background: #2f6b4f; color: #fff; margin-left: auto; max-width: 85%; width: fit-content; }
     .card { background: #fff; border: 2px solid #2f6b4f; border-radius: 12px; padding: 12px 16px; margin: 8px 0; }
@@ -36,13 +41,14 @@
     .sign-out-box { background: #fff; border-radius: 16px; padding: 20px; max-width: 520px; font-size: 22px; }
     .sign-out-box p { margin: 0 0 16px; }
     .sign-out-box button { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; margin-right: 12px; }
-    #help { font-size: 20px; padding: 8px 20px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; margin-bottom: 8px; }
+    #help { font-size: 20px; padding: 8px 20px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; }
+    #guide { margin-top: 8px; }
     #conversation button { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; }
     #conversation button:disabled { background: #c9cfcb; color: #555; }
-    #draft { font-size: 24px; min-height: 1.5em; }
-    #status { color: #555; min-height: 1.4em; }
-    .controls { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; margin-top: 16px; }
-    .controls button { width: 96px; height: 96px; border-radius: 50%; font-size: 44px; border: 0; background: #2f6b4f; color: #fff; }
+    #draft { display: block; box-sizing: border-box; width: 100%; font: inherit; font-size: 22px; padding: 8px 12px; border: 2px solid #2f6b4f; border-radius: 12px; background: #fff; resize: none; max-height: 30vh; }
+    #status { color: #555; min-height: 1.2em; margin: 0 0 6px; font-size: 18px; }
+    .controls { display: flex; gap: 24px; justify-content: center; margin-top: 8px; }
+    .controls button { width: 72px; height: 72px; border-radius: 50%; font-size: 34px; border: 0; background: #2f6b4f; color: #fff; }
     .controls button:disabled { background: #c9cfcb; }
     #mic.recording { background: #c0392b; animation: pulse 1.2s infinite; }
     @keyframes pulse { 50% { transform: scale(1.08); } }
@@ -58,20 +64,24 @@
   </div>
   <form id="sign-out-form" method="post" action="/auth/logout" hidden></form>
   <main id="mamamemory-shell" data-state="ideal">
-    <h1>Мамина пам'ять</h1>
-    <button id="help">Що я вмію</button>
+    <header id="top">
+      <h1>Мамина пам'ять</h1>
+      <button id="help">Що я вмію</button>
+    </header>
     <div id="guide" hidden>
       <p id="guide-text"></p>
       <button id="sign-out">Вийти</button>
     </div>
     <section id="conversation" aria-live="polite"></section>
-    <p id="draft" aria-live="polite"></p>
-    <p id="status" aria-live="polite"></p>
-    <div class="controls">
-      <button id="mic" aria-label="Говорити">🎤</button>
-      <button id="send" aria-label="Надіслати">➤</button>
-      <button id="add" aria-label="Додати фото чи файл">＋</button>
-    </div>
+    <footer id="dock">
+      <p id="status" aria-live="polite"></p>
+      <textarea id="draft" rows="2" placeholder="Напишіть або натисніть 🎤" aria-label="Текст повідомлення"></textarea>
+      <div class="controls">
+        <button id="mic" aria-label="Говорити">🎤</button>
+        <button id="send" aria-label="Надіслати">➤</button>
+        <button id="add" aria-label="Додати фото чи файл">＋</button>
+      </div>
+    </footer>
     <input id="add-input" type="file" accept="image/png,image/jpeg,image/webp,image/heic,image/heif,application/pdf,text/plain" hidden>
   </main>
   <script type="module" src="/app.js"></script>

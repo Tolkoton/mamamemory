@@ -1,5 +1,6 @@
 // app.js — S3: розмова в застосунку. Показує відповіді й план, кнопку «так» під планом (і під «Створити справу?», F3) з `reply_to`
-// свого повідомлення. Поля для набору немає (C8): `send(text)` кличе голос (S2) або tracer з DevTools.
+// свого повідомлення. Поле внизу (basics-1127, J-1 v3): розпізнаний чи набраний текст, ➤ надсилає його; `send(text)` —
+// tracer з DevTools. Рядок угорі й поле з 🎤 ➤ ＋ прибито; найновіша відповідь — між ними (reveal.js).
 import { clarifyButtons, nextReplyTo, noButton, planYes, revives, sendMessage, yesButton } from "/message.js";
 import { uploadFile } from "/upload.js";
 import { speak } from "/speak.js";
@@ -14,6 +15,7 @@ import { pendingText, retire } from "/stale.js";
 import { buildDocument, openDocument } from "/documents.js";
 import { createRecorder } from "/recorder.js";
 import { initial, on, statusOf } from "/voice_state.js";
+import { revealBlock } from "/reveal.js";
 import { initialFacts, kindOf, next } from "/screen_state.js";
 import { OFFLINE, createExpiry, offlineUnder } from "/narrow.js";
 import {
@@ -82,7 +84,8 @@ async function post(url, body) {
 async function message(text, replyTo) {
   emit({ type: "request_start" });
   // plan-edit-more: сказана згода під пропозицією — «Записую…» (J-5 AC-25), як натиск «так».
-  status.textContent = replyTo?.kind === "plan" && planYes(text) ? pendingText("Записати?") : "Думаю…";
+  // basics-1127: підпис запиту — у стані голосу, щоб набір у полі не стер «Думаю…» і ➤ був сірий (J-1 S2).
+  waitFor(replyTo?.kind === "plan" && planYes(text) ? pendingText("Записати?") : "Думаю…");
   // redraw-all: поки запит у дорозі, кнопки рядків карток сірі (лічильник у shown_cards.js).
   setBusy(cards, true);
   let answer;
@@ -97,6 +100,7 @@ async function message(text, replyTo) {
     setBusy(cards, false);
   }
   emit({ type: "request_end" });
+  doneWaiting();
   render();
   return answer;
 }
@@ -163,6 +167,22 @@ function renderMine(text) {
   item.className = "mine";
   item.textContent = text;
   conversation.append(item);
+  reveal(item);
+}
+
+/** Найновіше в розмові — між прибитими рядками (J-1 AC-10): уміщається — його кінець над полем, вище за видиму
+ *  частину — від заголовка. `first` — перший новий вузол; кінець — останній вузол розмови. */
+function reveal(first) {
+  const last = conversation.lastElementChild;
+  if (!first || !last || typeof first.scrollIntoView !== "function") return;
+  const topBar = document.getElementById("top").getBoundingClientRect().height;
+  const dock = document.getElementById("dock").getBoundingClientRect().height;
+  // Прокрутка рахує прибиті рядки (присвоєнням властивостей, без setProperty).
+  document.documentElement.style.scrollPaddingTop = `${topBar}px`;
+  document.documentElement.style.scrollPaddingBottom = `${dock}px`;
+  const height = last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+  const block = revealBlock(height, (window.innerHeight || 0) - topBar - dock);
+  (block === "end" ? last : first).scrollIntoView({ block });
 }
 
 /** Лише абзац і 🔊 — без змін очікуваного питання (гайд кнопкою, calm-open); `questionId` — вужче питання,
@@ -208,6 +228,7 @@ function cardRows(card, reply) {
 
 function show(reply) {
   retirePrevious();
+  const mark = conversation.lastElementChild;
   // Збій надсилання (`NOT_SENT`) свою подію вже дав — `offline` чи `http_failed`; відповіді сервера тут немає.
   if (!reply.failed) emit({ type: "reply", reply });
   if (!reply.failed) expiry.shown(reply);
@@ -255,6 +276,7 @@ function show(reply) {
   if (reply.plan) lastProposal = { reply, anchor, buttons: elements, note: null };
   else if (lastProposal && revives(reply, lastProposal.reply)) revive(lastProposal);
   voice = on(voice, { type: "assistant_reply", reply }).state;
+  reveal(mark ? mark.nextElementSibling : conversation.firstElementChild);
 }
 
 /** Відповідь на «ні» над живою пропозицією (plan-edit-more): старі кнопки (після натиску їх уже немає, після
@@ -295,7 +317,7 @@ async function pressed(press, target, questionText) {
   }
   emit({ type: "execute_start" });
   // «Видаляю…» тощо — лише поки виконується «так» (J-2 крок 3).
-  if (target.label === "так") status.textContent = pendingText(questionText || "");
+  waitFor(target.label === "так" ? pendingText(questionText || "") : "");
   // Кнопка-фраза («ні» під пропозицією) — новий `message_id` у мить натиску, як у кожного повідомлення.
   const newId = () => crypto.randomUUID();
   const made = typeof target.body === "function" ? target.body(newId) : target.body;
@@ -307,7 +329,7 @@ async function pressed(press, target, questionText) {
   } finally {
     setBusy(cards, false);
   }
-  status.textContent = "";
+  doneWaiting();
   if (answer === null) return;
   // Збій — кнопки цього повідомлення лишаються живими (one-message): не робити їх старими.
   const kept = previousButtons;
@@ -329,7 +351,7 @@ function pressRow(row) {
   rowGuard(async () => {
     renderMine(pressLabel(row.press, row.title));
     emit({ type: "request_start" });
-    status.textContent = "Думаю…";
+    waitFor("Думаю…");
     setBusy(cards, true);
     let answer;
     try {
@@ -347,7 +369,7 @@ function pressRow(row) {
       setBusy(cards, false);
     }
     emit({ type: "request_end" });
-    render();
+    doneWaiting();
     show(answer === null ? { ...NOT_SENT, text: PRESS_FAILED } : answer);
   });
 }
@@ -454,6 +476,18 @@ function render() {
   status.textContent = view.label;
   mic.classList.toggle("recording", view.recording);
   sendButton.disabled = !view.canSend;
+  mic.disabled = !view.canMic;
+}
+
+/** Запит до сервера почався: `label` у рядку стану, ➤ сірий, поки не прийде відповідь (лічильник у voice_state). */
+function waitFor(label) {
+  voice = on(voice, { type: "waiting", label }).state;
+  render();
+}
+
+function doneWaiting() {
+  voice = on(voice, { type: "answered" }).state;
+  render();
 }
 
 function dispatch(event) {
@@ -466,10 +500,12 @@ function dispatch(event) {
   for (const action of out.actions) {
     if (action.do === "start_recording") recorder.start();
     if (action.do === "stop_and_transcribe" || action.do === "stop_recording") recorder.stop();
-    if (action.do === "show_draft") draft.textContent = action.text;
-    if (action.do === "show_error") draft.textContent = action.error;
+    if (action.do === "show_draft") draft.value = action.text;
+    if (action.do === "show_error") status.textContent = action.error;
     if (action.do === "send_message") {
-      draft.textContent = "";
+      // J-1 крок 4: поле порожнє, клавіатура ховається.
+      draft.value = "";
+      draft.blur();
       const kept = holdNarrow(action.reply_to);
       renderMine(mineText("said", action.text));
       release(kept);
@@ -510,7 +546,7 @@ async function upload(input) {
   const file = input.files && input.files[0];
   input.value = "";
   if (!file) return;
-  status.textContent = "Надсилаю…";
+  waitFor("Надсилаю…");
   renderMine(mineText("file", file.name));
   emit({ type: "request_start" });
   let answer;
@@ -521,7 +557,7 @@ async function upload(input) {
   }
   emit({ type: "request_end" });
   show(answer);
-  render();
+  doneWaiting();
 }
 
 for (const [button, input] of [["add", "add-input"]]) {
@@ -531,6 +567,8 @@ for (const [button, input] of [["add", "add-input"]]) {
 }
 
 mic.addEventListener("click", () => dispatch({ type: "mic" }));
+// Правка з клавіатури — у стан голосу (basics-1127): ➤ надсилає поле, як воно є; Enter — новий рядок (AC-18).
+draft.addEventListener("input", () => dispatch({ type: "typed", text: draft.value }));
 sendButton.addEventListener("click", () => dispatch({ type: "send" }));
 render();
 openQuestions();

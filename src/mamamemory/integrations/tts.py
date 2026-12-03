@@ -1,7 +1,8 @@
 """Озвучення відповіді (F5 S3, `integrations.tts`): текст → частини до `PART_CHARS` знаків → аудіо OGG Opus.
 
-Gemini-TTS через `eu-texttospeech.googleapis.com`, голос Kore. Один виклик на частину: довгий
-текст за один виклик не встигає (P-TTS-LONG). Не робить: автоозвучення, кешування, вибору голосу.
+Gemini-TTS через `eu-texttospeech.googleapis.com`, голос Charon (чоловічий; обрано 2026-11-27, J-1 AC-12).
+Один виклик на частину: довгий текст за один виклик не встигає (P-TTS-LONG). Не робить: автоозвучення,
+кешування, вибору голосу.
 """
 
 import re
@@ -13,7 +14,7 @@ from google.api_core.client_options import ClientOptions
 from google.cloud import texttospeech
 
 PART_CHARS = 100
-VOICE, MODEL = "Kore", "gemini-2.5-flash-tts"
+VOICE, MODEL = "Charon", "gemini-2.5-flash-tts"
 TTS_LANGUAGES = {"uk": "uk-UA"}
 DEFAULT_TTS_LANGUAGE = "uk-UA"
 

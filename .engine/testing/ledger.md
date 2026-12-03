@@ -4465,3 +4465,18 @@ Written by `.claude/hooks/testing.py` only: every decision of the testing manage
 - a test for every invariant of the contract: I1, I2, I3
 - the code exists: every test passes; what each would catch is written in the hand-in
 <!-- row: {"utc": "2026-12-02T23:46:40Z", "type": "handin", "slice": "rename-narrow-name", "mode": "contract", "accepted": true, "request": "20261202T233808Z-49ed85", "expect": "recorded", "questions": [], "sealed": ["tests/test_rename_narrow_name_contract.py"], "held": {}, "failing": []} -->
+
+## 2026-12-03T14:37:08Z — basics-1127 — the slice opens
+- the code before it: a1357e57b1aa
+- the board task: 503-basics-from-1127
+<!-- row: {"utc": "2026-12-03T14:37:08Z", "type": "opened", "slice": "basics-1127", "base": "a1357e57b1aab956c745f72f1a76bbc9c7ab3568", "task": "503-basics-from-1127"} -->
+
+## 2026-12-03T14:37:08Z — basics-1127 — the manager's decision, point (a)
+- invariants: 2 (I1, I2)
+- decided by the script, TESTING_POLICY is not set: the default, `risk`; no manager was started
+- NOT SWITCHING — the builder writes the tests: risk policy: no risk signal: neither the title, «Goal» nor «Seam» names money, user data kept, deleted or migrated, sign-in, rights or security, or a public contract, no path it names matches the risk paths, and the feature does not mark the output public
+<!-- row: {"utc": "2026-12-03T14:37:08Z", "type": "decision", "point": "a", "slice": "basics-1127", "decision": "builder", "reason": "risk policy: no risk signal: neither the title, «Goal» nor «Seam» names money, user data kept, deleted or migrated, sign-in, rights or security, or a public contract, no path it names matches the risk paths, and the feature does not mark the output public", "by_policy": "risk", "request": "20261203T143708Z-f1f8d0-policy", "mandatory": {}, "events_due": [], "block": null, "feature": null, "policy": "risk", "invariants": {"section": "named", "count": 2, "ids": ["I1", "I2"]}} -->
+
+## 2026-12-03T14:42:05Z — read-aloud — the new contract basics-1127 over its tests, round 1 of 2
+- tests/test_read_aloud_speaker.py::test_say_asks_for_kore_gemini_tts_in_uk_ua_as_ogg_opus: SUPERSEDED by the new contract — the tester rewrote or removed the test, sealed anew — The new contract changes the voice from Kore to Charon (the owner's choice of a male voice, AC-12). basics-1127 Seam 3 says the fake-TTS request test asserts request.voice.name == "Charon" on the built request. Rewritten in place as tests/test_read_aloud_speaker.py::test_say_asks_for_charon_gemini_t
+<!-- row: {"utc": "2026-12-03T14:42:05Z", "type": "round", "slice": "read-aloud", "by": "basics-1127", "round": 1, "request": "20261203T144145Z-d7eebd", "items": [{"test": "tests/test_read_aloud_speaker.py::test_say_asks_for_kore_gemini_tts_in_uk_ua_as_ogg_opus", "verdict": "superseded", "reason": "The new contract changes the voice from Kore to Charon (the owner's choice of a male voice, AC-12). basics-1127 Seam 3 says the fake-TTS request test asserts request.voice.name == \"Charon\" on the built request. Rewritten in place as tests/test_read_aloud_speaker.py::test_say_asks_for_charon_gemini_tts_in_uk_ua_as_ogg_opus; the language, model and encoding checks are unchanged.", "contract_line": "- `tts.VOICE = \"Charon\"`; the docstring says Charon."}], "resealed": ["tests/test_read_aloud_speaker.py"], "dropped": [], "renamed": {}} -->

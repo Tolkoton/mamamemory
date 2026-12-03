@@ -142,6 +142,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/app.js", _script("app.js"), methods=["GET"])
     app.add_api_route("/reply_to.js", _script("reply_to.js"), methods=["GET"])
     app.add_api_route("/voice_state.js", _script("voice_state.js"), methods=["GET"])
+    app.add_api_route("/reveal.js", _script("reveal.js"), methods=["GET"])
     app.add_api_route("/screen_state.js", _script("screen_state.js"), methods=["GET"])
     app.add_api_route("/recorder.js", _script("recorder.js"), methods=["GET"])
     app.add_api_route("/open_questions.js", _script("open_questions.js"), methods=["GET"])
@@ -696,7 +697,8 @@ async def _body_at_most(request: Request, limit: int) -> bytes:
 
 
 async def _speak(request: Request) -> Response:
-    """Flow (F5 S3): сесія (401) → `{text, part}` (400) → частина `part` тексту → TTS → 200 аудіо з `X-Parts`;
+    """Flow (F5 S3): сесія (401) → `{text, part}` (400) → частина `part` тексту → TTS → 200 аудіо з `X-Parts`
+    і `X-Voice` (basics-1127);
     помилка TTS чи немає озвучувача — 502, у журнал лише тип помилки (C1)."""
     session = current_session(request)
     state = request.app.state
@@ -727,7 +729,7 @@ async def _speak(request: Request) -> Response:
     except Exception as exc:
         _log_error(request, exc, 502)
         return JSONResponse({"error": FAILED_SPEAK}, status_code=502)
-    headers = {"Cache-Control": "no-store", "X-Parts": str(len(found))}
+    headers = {"Cache-Control": "no-store", "X-Parts": str(len(found)), "X-Voice": tts.VOICE}
     return Response(audio, media_type="audio/ogg", headers=headers)
 
 
