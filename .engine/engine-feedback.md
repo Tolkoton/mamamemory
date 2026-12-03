@@ -135,3 +135,27 @@ From: lesson #c95e605c (gate, redraw-all, 2026-11-29).
 ## 2026-12-01 — critic_rounds.py: a second loop cannot record
 
 `parse()` reads earlier objections only by `re.fullmatch(r"R\d+\.\d+", id)`, but in loop 2 the ids are `L2R1.1`; `record` then refuses «the answer gives no state for L2R1.1» on every answer (mamamemory J-2 v5, brief-L2-2). Also: loop 1 of the same draft recorded a REVISE as «pass» when the critic's table had five columns instead of seven (no row parsed → no blocking → pass) — a REVISE marker with zero parsed rows should be refused, not passed.
+
+## 2026-12-03 — Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's
+
+Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's lesson queue during task 501; they concern the runner and the board, not this project's code — for the engine repository's own review.
+
+From: lesson #974fb68b (parked, failures-2026-12-03-1, 2026-12-03).
+
+## 2026-12-03 — Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's
+
+Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's lesson queue during task 501; they concern the runner and the board, not this project's code — for the engine repository's own review.
+
+From: lesson #2bad1c32 (parked, failures-2026-12-03-2, 2026-12-03).
+
+## 2026-12-03 — Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's
+
+Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's lesson queue during task 501; they concern the runner and the board, not this project's code — for the engine repository's own review.
+
+From: lesson #a6bdcdb4 (parked, failures-2026-12-03-3, 2026-12-03).
+
+## 2026-12-03 — Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's
+
+Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's lesson queue during task 501; they concern the runner and the board, not this project's code — for the engine repository's own review.
+
+From: lesson #6687089e (parked, components-2026-12, 2026-12-03).
