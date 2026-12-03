@@ -49,6 +49,8 @@ function onMic(state) {
   if (state.phase === SILENCE || state.phase === READY) {
     return { state: { ...state, phase: RECORDING, draft: "" }, actions: [{ do: "start_recording" }] };
   }
+  // J-1 v3 S7, AC-11: другий натиск 🎤 під час запису — те саме, що ➤ (відгук 002).
+  if (state.phase === RECORDING) return onSend(state);
   return { state, actions: [] };
 }
 
