@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Design — next step
-Design next: build rename-narrow-time · turn: session · not before: — · needs: — · after: contract:rename-narrow-time · at: 2026-12-02T23:37:37Z · notified: —
+Design next: build basics-1127 · turn: session · not before: — · needs: — · after: contract:basics-1127 · at: 2026-12-03T14:37:00Z · notified: —
 
 ## Slice S1 — access-shell (CODE COMPLETE — SMOKE PENDING, 2026-11-05)
 
