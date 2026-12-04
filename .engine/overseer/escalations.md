@@ -1194,3 +1194,12 @@ one; do not reopen the old one in conversation.
 - R3.1 (history of a phrase that failed mid-way: two rules in one bullet). Fixed in the draft right after the round
   (one rule: the failed phrase is kept up to the last finished step and closed by «(фраза не вдалася)»), but
   `stage.py exit` routes a stopped loop with an open DATA objection to the owner. Parked in task 504 (`tasks/blocked/`).
+
+## 2026-12-04T20:34:01Z — AUTONOMOUS — exit-model-leads-phase2
+- Objection: L2R1.3 (NOTE): 10 хвилин живого плану не зупиняються, поки 🎤 червоний
+- Decision: лишити міру від shown_at; назвати в Critic notes і у звіті; L2R2.1 — продовження фрази з новими лічильниками
+- Door: two-way
+- Cost to reverse: низька: одна умова в lead.confirm/turn
+- How to roll back: додати паузу таймера за сигналом сторінки окремим slice-ом
+- Why not escalated: stage.py exit (board 213) — technical, two-way, stage internal, no objection of high weight, no deny-list sign in the contract
+- Status: CLOSED
