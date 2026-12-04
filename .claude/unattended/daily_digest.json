@@ -9,7 +9,7 @@
   "fix_share": 0.5,
   "fix_min_units": 2,
   "no_reason_hours": 6.0,
-  "lines_per_project": 6,
+  "lines_per_project": 7,
   "line_chars": 240,
   "work_gap_min": 10,
   "deploy_name": "(?i)deploy|виклад",
@@ -19,5 +19,8 @@
   "fix_words": "(?i)^(fix|bugfix|hotfix)\\b|^fix\\(|виправ|\\bbug|помилк|знову|повтор",
   "feature_commit": "(?i)^(feat|feature)\\b|^feat\\(",
   "housekeeping_commit": "(?i)^(board|journal)\\b",
-  "model_sdk": "^\\s*(from|import)\\s+(google\\.genai|google\\.generativeai|vertexai|anthropic|openai)\\b"
+  "model_sdk": "^\\s*(from|import)\\s+(google\\.genai|google\\.generativeai|vertexai|anthropic|openai)\\b",
+  "disk_path": "/",
+  "disk_inodes_share": 0.6,
+  "disk_inodes_day_growth": 500000
 }

@@ -35,6 +35,9 @@ Real cases: <ids of the product-eval dataset the slice turns green — for «mod
 Feature: <the feature whose journeys close it — for «screen»>
 Number before: <where the model leads (`Вибір: найпростіша`, board 222): the dataset's number now, «33 з 61»>
 Boundaries: <where the model leads: the journey's rules it may not break (`J-N#R-k`) and «не нижче N з M»>
+Service check: <only when «Seam» names code that talks to another service (SERVICE_PATHS; board 331), one line per service:
+  `<service> — `<the command of the real call>` — test | read-only`; the operator runs it on the deployed revision
+  (`python3 .claude/hooks/service_check.py run <slug>`), and no test against an invented service replaces it>
 
 ## Exit criterion
 What proves the slice is done. Specific, measurable, with what evidence.

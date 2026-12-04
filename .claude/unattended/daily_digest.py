@@ -33,13 +33,27 @@ RED FLAGS — rules the script counts; every threshold in `daily_digest.json` be
   - work went on `no_visible_days` days in a row in a product (journeys, a conversation model, a dataset, or a
     model SDK imported by its code) and nothing visible was deployed or checked;
   - an owner's complaint open over `complaint_overdue_hours`, or a class repeated;
-  - the yardstick's number fell; or a product with a model has none `meter_missing_days` days after its first deploy;
-  - in the day something was called done (`DONE`, «готово», «працює» added to PROGRESS or a report) and no record
-    of a check on the deployed revision appeared;
+  - the yardstick's number fell; or a product with a model has none `meter_missing_days` days after its first deploy
+    (or after the yardstick, `product_eval.py`, arrived in the project, whichever is later);
+  - in the day something was called done (`DONE`, «готово», «працює» added to PROGRESS or a report) about a visible
+    change — the line, or the task report it is in, names a slice whose contract declares one (board 220's rule) —
+    and no record of a check on the deployed revision appeared;
   - `cancelled_deploys` or more deploys cancelled in the day;
   - the day's cost `cost_spike_ratio` times the median of the week's paying days, and no task closed;
   - more than `fix_share` of the day's units (closed tasks, else feat/fix commits) are fixes of what was «done»;
-  - a session or runner stood over `no_reason_hours` «без причини» (one number of idle_report's, not its table).
+  - a session or runner stood over `no_reason_hours` «без причини» (one number of idle_report's, not its table);
+  - the disk (board 329): over `disk_inodes_share` of its files (inodes) in use, or over `disk_inodes_day_growth`
+    more than yesterday's digest recorded — the line «Файли на диску» of the previous day's file. On 2026-12-03 the
+    engine's suites added 32 121 entries to /tmp, 3.5 million files, and the server ran out of inodes.
+
+NOT INSTALLED IS NOT BAD (board 510). On 2026-12-04 five of the seven flags were the same in three projects that stood
+on engine v0.18.0, where neither the external check (220) nor the yardstick (508) existed: the flags said «no check»
+where there was nothing to record one with. Now the flags that lean on them light only from the day their file
+(`.claude/hooks/done_check.py`, `.claude/hooks/product_eval.py`) arrived in the project's git; before it, the
+project's block has one calm line «зовнішня перевірка й мірило ще не встановлені (двигун vX)» (the version from the
+project's `engine: update to vX` commits). A standing flag (the same complaints overdue, no number, no visible work)
+lit the day before too is one line «без змін N днів»; a day's event (a claim, a stall, a cost spike) is told in full.
+«Чекає на власника» counts only cards still in `blocked/`: one deleted or renumbered there no longer waits.
 
 --history FROM:TO prints, for each day, the red flags alone and at the end the first day a flag appeared.
 Exit 0 — written or printed; 2 — a usage error.
@@ -49,6 +63,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -68,6 +83,7 @@ import done_check  # the external-check records and the claims of DONE (board 22
 import feedback  # the owner's complaints (board 324)
 import idle_report  # the stalls «без причини» and the operator's requests (board 505)
 import product_eval  # the yardstick's runs (board 508)
+import test_ratio  # lines of tests per line of code, how the services are checked (board 331)
 import weekly_metrics  # the board's history and the cost of the sessions (board 506)
 
 SETTINGS = HERE / "daily_digest.json"
@@ -106,7 +122,8 @@ class Deploy:
 class Commit:
     when: float
     subject: str
-    claims: int = 0          # lines claiming done added to PROGRESS or a report
+    claims: int = 0          # lines claiming done about a visible change added to PROGRESS or a report
+    claimed: list[tuple[str, str]] = field(default_factory=list)  # (path, line) of every line claiming done
 
 
 @dataclass
@@ -124,6 +141,19 @@ class Project:
     complaints: list[tuple[float | None, float | None, str, bool]] = field(default_factory=list)  # opened, closed, stem, repeat
     stamps: list[tuple[float, float]] = field(default_factory=list)  # (time, dollars) of every priced message
     stalls: dict[float, list[tuple[str, float]]] = field(default_factory=dict)  # day end -> (who, hours) «без причини»
+    checks_since: float | None = 0.0    # when the external check (220) arrived in the project; None — not yet
+    meter_since: float | None = 0.0     # when the yardstick (508) arrived; None — not yet
+    engine_refs: list[tuple[float, str]] = field(default_factory=list)  # (time, the engine's version installed)
+    tests: str = ""                      # the line of test_ratio.py, as the tree stands now (board 331); "" — no code
+
+    def has_checks(self, when: float) -> bool:
+        return self.checks_since is not None and self.checks_since <= when
+
+    def has_meter(self, when: float) -> bool:
+        return self.meter_since is not None and self.meter_since <= when
+
+    def engine_at(self, when: float) -> str:
+        return next((ref for t, ref in reversed(self.engine_refs) if t <= when), "")
 
 
 def git(root: Path, *args: str) -> str:
@@ -148,7 +178,7 @@ def read_commits(root: Path, since: float, until: float) -> list[Commit]:
         elif line.startswith("+++ "):
             path = line[6:] if line.startswith("+++ b/") else ""
         elif current is not None and line.startswith("+") and CLAIM_FILES.match(path) and done_check._claims(line[1:]):
-            current.claims += 1
+            current.claimed.append((path, line[1:]))
     plain = git(root, "log", "--all", "--no-merges", f"--since=@{int(since)}", f"--until=@{int(until)}",
                 "--format=%H%x09%ct%x09%s")
     for line in plain.splitlines():
@@ -156,6 +186,43 @@ def read_commits(root: Path, since: float, until: float) -> list[Commit]:
         if sha and sha not in found:
             found[sha] = Commit(float(when or 0), subject)
     return sorted(found.values(), key=lambda c: c.when)
+
+
+def visible_claim(root: Path, visible: dict[str, tuple[set[str], str]], path: str, line: str,
+                  reports: dict[str, str]) -> bool:
+    """Board 510, the rule of 220: a claim counts only about a visible change — the line, or the task report it is
+    in, names a slice whose contract declares one (or that slice's feature). «Покласти три файли схеми бази» does not."""
+    names = {n for slug, (_, feature) in visible.items() for n in (slug, feature) if n}
+    if any(done_check._names(line, n) for n in names):
+        return True
+    if not path.startswith("tasks/"):
+        return False
+    if path not in reports:
+        reports[path] = done_check.read(root / path)
+    return any(done_check._names(reports[path], n) for n in names)
+
+
+def installed_at(root: Path, rel: str) -> float | None:
+    """When the engine's file `rel` first arrived in the project's git (any branch); on disk but never committed —
+    since always; absent — None (the mechanism is not installed)."""
+    times = [float(t) for t in git(root, "log", "--all", "--diff-filter=A", "--format=%ct", "--", rel).split()]
+    if times:
+        return min(times)
+    return 0.0 if (root / rel).is_file() else None
+
+
+ENGINE_REF = re.compile(r"\bv\d+\.\d+\.\d+\b")
+
+
+def engine_refs(root: Path) -> list[tuple[float, str]]:
+    """(time, version) of every engine update the project committed (`engine: update to vX`), oldest first."""
+    out = []
+    for line in git(root, "log", "--all", "--format=%ct%x09%s", "--", ".claude/engine-lock.json").splitlines():
+        when, _, subject = line.partition("\t")
+        found = ENGINE_REF.search(subject)
+        if found and when:
+            out.append((float(when), found[0]))
+    return sorted(out)
 
 
 def task_title(root: Path, task: str) -> str:
@@ -248,8 +315,15 @@ def load(root: Path, since: float, until: float, ctx: Context) -> Project:
     p = Project(root.name if root != ctx.engine else "engine", root)
     p.model = uses_model(root, ctx.settings)
     p.visible = p.model or done_check.is_product(root)
+    p.checks_since = installed_at(root, ".claude/hooks/done_check.py")
+    p.meter_since = installed_at(root, ".claude/hooks/product_eval.py")
+    p.engine_refs = engine_refs(root)
     p.commits = read_commits(root, since - WEEK * DAY_S, until)
-    p.board = weekly_metrics.board_events(root)
+    visible = done_check.visible_slices(root)
+    reports: dict[str, str] = {}
+    for c in p.commits:
+        c.claims = len([1 for path, line in c.claimed if visible_claim(root, visible, path, line, reports)])
+    p.board = weekly_metrics.board_events(root, removed=True)
     p.titles = {task: task_title(root, task) for task in p.board}
     p.deploys = read_deploys(root.name, ctx.requests, ctx.done, ctx.names, ctx.settings)
     journal = Path(str(ctx.settings["deploy_journal"]).format(project=root.name)).expanduser()
@@ -259,6 +333,8 @@ def load(root: Path, since: float, until: float, ctx: Context) -> Project:
     p.meter = [(t, int(r.get("passed") or 0), int(r.get("cases") or 0)) for r in product_eval.run_records(root)
                if (t := weekly_metrics.epoch(r.get("time"))) is not None and r.get("cases")]
     p.complaints = read_complaints(root)
+    measured = test_ratio.number(root)
+    p.tests = test_ratio.number_line(measured) if measured["code"] else ""
     for s in weekly_metrics.sessions(root, since - WEEK * DAY_S, until, ctx.prices):
         p.stamps += s.stamps
     p.stamps.sort()
@@ -342,7 +418,8 @@ def day_of(p: Project, start: float, end: float, s: dict[str, Any]) -> Day:
     fix, feat, house = (re.compile(s[k]) for k in ("fix_words", "feature_commit", "housekeeping_commit"))
     commits = [c for c in p.commits if start <= c.when < end]
     work = [c for c in commits if not house.search(c.subject)]
-    d.commits, d.claims = len(work), sum(c.claims for c in commits)
+    d.commits = len(work)
+    d.claims = sum(c.claims for c in commits if p.has_checks(c.when))
     closed = [task for task, trail in p.board.items() if not weekly_metrics.MACHINE_CARD.search(task)
               and any(st == "done" and start <= t < end for t, st in trail)]
     d.closed = len(closed)
@@ -397,40 +474,84 @@ def ratio(pair: tuple[int, int]) -> float:
     return pair[0] / pair[1] if pair[1] else 0.0
 
 
-def flags(p: Project, days: list[Day], s: dict[str, Any]) -> list[str]:
+def plural(n: int, one: str, few: str, many: str) -> str:
+    """«1 раз», «2 рази», «5 разів», «21 раз», «11 разів» (board 510: «1 раз(и)» is not a person's language)."""
+    last, tens = abs(n) % 10, abs(n) % 100
+    word = one if last == 1 and tens != 11 else few if 2 <= last <= 4 and not 12 <= tens <= 14 else many
+    return f"{n} {word}"
+
+
+@dataclass
+class Flag:
+    text: str
+    key: tuple[Any, ...] | None = None   # a standing state (the same on the next day means «unchanged»); None — a day's event
+    short: str = ""                      # the state in a few words, for «без змін N днів»
+
+    def __str__(self) -> str:
+        return self.text
+
+
+def flags(p: Project, days: list[Day], s: dict[str, Any]) -> list[Flag]:
     """The red flags of the last of `days` (oldest first; the others are the week before it), one sentence each."""
     d, name, out = days[-1], p.name, []
     run = int(s["no_visible_days"])
     last = days[-run:]
     if p.visible and len(last) == run and all(x.busy and not x.deployed and not x.checked for x in last):
-        out.append(f"{name}: {run} дні поспіль ішла робота ({sum(x.commits for x in last)} commit-ів, "
-                   f"${sum(x.usd for x in last):.0f}), а нічого видимого не викладено й не перевірено.")
+        out.append(Flag(f"{name}: {plural(run, 'день', 'дні', 'днів')} поспіль ішла робота "
+                        f"({sum(x.commits for x in last)} commit-ів, ${sum(x.usd for x in last):.0f}), а нічого видимого "
+                        "не викладено й не перевірено.", ("no-visible",),
+                        "іде робота, а нічого видимого не викладено й не перевірено"))
     if d.overdue:
-        out.append(f"{name}: {len(d.overdue)} скарг(и) власника відкриті довше {s['complaint_overdue_hours']} год "
-                   f"(найстарша — {d.complaint_oldest_h:.0f} год).")
+        many = plural(len(d.overdue), "скарга", "скарги", "скарг")
+        out.append(Flag(f"{name}: {many} власника {'відкрита' if len(d.overdue) == 1 else 'відкриті'} довше "
+                        f"{s['complaint_overdue_hours']} год (найстарша — {d.complaint_oldest_h:.0f} год).",
+                        ("overdue", tuple(sorted(d.overdue))), f"{many} власника довше {s['complaint_overdue_hours']} год"))
     if d.repeats:
-        out.append(f"{name}: клас скарги власника повторився — {len(d.repeats)} відкритих повторів ({', '.join(d.repeats[:3])}).")
+        out.append(Flag(f"{name}: клас скарги власника повторився — {len(d.repeats)} відкритих повторів "
+                        f"({', '.join(d.repeats[:3])}).", ("repeat", tuple(sorted(d.repeats))),
+                        f"відкриті повтори класу скарги ({', '.join(d.repeats[:3])})"))
     if d.meter and d.meter_before and ratio(d.meter) < ratio(d.meter_before):
-        out.append(f"{name}: число мірила впало — {d.meter[0]} з {d.meter[1]}, було {d.meter_before[0]} з {d.meter_before[1]}.")
+        out.append(Flag(f"{name}: число мірила впало — {d.meter[0]} з {d.meter[1]}, було {d.meter_before[0]} з "
+                        f"{d.meter_before[1]}."))
     first = min((dep.when for dep in p.deploys if dep.ok), default=None)
-    if p.model and d.meter is None and first is not None and d.end - first >= int(s["meter_missing_days"]) * DAY_S:
-        out.append(f"{name}: продукт із моделлю, а числа мірила немає — {(d.end - first) / DAY_S:.0f}-й день після першої "
-                   "викладки.")
+    if p.model and p.has_meter(d.end) and d.meter is None and first is not None:
+        since = max(first, p.meter_since or 0.0)
+        if d.end - since >= int(s["meter_missing_days"]) * DAY_S:
+            what = "після першої викладки" if since == first else "відколи мірило встановлено"
+            out.append(Flag(f"{name}: продукт із моделлю, а числа мірила немає — {(d.end - since) / DAY_S:.0f}-й день "
+                            f"{what}.", ("no-meter",), "продукт із моделлю, а числа мірила немає"))
     if p.visible and d.claims and not d.checked:
-        out.append(f"{name}: за добу {d.claims} раз(и) написано «готово/DONE», а перевірки на викладеній версії — жодної.")
+        out.append(Flag(f"{name}: за добу {plural(d.claims, 'раз', 'рази', 'разів')} написано «готово/DONE» про видиму "
+                        "зміну, а перевірки на викладеній версії — жодної."))
     if len(d.cancelled) >= int(s["cancelled_deploys"]):
-        out.append(f"{name}: за добу скасовано {len(d.cancelled)} викладки з {len(d.cancelled) + len(d.deployed)}.")
+        out.append(Flag(f"{name}: за добу скасовано {len(d.cancelled)} з {len(d.cancelled) + len(d.deployed)} викладок."))
     paying = [x.usd for x in days[:-1] if x.usd > 0]
     median = statistics.median(paying) if paying else 0.0
     if (median and d.usd >= float(s["cost_spike_ratio"]) * median and d.usd >= float(s["cost_spike_min_usd"])
             and not d.closed):
-        out.append(f"{name}: витрати доби ${d.usd:.0f} — у {d.usd / median:.1f} раза більше за медіану тижня "
-                   f"(${median:.0f}), а закритих задач — нуль.")
+        out.append(Flag(f"{name}: витрати доби ${d.usd:.0f} — у {d.usd / median:.1f} раза більше за медіану тижня "
+                        f"(${median:.0f}), а закритих задач — нуль."))
     if d.units >= int(s["fix_min_units"]) and d.fixes / d.units > float(s["fix_share"]):
         what = "закритих задач" if d.closed else "commit-ів feat/fix"
-        out.append(f"{name}: {d.fixes} з {d.units} {what} доби — виправлення того, що вже було «готове».")
+        out.append(Flag(f"{name}: {d.fixes} з {d.units} {what} доби — виправлення того, що вже було «готове»."))
     if d.worst_stall and d.worst_stall[1] > float(s["no_reason_hours"]):
-        out.append(f"{name}: {d.worst_stall[0]} стояв {d.worst_stall[1]:.1f} год без причини (ранковий звіт простоїв).")
+        out.append(Flag(f"{name}: {d.worst_stall[0]} стояв {d.worst_stall[1]:.1f} год без причини (ранковий звіт простоїв)."))
+    return out
+
+
+def unchanged(p: Project, today: list[Flag], before: list[list[Flag]]) -> list[str]:
+    """Board 510: a standing flag lit yesterday too is one line «без змін N днів», not a new alarm; `before` — the
+    flags of the days before, nearest first. N reaching the days looked at is «щонайменше N»."""
+    out = []
+    for f in today:
+        streak = 1
+        while f.key is not None and streak <= len(before) and any(g.key == f.key for g in before[streak - 1]):
+            streak += 1
+        if streak == 1:
+            out.append(f.text)
+        else:
+            least = "щонайменше " if streak > len(before) else ""
+            out.append(f"{p.name}: {f.short} — без змін {least}{plural(streak, 'день', 'дні', 'днів')}.")
     return out
 
 
@@ -454,6 +575,16 @@ def waiting_line(d: Day, p: Project) -> str:
             f"{(d.end - since) / DAY_S:.0f} дн.")
 
 
+def not_installed(p: Project, when: float) -> str:
+    """Board 510: the calm line of a project whose engine has no external check (220) or yardstick (508) yet — the flags
+    that lean on them stay silent there, instead of lighting the same alarm in every project."""
+    checks, meter = not p.has_checks(when), p.model and not p.has_meter(when)
+    what = ("зовнішня перевірка й мірило ще не встановлені" if checks and meter
+            else "зовнішня перевірка ще не встановлена" if checks else "мірило ще не встановлене")
+    ref = p.engine_at(when)
+    return f"{what} (двигун {ref})" if ref else what
+
+
 def project_lines(p: Project, d: Day, s: dict[str, Any]) -> list[str]:
     width = int(s["line_chars"])
     if not d.busy:
@@ -461,8 +592,11 @@ def project_lines(p: Project, d: Day, s: dict[str, Any]) -> list[str]:
         return [cut(f"**{p.name}** — за добу нічого не було.{rest}", width)]
     told = (f"Зроблено (каже виконавець: код готовий): {listed(d.done)}" if d.done
             else f"Зроблено: {d.commits} commit-ів без опису функції")
-    checked = (f"перевірено на викладеній версії: {d.checked}" if d.checked
-               else "перевірено на викладеній версії: 0" if p.visible else "")
+    if p.visible and not p.has_checks(d.end):
+        checked = not_installed(p, d.end)
+    else:
+        checked = (f"перевірено на викладеній версії: {d.checked}" if d.checked
+                   else "перевірено на викладеній версії: 0" if p.visible else "")
     deployed = (f"Викладено: {len(d.deployed)} — що користувач побачить нового: {listed(d.deployed, 2)}"
                 if d.deployed else "Викладено: нічого")
     if d.cancelled:
@@ -478,6 +612,8 @@ def project_lines(p: Project, d: Day, s: dict[str, Any]) -> list[str]:
     if d.meter:
         was = f" (було {d.meter_before[0]} з {d.meter_before[1]})" if d.meter_before and d.meter_before != d.meter else ""
         meter = f"мірило: {d.meter[0]} з {d.meter[1]}{was}"
+    elif not p.has_meter(d.end):
+        meter = "мірило: ще не встановлене"
     else:
         meter = f"мірило: {NOT_MEASURED}"
     lines = [f"**{p.name}**",
@@ -486,19 +622,73 @@ def project_lines(p: Project, d: Day, s: dict[str, Any]) -> list[str]:
              f"- {numbers}",
              f"- {complaints}; {meter}.",
              f"- {waiting_line(d, p)}"]
+    if p.tests:
+        lines.append(f"- Зараз: {p.tests}.")
     return [cut(line, width) for line in lines][: int(s["lines_per_project"])]
 
 
-def render(day: datetime, digest: list[tuple[Project, Day, list[str]]], s: dict[str, Any]) -> str:
+# ------------------------------------------------------------------ the disk (board 329)
+
+
+@dataclass
+class Disk:
+    used: int                # files (inodes) in use
+    total: int
+    before: int | None       # in use, as yesterday's digest recorded it
+
+
+DISK_LINE = re.compile(r"^Файли на диску \(inodes\): (\d+) з (\d+)", re.MULTILINE)
+
+
+def disk_of(path: str, given: str | None, previous: Path) -> Disk | None:
+    """The files in use on the disk of `path` (or `given`, USED:TOTAL), and yesterday's number from its digest."""
+    try:
+        if given:
+            used, _, total = given.partition(":")
+            disk = Disk(int(used), int(total), None)
+        else:
+            st = os.statvfs(path)
+            disk = Disk(st.f_files - st.f_ffree, st.f_files, None)
+    except (OSError, ValueError):
+        return None
+    try:
+        found = DISK_LINE.search(previous.read_text(encoding="utf-8"))
+        disk.before = int(found[1]) if found else None
+    except OSError:
+        pass
+    return disk if disk.total > 0 else None
+
+
+def disk_line(disk: Disk | None) -> str:
+    if disk is None:
+        return f"Файли на диску (inodes): {NOT_MEASURED}."
+    grown = NOT_MEASURED if disk.before is None else f"{disk.used - disk.before:+d}"
+    return f"Файли на диску (inodes): {disk.used} з {disk.total} ({100 * disk.used / disk.total:.0f} %); за добу: {grown}."
+
+
+def disk_flags(disk: Disk | None, s: dict[str, Any]) -> list[str]:
+    if disk is None:
+        return []
+    out, share = [], disk.used / disk.total
+    if share > float(s["disk_inodes_share"]):
+        out.append(f"Диск: зайнято {100 * share:.0f} % файлів (inodes), {disk.used} з {disk.total} — понад "
+                   f"{100 * float(s['disk_inodes_share']):.0f} %. Хто їх створює: `du --inodes -x / | sort -n | tail`.")
+    if disk.before is not None and disk.used - disk.before > int(s["disk_inodes_day_growth"]):
+        out.append(f"Диск: за добу додалось {disk.used - disk.before} файлів (inodes) — понад {s['disk_inodes_day_growth']}.")
+    return out
+
+
+def render(day: datetime, digest: list[tuple[Project, Day, list[str]]], s: dict[str, Any], disk: Disk | None = None) -> str:
     start = day - timedelta(days=1)
     lines = [f"# Підсумок доби — {day:%Y-%m-%d}", "",
              (f"Доба {start:%d.%m} 06:00 → {day:%d.%m} 06:00 UTC. Лише факти: git, дошка, викладки оператора, записи "
               "перевірок і скарг; текст складає скрипт, без моделі."), "", "## Тривожні знаки", ""]
-    every = [f for _, _, fs in digest for f in fs]
+    every = disk_flags(disk, s) + [f for _, _, fs in digest for f in fs]
     lines += [f"- {f}" for f in every] or [NO_FLAGS]
     lines += ["", "## Проєкти", ""]
     for p, d, _ in digest:
         lines += [*project_lines(p, d, s), ""]
+    lines += ["## Сервер", "", disk_line(disk)]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -527,10 +717,12 @@ def context(args: argparse.Namespace, settings: dict[str, Any]) -> tuple[Context
 
 
 def digest_of(projects: list[Project], end: float, s: dict[str, Any]) -> list[tuple[Project, Day, list[str]]]:
+    """Each project's day and its flags; a standing flag also lit on the days before is told as unchanged (510)."""
     out = []
     for p in projects:
-        days = [day_of(p, e - DAY_S, e, s) for e in (end - k * DAY_S for k in range(WEEK, -1, -1))]
-        out.append((p, days[-1], flags(p, days, s)))
+        days = [day_of(p, e - DAY_S, e, s) for e in (end - k * DAY_S for k in range(2 * WEEK, -1, -1))]
+        lit = [flags(p, days[i - WEEK: i + 1], s) for i in range(len(days) - 1, WEEK - 1, -1)]   # today first
+        out.append((p, days[-1], unchanged(p, lit[0], lit[1:])))
     return out
 
 
@@ -546,6 +738,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--crontab", type=Path, help="the watchdog's line from this file, not `crontab -l`")
     parser.add_argument("--settings", type=Path, help="a JSON file whose keys override daily_digest.json")
     parser.add_argument("--now", type=float, help="the current time, epoch seconds (tests)")
+    parser.add_argument("--inodes", metavar="USED:TOTAL", help="the disk's files in use and in all, not measured (tests)")
     parser.add_argument("--out", type=Path, help="default: ~/engine-ops/daily/<date>.md")
     parser.add_argument("--print", action="store_true", help="print instead of writing")
     return parser.parse_args(argv)
@@ -567,14 +760,15 @@ def main(argv: list[str]) -> int:
         return 2
     ctx, roots = context(args, settings)
     since, until = days[0].timestamp() - DAY_S, days[1].timestamp()
-    projects = [load(root, since - WEEK * DAY_S, until, ctx) for root in roots]
+    projects = [load(root, since - 2 * WEEK * DAY_S, until, ctx) for root in roots]
     if args.history:
         return history(projects, days[0], days[1], settings)
-    text = render(days[1], digest_of(projects, until, settings), settings)
+    out = args.out or Path.home() / "engine-ops/daily" / f"{days[1]:%Y-%m-%d}.md"
+    disk = disk_of(str(settings.get("disk_path", "/")), args.inodes, out.parent / f"{days[1] - timedelta(days=1):%Y-%m-%d}.md")
+    text = render(days[1], digest_of(projects, until, settings), settings, disk)
     if args.print:
         print(text, end="")
         return 0
-    out = args.out or Path.home() / "engine-ops/daily" / f"{days[1]:%Y-%m-%d}.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
     print(f"daily_digest: wrote {out}")

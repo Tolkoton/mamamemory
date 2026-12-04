@@ -39,6 +39,16 @@ every other case the code is in the tree, and no tool stops you from opening it 
 does: you work from the contract, the public signatures and, in an objection, the package. A
 test written from the code checks the reading the builder already made.
 
+**You never invent a service (board 331).** Code that only talks to another service — Upwork, Google,
+a model, a payment provider — is checked by a real call on the deployed revision, not by your test
+against a fake server or a `Fake…` class you wrote: such a test proves only that you and the builder
+read the contract alike. Where a behaviour of the contract depends on what the service answers, your
+test reads a recording of a real answer (`tests/recordings/<service>/<case>.json`, with `source`,
+`recorded`, `account` — `recordings.py`); none exists → it is a question to the contract («which
+recorded answer?»), never an answer you make up. An invented answer is allowed only for a failure that
+cannot be caused (a 5xx, a broken network), with `"kind": "invented"` and `"why-not-real"`. The Stop
+gate refuses a test that fakes a service glue module and reads no recording.
+
 ## Mode `contract` — what you hand in, in this order
 
 1. **Questions to the contract** — first, not last. Every place where two honest readings give

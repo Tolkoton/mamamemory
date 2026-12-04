@@ -294,6 +294,8 @@ Real cases: [ids of the product-eval dataset this slice turns green — required
 Feature: [the feature whose journeys close it — required for «screen»]
 Number before: [where the model leads (`Вибір: найпростіша`): the dataset's number now, «33 з 61 (t014, t021 червоні)»]
 Boundaries: [where the model leads: the journey's rules it may not break (`J-2#R-1`) and «не нижче 33 з 61» for the rest]
+Service check: [only when «Seam» names service glue — code whose job is to talk to another service, under SERVICE_PATHS:
+  `upwork — `uv run python scripts/check_upwork.py` — read-only`, one line per service; the account is `test` or `read-only`]
 [Board 220: `python3 .claude/hooks/done_check.py contract <slug>` holds these lines; the builder writes CODE COMPLETE,
 and DONE comes from `done_check.py record` on the deployed revision. No real case → no slice: the owner's words
 become a case, or one line to the owner.]
@@ -336,6 +338,16 @@ $ARGUMENTS`. In a product a person sees or talks to it refuses a contract withou
 real case of the dataset, a screen slice whose feature cites no journey (board 220). A model slice with no real
 case is not sealed and not built: the owner's dated words become a case (`product_eval.py`), or the slice parks with
 a one-line question to the owner — never a case written for the slice. Elsewhere it exits 0.
+
+**Service glue and own logic (board 331; docs/tasks/331-real-service-first.md).** Code whose job is to talk to another
+service — sign in, refresh a token, read, send, turn the answer into our type — is glue (`SERVICE_PATHS`,
+`python3 .claude/hooks/service_check.py glue <path>`). Keep it apart from our own logic over the answer in «Seam»: a
+slice of glue alone is held by its real call («Service check:») on the deployed revision, and point (a) answers
+`external` — no contract tests, no fake of the service. Our own logic with consequences (money, data written or
+deleted, who gets access, a rule that may not be broken) is tested first, as before; where it needs the service's
+answer, the test reads a recording of the real one (`tests/recordings/<service>/<case>.json`, `recordings.py`). The
+first sign-in through OAuth is the owner's click (one request with the exact command); never a write into the owner's
+own account. `python3 .claude/hooks/done_check.py contract $ARGUMENTS` refuses a slice that names glue and no real call.
 
 **Where the model leads — the contract of model behaviour (board 222).** In a product whose
 `.engine/architecture/simplest-version.md` says `Вибір: найпростіша` (the model understands, the code runs the

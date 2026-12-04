@@ -365,9 +365,24 @@ def new_text(root: Path, layer: str, rel: str) -> str | None:
 # ------------------------------------------------------------------ running commands
 
 
+def run_dir() -> tuple[Path | None, Any]:
+    """Board 329: a temporary directory of this command's own, marked for tmp_runs.py's sweeper, and the module
+    that removes it — or (None, None) when the module is not beside the gate or the directory cannot be made."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import tmp_runs
+
+        return tmp_runs.make("gate"), tmp_runs
+    except (ImportError, OSError):
+        return None, None
+
+
 def run_shell(root: Path, command: str) -> tuple[int, str, int]:
-    """Run `command` through bash with stderr merged into stdout (one stream, nothing clobbered)."""
+    """Run `command` through bash with stderr merged into stdout (one stream, nothing clobbered). TMPDIR names
+    a directory of this run, removed after it (board 329): what the checks leave there does not pile up in /tmp."""
     started = time.perf_counter()
+    scratch, tmp_runs = run_dir()
+    env = {**os.environ, "TMPDIR": str(scratch)} if scratch else None
     try:
         proc = subprocess.run(
             ["bash", "-c", command],
@@ -377,10 +392,14 @@ def run_shell(root: Path, command: str) -> tuple[int, str, int]:
             text=True,
             timeout=STEP_TIMEOUT_S,
             check=False,
+            env=env,
         )
         rc, out = proc.returncode, proc.stdout
     except subprocess.TimeoutExpired:
         rc, out = 124, f"timed out after {STEP_TIMEOUT_S} s"
+    finally:
+        if scratch:
+            tmp_runs.remove(scratch)
     return rc, out, int((time.perf_counter() - started) * 1000)
 
 
@@ -795,6 +814,32 @@ def product_eval_guard(root: Path, report: Report) -> None:
     listed = "\n".join(f"  {message}" for message in errors[:20])
     report.reasons.append(f"PRODUCT EVAL — a case of the dataset is invented or has no checkable result "
                           f"(python3 .claude/hooks/product_eval.py check; .claude/references/product-eval.md):\n{listed}")
+
+
+def recordings_guard(root: Path, layer: str, files: list[str], diff_ref: str | None, report: Report) -> None:
+    """A fake of a service is a recording of its real answer, with its source and date (board 331, recordings.py): a
+    recording without them, an invented answer that does not say why it cannot be real, a test the turn made fake a
+    service glue module with no recording — blocks. An old fake the turn did not add to is listed, not blocked."""
+    if layer not in ("stop", "pre_commit"):
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import recordings
+    except ImportError:   # gate-allow: recordings.py (or its helpers) missing beside the gate — as before board 331
+        return
+    wanted = [f for f in files if recordings.is_recording(f) or recordings.is_test(f)]
+    if not wanted:
+        return
+    added = {rel: added_lines(root, layer, rel, diff_ref) for rel in wanted if not recordings.is_recording(rel)}
+    errors = recordings.errors_of(root, wanted, added)
+    for message in errors[:20]:
+        report.add(Finding(message.split(":", 1)[0], None, "recordings", "block", message,
+                           "a real call for the glue (service_check.py), a recording with source and date for our own logic "
+                           "(python3 .claude/hooks/recordings.py check)"))
+    if errors:
+        listed = "\n".join(f"  {message}" for message in errors[:20])
+        report.reasons.append("A FAKE SERVICE — a fake is a recording of the real answer, with its source and date, or an invented "
+                              f"failure named so (python3 .claude/hooks/recordings.py; board 331):\n{listed}")
 
 
 TURN_MESSAGE = ""   # the turn's last message (the Stop envelope's `last_assistant_message`), read by the done-claims guard
@@ -2086,6 +2131,9 @@ def layer_checks(root: Path, env: dict[str, str], layer: str, files: list[str],
     started = time.perf_counter()
     done_claims_guard(root, layer, files, diff_ref, report)   # before the way out: a claim lives in records, not code
     report.steps_ms["done_claims"] = int((time.perf_counter() - started) * 1000)
+    started = time.perf_counter()
+    recordings_guard(root, layer, files, diff_ref, report)   # before the way out: a recording is JSON, not code
+    report.steps_ms["recordings"] = int((time.perf_counter() - started) * 1000)
     if (layer == "stop" and not code and not talked and not any(is_config_file(f) for f in files)
             and not deleted_code(root, layer, diff_ref, env, own)):
         return

@@ -35,8 +35,18 @@ You are asked at point (a) only under `TESTING_POLICY=always` in `.claude/projec
 `risk` — the default (board 214) — the script answers point (a) itself from the facts of risk
 and starts no manager; point (b) is yours under both.
 
-One question: **who writes the contract tests of this slice — the independent tester
-(`slice-tester`) or the builder, as before?**
+One question: **is a test needed here at all — and if so, who writes it: the independent tester
+(`slice-tester`) or the builder, as before?** (board 331, the owner: «Нащо нам ці вигадані сервіси? Ми
+прийдемо до реального сервісу, ми або залогінимося, або ні.»)
+
+**`external` — no contract tests.** When every code path the contract names is service glue — code
+whose job is to talk to another service: sign in, refresh a token, read, send, turn the answer into
+our type (`facts.service_glue.only` is true) — and the contract names its real call («Service check:»),
+the slice is held by that call on the deployed revision (`service_check.py run`, `done_check.py record`),
+not by tests against a service somebody invented. «login» or «auth» over such glue makes the real call
+mandatory; it does not call the tester. Answer `external` only when no mandatory case below fired; the
+script refuses it for a slice with own logic. A slice that mixes glue with own logic is not `external`:
+judge its own logic below, and its glue is still held by the real call.
 
 **The tester is called, and you cannot cancel it, when:**
 
@@ -93,11 +103,13 @@ a slice `builder` is the right answer, not a concession.
 | one parameter added to `legacy/export.py`, a file no test touches | O8 | `tester`, small as it is |
 | a stock reservation with I1 "nothing on the shelf is ever negative, after any sequence of calls"; nothing mandatory | one invariant over sequences | `tester`: the inputs that break it are the ones its author would not pick |
 | a wrapper whose «Invariants» says `None — it has no rule of its own beyond the two listed cases`; no branching | `section: none` | `builder`, if it is small and uniform — the section adds no reason to switch |
+| the Upwork sign-in: `edges/upwork/auth.py` only, «Service check: upwork — `…` — read-only» | `service_glue.only`, nothing mandatory | `external`: the real sign-in on the deployed revision is the proof |
+| who may use the bot after sign-in (`access/rules.py`) beside the glue | own logic with consequences: access | `tester` — the glue beside it is still held by its real call |
 
 Answer:
 
 ```json
-{"point": "a", "slice": "<slug>", "decision": "tester | builder",
+{"point": "a", "slice": "<slug>", "decision": "tester | builder | external",
  "reason": "<the fact the decision rests on, by its name in the request>",
  "small": "<only with builder: why it is small>", "uniform": "<only with builder: why it is uniform>"}
 ```
@@ -127,6 +139,7 @@ each with a reason.
   (`changed_code_and_tests` has `touched: false`): `catch_up` is `now`. With SOURCE_DIRS set,
   working code is code under it only: a smoke script or a spike probe outside it is the
   builder's, the overseer runs it with the exit criterion, and the tester writes no test of it.
+  The glue files of a slice point (a) answered `external` are not counted: its real call holds them.
 - **O9** — the slice closes a feature whose acceptance criteria cite a journey (`closes_feature`
   and `journeys`): `journey` is `now` — never deferred, never `none` (board 317).
 

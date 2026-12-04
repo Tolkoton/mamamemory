@@ -206,6 +206,13 @@ done
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(cd "$HERE/../.." && pwd)}"
 cd "$PROJECT_ROOT" || exit 1
+# Board 330: every script below is started as `python3`; on a Python older than the engine's MIN_PYTHON they die on
+# their imports, one by one, each in its own log. Said once, here, and nothing is started.
+MIN_PY=$(sed -n 's/^MIN_PYTHON = "\([0-9.]*\)".*/\1/p' "$HERE/../hooks/tool_versions.py" 2>/dev/null); MIN_PY="${MIN_PY:-3.11}"
+if ! python3 -c 'import sys; sys.exit(sys.version_info[:2] < tuple(map(int, sys.argv[1].split("."))))' "$MIN_PY" 2>/dev/null; then
+  echo "board-runner: python3 on PATH ($(command -v python3 || echo none), $(python3 --version 2>&1 || true)) is older than Python $MIN_PY the engine's scripts need (MIN_PYTHON, .claude/hooks/tool_versions.py) — put a newer python3 first on PATH; nothing was started" >&2
+  exit 1
+fi
 
 BRANCH="${BOARD_BRANCH:-unattended/work}"
 REMOTE="${BOARD_REMOTE:-origin}"
@@ -1176,7 +1183,18 @@ if [ -s "$GUARD_KEPT" ]; then
   rm -f "$GUARD_KEPT"
   GUARD_BEFORE=""; TASK_NAME="-"
 fi
+# Board 329: the run directories of the checks (tests/run_all.sh, the gate's commands) that a killed run left in the
+# temporary directory — the engine's own, by their mark, a day old and with their process gone (tmp_runs.py). When the
+# runner starts and then once a day; a sweep never stops the board.
+tmp_sweep() {
+  local out
+  out=$(python3 "$HERE/../hooks/tmp_runs.py" sweep "$@" 2>&1) || { event "tmp-sweep-failed"; return 0; }
+  case "$out" in *"removed 0 "*|"") ;; *) event "tmp-sweep $(head -n 1 <<< "$out")" ;; esac
+}
+tmp_sweep
+touch "$STATE/tmp-sweep.stamp" 2>/dev/null || true
 while :; do
+  tmp_sweep --stamp "$STATE/tmp-sweep.stamp" --every-hours 24
   LOCAL_ANSWERS=$(local_gate_answers)
   reviewed_guard
   commit_journal "$JOURNAL_OTHERS"

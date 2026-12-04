@@ -179,7 +179,9 @@ Then take the cheapest path that closes the slice:
 
 Never block the run on a smoke walkthrough, and never mark a slice DONE on an unrun smoke.
 
-**A visible change is never DONE by your word (board 220).** When the contract's «Visible change» is `model` or
+**A visible change is never DONE by your word (board 220), nor is a real call (board 331).** When the contract names
+a «Service check:», your tests are not its check: the operator's `service_check.py run` on the deployed revision is,
+and the card reads `CODE COMPLETE` until `done_check.py record` passed. When the contract's «Visible change» is `model` or
 `screen`, your smoke and your tests are not the check: you write `CODE COMPLETE`, and DONE comes from
 `python3 .claude/hooks/done_check.py record <slug> --revision <deployed sha>` — the real cases green in a
 `product_eval.py run` made outside your session (the runner's, the operator's), the journeys closed on that revision.
@@ -196,6 +198,8 @@ Append to `.engine/PROGRESS.md` at repo root (create if missing) as soon as the 
 
 - Module: <path> (~NN LOC)
 - Tests: N integration tests, all green
+- Tests per code line: <`python3 .claude/hooks/test_ratio.py slice <slug>`> — over 2 to 1 is a signal to the simplifier (`--lens tests`), not a refusal
+- Service check: <real call PASS rev <sha> | recording | none — not glue>
 - Smoke: passed, <verification result>
 - Surprises: <1-2 lines or "none">
 - Open for next slice: <questions / tech debt / "none">
@@ -254,15 +258,29 @@ In both cases, do NOT continue **this slice** — the trigger is real and the le
 4. Move to the next unblocked item.
 5. Surface only per the thresholds of `.claude/references/unattended.md`: nothing else can move, a single one-way door, or three parked ratification items.
 
-## Notes on test scope
+## Notes on test scope — tests by risk, not by ritual (board 331)
 
-**Default: integration tests against real external system** (test/sandbox endpoint).
+**Service glue is checked by a real call, not by a test.** Code whose job is to talk to another service — sign in,
+refresh a token, read, send, turn the answer into our type (`SERVICE_PATHS`, `service_check.py glue <path>`) — is held
+by the contract's «Service check:» run on the deployed revision by the operator or the runner, outside your session
+(`python3 .claude/hooks/service_check.py run <slug>`, then `done_check.py record <slug>`). You write no test against a
+service you invented: no local HTTP server pretending to be Upwork, no `FakeGoogle`. Such a test is green whatever the
+real service does — upwork-sales-engine had 191 of them over three sign-in slices and not one real sign-in.
 
-Add a unit test with a fake/stub dependency ONLY if:
-- The slice has non-trivial mapping/branching logic ABOVE the external call (so the unit test catches that logic without paying network cost), OR
-- The external call is slow (>2s) and the TDD cycle would become painful
+**Test first — for our own logic with consequences:** money, data written, deleted or migrated, who gets access, a
+rule that may not be broken (Article 5). Own logic without consequences: your tests, as before. A screen and a text:
+the check on the deployed revision (`Visible change`), not a test of the words.
 
-For thin wrappers (the typical slice), integration-only is correct. Don't introduce fakes for the sake of "proper" unit testing.
+**A fake only from a recording.** Where our own logic over a service's answer is genuinely complex (parsing, retries,
+failures) and a real call on every run is impossible (limits, money, the risk of a ban), the test reads a recording of
+the real answer: `tests/recordings/<service>/<case>.json` with `source`, `recorded` (date), `account` (`test` or
+`read-only`), `revision`. An answer with personal data lives outside git (`.engine/recordings-local/`); in git only
+its anonymised copy. An invented answer only for a failure that cannot be caused — `"kind": "invented"` with
+`"why-not-real"`. The Stop gate refuses a test that fakes glue and reads no recording (`recordings.py check`).
+
+**A smoke that waits for the owner is not replaced by tests against a fake.** The first OAuth sign-in is the owner's
+click: one request with the exact command; after it the token refresh and the reads are the operator's. Never a write
+into the owner's own account: a test account or read-only.
 
 ## Pydantic v2 vs dataclass — quick rule
 

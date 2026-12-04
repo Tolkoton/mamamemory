@@ -38,7 +38,11 @@ never from the builder's words, for one revision (default HEAD):
     contract passed (pass^k), and nothing that passed in the run before got worse;
   * screen — the feature's journeys closed on the revision: a `journey_close` row of `.engine/testing/ledger.md` with
     its sha (`testing.py journey-close`, on the operator's run `journey_e2e.py operator-run`), or the e2e results of
-    the revision that `journey_e2e.close` passes; results that it refuses are a FAIL.
+    the revision that `journey_e2e.close` passes; results that it refuses are a FAIL;
+  * service — a slice whose contract names a real call («Service check:», board 331): the last `service_check.py run`
+    of the revision made outside a Claude Code session, every service answering exit 0. This kind needs no product a
+    person sees: code that only talks to another service is done when the service answered, not when the tests
+    against an invented one are green.
 A check that has not run yet is no record (exit 4, what to ask the operator). A FAIL is a record: its lines are the
 input of the next turn — `open` lists it, `slice_queue.py` offers its fix before any new slice, and the halt is
 refused while it is open. It is never a card «walk it on the phone»: the owner's walk is for what only a person can
@@ -80,7 +84,7 @@ JOURNEYS_REL = ".engine/journeys"
 PROGRESS_REL = ".engine/PROGRESS.md"
 EXIT_OK, EXIT_FOUND, EXIT_USAGE, EXIT_NONE = 0, 1, 2, 4
 
-MODEL, SCREEN = "model", "screen"
+MODEL, SCREEN, SERVICE = "model", "screen", "service"
 KINDS = {"model": MODEL, "модель": MODEL, "screen": SCREEN, "екран": SCREEN}
 NONE_WORDS = {"none", "ні", "немає", "no"}
 FIELD = r"^[ \t]*[-*]?[ \t]*(?:\*\*)?(?:{names})(?:\*\*)?[ \t]*:[ \t]*(?:\*\*)?[ \t]*(.*)$"
@@ -135,13 +139,20 @@ def contract_path(root: Path, slug: str) -> Path:
     return root / CONTRACTS_REL / f"{slug}.md"
 
 
+def checked_kinds(text: str) -> set[str]:
+    """What checks a slice from outside: its visible kinds, and `service` when it names a real call (board 331)."""
+    import service_check
+
+    return (kinds_of(text) or set()) | ({SERVICE} if service_check.checks_of(text) else set())
+
+
 def visible_slices(root: Path) -> dict[str, tuple[set[str], str]]:
-    """slug -> (its visible kinds, its feature) for every contract that declares a visible change."""
+    """slug -> (its externally checked kinds, its feature) for every contract that declares a visible change or a real call."""
     found: dict[str, tuple[set[str], str]] = {}
     folder = root / CONTRACTS_REL
     for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
         text = read(path)
-        kinds = kinds_of(text)
+        kinds = checked_kinds(text)
         if kinds:
             found[path.stem] = (kinds, (field(FEATURE_RE, text) or "").split()[0] if field(FEATURE_RE, text) else "")
     return found
@@ -237,10 +248,17 @@ def cmd_contract(root: Path, slug: str) -> int:
     if not contract_path(root, slug).is_file():
         print(f"no contract {CONTRACTS_REL}/{slug}.md")
         return EXIT_USAGE
+    import service_check
+
+    service = service_check.contract_errors(root, slug)
     if not is_product(root):
-        print("not a product a person sees or talks to (no journey, conversation model or product-eval dataset): nothing to name")
-        return EXIT_OK
-    errors = contract_errors(root, slug)
+        for message in service:
+            print(f"FINDING {message}")
+        if not service:
+            print("not a product a person sees or talks to (no journey, conversation model or product-eval dataset): nothing to name"
+                  + (" but its real call, named" if service_check.checks_of(read(contract_path(root, slug))) else ""))
+        return EXIT_FOUND if service else EXIT_OK
+    errors = contract_errors(root, slug) + service
     for message in errors:
         print(f"FINDING {message}")
     if not errors:
@@ -301,9 +319,9 @@ def record(root: Path, slug: str, revision: str) -> tuple[int, str]:
     text = read(contract_path(root, slug))
     if not text:
         return EXIT_USAGE, f"no contract {CONTRACTS_REL}/{slug}.md"
-    kinds = kinds_of(text)
+    kinds = checked_kinds(text)
     if not kinds:
-        return EXIT_USAGE, f"{slug}: the contract declares no visible change — nothing for an external check to record"
+        return EXIT_USAGE, f"{slug}: the contract declares no visible change and no real call — nothing for an external check to record"
     parts: dict[str, JsonObj] = {}
     verdicts: list[str | None] = []
     if MODEL in kinds:
@@ -311,6 +329,11 @@ def record(root: Path, slug: str, revision: str) -> tuple[int, str]:
         verdicts.append(verdict)
     if SCREEN in kinds:
         verdict, parts[SCREEN] = screen_check(root, revision, (field(FEATURE_RE, text) or "").split()[0] if field(FEATURE_RE, text) else "")
+        verdicts.append(verdict)
+    if SERVICE in kinds:
+        import service_check
+
+        verdict, parts[SERVICE] = service_check.check(root, slug, revision)
         verdicts.append(verdict)
     if "FAIL" not in verdicts and None in verdicts:
         missing = [m for p in parts.values() for m in p.get("missing", [])]
@@ -323,7 +346,7 @@ def record(root: Path, slug: str, revision: str) -> tuple[int, str]:
     out.write_text(json.dumps(entry, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     rel = out.relative_to(root).as_posix()
     if result == "PASS":
-        said = "; ".join(f"{k}: {p.get('number') or p.get('journey_close')}" for k, p in parts.items())
+        said = "; ".join(f"{k}: {p.get('number') or p.get('journey_close') or p.get('services')}" for k, p in parts.items())
         return EXIT_OK, f"PASS {slug} rev {revision[:12]} — {said} ({rel}). The card may now say «DONE (rev {revision[:12]})»."
     broken = [b for p in parts.values() for b in p.get("broken", []) + p.get("missing", [])]
     return EXIT_FOUND, (f"FAIL {slug} rev {revision[:12]} ({rel}) — the next work of this line, not a card for the owner:\n- "
@@ -365,9 +388,11 @@ def claim_errors(root: Path, lines: list[tuple[str, str]]) -> list[str]:
     """`lines` — (where, text) of the turn's new lines and message. A claim of DONE about a visible slice needs its record;
     a claim that names no slice at all, while a visible slice has no PASS record yet, is refused too — «Готово, правки
     зроблено» after a stretch of coding is the claim board 220 is about, and it seldom names a slice."""
-    if not lines or not is_product(root):
+    if not lines:
         return []
     visible = visible_slices(root)
+    if not is_product(root):   # nobody sees it: only a slice that names a real call needs its record (board 331)
+        visible = {s: v for s, v in visible.items() if SERVICE in v[0]}
     if not visible:
         return []
     passed = {(str(e["slug"]), str(e["revision"])) for e in records(root) if e.get("verdict") == "PASS"}

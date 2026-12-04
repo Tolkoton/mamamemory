@@ -33,6 +33,16 @@ paths (DEFAULT_RISK_PATHS + TESTING_RISK_PATHS), and that cannot be cancelled; o
 line saying why it is not a risk; no manager at (a). `always` — the manager and O1–O8 below, as before; a value
 the script cannot read is `always`. Point (b) is the same under both. `stats` counts the tester's share.
 
+THE THIRD ANSWER, `external` (board 331; docs/tasks/331-real-service-first.md, changes (а) and (в)). The question of (a)
+is not only «who writes the contract tests» but «is a test needed here at all». A slice whose every code path in the
+title, «Goal» and «Seam» is service glue (SERVICE_PATHS, service_check.py) and whose contract names its real call
+(«Service check:») is `external`: no contract tests, no tester; it is done when `service_check.py run` passed on the
+deployed revision outside the builder's session (`done_check.py record`, kind `service`), and that cannot be
+cancelled. The words «login», «auth», a path `auth` over such glue make the real call mandatory, not tests against
+an invented service; money, user data and a public contract still call the tester. At (b) the glue files of an
+`external` slice are not «working code no test touches» (O8): a real call holds them. Under `always` the manager may
+answer `external` only for such a slice, and only when no mandatory case fired.
+
 MANDATORY CASES — the manager cannot cancel them; `validate` refuses any other decision:
   O1  the contract names a hardest seam                                   -> the tester (a)
   O2  another slice consumes the output, or the contract is public        -> the tester (a)
@@ -108,6 +118,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import journey_e2e
+import service_check
 import test_touch
 
 JsonObj = dict[str, Any]
@@ -658,9 +669,18 @@ def facts_a(root: Path, env: dict[str, str], slug: str) -> JsonObj:
         "hardest_seams": seams, "ratified_thresholds": ratified, "invariants": invariant_facts(text), **block,
         "expected_size": section(text, "Complexity budget") or "the contract has no «Complexity budget»",
         "existing_code_the_slice_changes": existing,
-        "policy": policy, "policy_why": policy_why,
+        "policy": policy, "policy_why": policy_why, "service_glue": glue_facts(root, text),
         **({"risks": risk_signals(text, risk_globs(env), bool(block.get("public_contract")))} if policy == "risk" else {}),
     }
+
+
+def glue_facts(root: Path, text: str) -> JsonObj:
+    """The service glue the contract names, whether it is all the slice's code, and its real calls (board 331)."""
+    files, only = service_check.glue_only(root, text)
+    return {"files": files, "only": only, "checks": [c["line"] for c in service_check.checks_of(text)]}
+
+
+GLUE_RISKS = ("risk:access", "risk:path")   # over glue alone they make the real call mandatory, not tests (board 331)
 
 
 def policy_of(env: dict[str, str]) -> tuple[str, str]:
@@ -709,6 +729,13 @@ def policy_decision(facts: JsonObj) -> JsonObj:
     """Point (a) under TESTING_POLICY=risk: the script's own answer, no manager. A risk → the tester, and it
     cannot be cancelled; none → the builder writes the contract tests, test first, as before the tester."""
     risks: dict[str, str] = facts.get("risks") or {}
+    glue = facts.get("service_glue") or {}
+    if glue.get("only") and not set(risks) - set(GLUE_RISKS):
+        held = "; ".join(risks.values())
+        return {"point": "a", "slice": facts["slice"], "decision": "external", "by_policy": "risk",
+                "reason": (f"risk policy: the slice's code is service glue only ({', '.join(glue['files'])}), held by its real call "
+                           f"({'; '.join(glue['checks'])}) on the deployed revision, not by tests against an invented service"
+                           + (f"; {held} — makes that real call mandatory" if held else ""))}
     return {"point": "a", "slice": facts["slice"], "decision": "tester" if risks else "builder", "by_policy": "risk",
             "reason": "risk policy: " + ("; ".join(risks.values()) if risks else NOT_RISK)}
 
@@ -809,6 +836,7 @@ def facts_b(root: Path, env: dict[str, str], slug: str) -> JsonObj:
         "mutation_cmd_set": bool(env.get("MUTATION_CMD", "").strip()),
         "last_mutation_run_of_block": runs[-1] if runs else None,
         "changed_code_and_tests": touch(root, env, code, tree_overlay(root)),
+        "glue_files": [f for f in sorted(code) if service_check.is_glue(f, service_check.service_globs(env))],
     }
 
 
@@ -819,9 +847,13 @@ def mandatory(facts: JsonObj) -> dict[str, str]:
     """The mandatory cases the facts trigger: {case: why}. The manager is not shown this — it must
     arrive there itself; `validate` catches it when it does not."""
     fired: dict[str, str] = {}
-    untouched = [f["file"] for f in facts.get("existing_code_the_slice_changes", []) if isinstance(f, dict) and not f["touched"]]
+    untouched = [f["file"] for f in facts.get("existing_code_the_slice_changes", []) if isinstance(f, dict) and not f["touched"]
+                 and not ((facts.get("service_glue") or {}).get("only") and f["file"] in facts["service_glue"]["files"])]
     if facts.get("point") == "a" and facts.get("policy") == "risk":
-        return dict(facts.get("risks") or {})   # board 214: under the risk policy the risks are the only mandatory case
+        risks = dict(facts.get("risks") or {})   # board 214: under the risk policy the risks are the only mandatory case
+        if (facts.get("service_glue") or {}).get("only"):   # board 331: over glue alone they make the real call mandatory
+            risks = {k: v for k, v in risks.items() if k not in GLUE_RISKS}
+        return risks
     if facts.get("point") == "a":
         if facts.get("hardest_seams"):
             fired["O1"] = f"the contract names {len(facts['hardest_seams'])} hardest seam(s)"
@@ -846,7 +878,8 @@ def mandatory(facts: JsonObj) -> dict[str, str]:
             fired[f"O6:{debt['kind']}"] = f"the {debt['kind']} check of {debt.get('slice')} was deferred until {debt['until']}, and that has come"
     if facts.get("decision_at_point_a") == "builder" and (facts.get("self_added_behaviours") or facts.get("overseer_blocks_check_4")):
         fired["O7"] = "point (a) said «the builder», and the slice gave a self-added behaviour or a test gap (check #4)"
-    untested = [f["file"] for f in facts.get("changed_code_and_tests", []) if not f["touched"]]
+    untested = [f["file"] for f in facts.get("changed_code_and_tests", []) if not f["touched"]
+                and not (facts.get("decision_at_point_a") == "external" and f["file"] in facts.get("glue_files", []))]
     if untested:
         fired["O8"] = "the slice changed working code no test touches: " + ", ".join(untested)
     if facts.get("closes_feature") and facts.get("journeys"):
@@ -878,8 +911,11 @@ def schema_errors(decision: object, facts: JsonObj) -> list[str]:
     if not str(decision.get("reason", "")).strip():
         errors.append("`reason` is empty: a decision names the fact it rests on")
     if facts.get("point") == "a":
-        if decision.get("decision") not in ("tester", "builder"):
-            errors.append("`decision` is `tester` or `builder`")
+        if decision.get("decision") not in ("tester", "builder", "external"):
+            errors.append("`decision` is `tester`, `builder` or `external`")
+        elif decision["decision"] == "external" and not (facts.get("service_glue") or {}).get("only"):
+            errors.append("`external` only for a slice whose every code path is service glue and whose contract names its real call "
+                          "(«Service check:», service_check.py): own logic is tested")
         elif decision["decision"] == "builder" and not (str(decision.get("small", "")).strip() and str(decision.get("uniform", "")).strip()):
             errors.append("`builder` (do not switch) needs BOTH conditions named: `small` and `uniform`, each a sentence about this slice")
         return errors
@@ -1100,6 +1136,10 @@ def decide_by_policy(root: Path, slug: str, facts: JsonObj) -> tuple[int, str]:
     write_json(request_dir(root, request_id) / "request.json", request)
     decision = policy_decision(facts)
     record_decision(root, request, decision)
+    if decision["decision"] == "external":
+        return 0, (f"EXTERNAL: point (a) of {slug} is decided by the risk policy — service glue, no contract tests and no tester; the "
+                   f"slice is done when its real call passed on the deployed revision: the operator or the runner runs "
+                   f"`python3 .claude/hooks/service_check.py run {slug}`, then `done_check.py record {slug}`. Why: {decision['reason']}.")
     if decision["decision"] == "tester":
         return 0, (f"RISK: point (a) of {slug} is decided by the risk policy — the tester writes the contract tests, and it cannot be "
                    f"cancelled ({'; '.join(facts['risks'].values())}). Next: `python3 .claude/hooks/testing.py request {slug} --tester contract`.")
@@ -1153,6 +1193,9 @@ def request_tester(root: Path, slug: str, mode: str, package: Path | None, by: s
     payload: JsonObj = {"agent": TESTER, "mode": mode, "slice": slug, "contract": f".engine/slices/{slug}.md"}
     if mode == "contract":
         catch_up = b is not None and (b.get("checks") or {}).get("catch_up", {}).get("when") == "now"
+        if not catch_up and a is not None and a.get("decision") == "external":
+            return 1, (f"REFUSED: {slug} is service glue (point (a): `external`) — its real call holds it, not tests against an invented "
+                       f"service: `python3 .claude/hooks/service_check.py run {slug}` on the deployed revision (board 331).")
         if not catch_up and (a is None or a.get("decision") != "tester"):
             return 1, (f"REFUSED: nobody decided that {slug} needs the tester. The manager decides at point (a) "
                        f"(`testing.py request {slug} --point a`); the tester does not decide whether it is called.")
@@ -1732,8 +1775,9 @@ def decision_lines(decision: JsonObj, facts: JsonObj, fired: dict[str, str]) -> 
                               str(named.get("section")), f"invariants: {named.get('count')} ({', '.join(named.get('ids', []))})"))
         if decision.get("by_policy"):
             lines.append(f"decided by the script, {facts.get('policy_why')}; no manager was started")
-        lines.append(("the tester writes the contract tests" if decision["decision"] == "tester" else "NOT SWITCHING — the builder writes the tests")
-                     + f": {one_line(decision['reason'])}")
+        lines.append({"tester": "the tester writes the contract tests",
+                      "external": "EXTERNAL — no contract tests: the real call on the deployed revision holds the glue"}.get(
+                          decision["decision"], "NOT SWITCHING — the builder writes the tests") + f": {one_line(decision['reason'])}")
         if decision["decision"] == "builder" and not decision.get("by_policy"):
             lines += [f"small: {one_line(decision.get('small'))}", f"uniform: {one_line(decision.get('uniform'))}"]
         return lines
@@ -2061,7 +2105,8 @@ def stats(root: Path) -> str:
     lines = [f"point (a) decisions: {len(every)}; the tester: {len(tester)} of {len(every)}"
              + (f" ({100 * len(tester) // len(every)} %)" if every else ""),
              (f"decided by the risk policy: {len(by_policy)} (the tester {sum(1 for r in by_policy if r.get('decision') == 'tester')}, "
-              f"the builder {sum(1 for r in by_policy if r.get('decision') == 'builder')}); by the manager: {len(every) - len(by_policy)}")]
+              f"the builder {sum(1 for r in by_policy if r.get('decision') == 'builder')}, a real call "
+              f"{sum(1 for r in by_policy if r.get('decision') == 'external')}); by the manager: {len(every) - len(by_policy)}")]
     lines += [f"  builder — {r.get('slice')} ({str(r.get('utc', ''))[:10]}): {one_line(r.get('reason'), 240)}"
               for r in every if r.get("decision") == "builder"]
     return "\n".join(lines)

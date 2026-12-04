@@ -176,6 +176,12 @@ missing**.
   the claim is false (#1); when you can show the code is wrong NOW — the case the
   tests miss really breaks — that is #1 with the reproduction. The script
   refuses a BLOCK on #4 that names no silenced check (below).
+- **Service glue (board 331).** «No test» is neither a gap nor a BLOCK for code whose job is
+  to talk to another service when point (a) of the testing ledger answered `external` and the
+  contract names its «Service check:» — the real call on the deployed revision holds it
+  (`.engine/service-checks/`, `done_check.py record`, kind `service`). A test there that fakes the
+  service with no recording is no evidence: it proves nothing about the service. Our own logic with
+  consequences (money, data, access, a rule that may not be broken) with no test — as before.
 - **Contract tests of the tester.** When the slice has them, every line of the
   contract's «Exit criterion» has a contract test behind it (the hand-in in the
   testing ledger names the contract line of each test); a criterion line with

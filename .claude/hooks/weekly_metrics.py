@@ -313,25 +313,51 @@ def git(root: Path, *args: str) -> str:
     return budget.git(root, *args)
 
 
-def board_events(root: Path) -> dict[str, list[tuple[float, str]]]:
-    """task → [(time, the state it arrived in)], oldest first, from every commit that added or moved its file."""
+CARD_FILE = re.compile(r"^tasks/(todo|doing|blocked|proposed)/(\d+-[^/]+?)\.md$")
+REMOVED = "removed"
+
+
+def board_events(root: Path, removed: bool = False) -> dict[str, list[tuple[float, str]]]:
+    """task → [(time, the state it arrived in)], oldest first, from every commit that added or moved its file.
+    `removed` — a card file deleted (or renamed to another number) from the column it stood in, and not moved anywhere
+    in the same commit, ends its
+    trail with REMOVED (board 510: a card deleted from blocked/ 58 days before was still «waiting for the owner»)."""
     out = git(root, "log", "--reverse", "-M", "--format=%x01%ct", "--name-status", "--", "tasks/")
     events: dict[str, list[tuple[float, str]]] = {}
     when = 0.0
+    gone: list[tuple[str, str]] = []
+    moved: set[str] = set()
+
+    def settle() -> None:
+        for task, state in gone:
+            trail = events.get(task)
+            if task not in moved and trail and trail[-1][1] == state:
+                trail.append((when, REMOVED))
+        gone.clear()
+        moved.clear()
+
     for line in out.splitlines():
         if line.startswith("\x01"):
+            settle()
             when = float(line[1:])
             continue
         parts = line.split("\t")
+        if removed and len(parts) == 2 and parts[0] == "D" and (card := CARD_FILE.match(parts[1])):
+            gone.append((card.group(2), card.group(1)))
+            continue
+        if removed and len(parts) == 3 and parts[0][:1] == "R" and (card := CARD_FILE.match(parts[1])):
+            gone.append((card.group(2), card.group(1)))   # renamed to another number: the old card is gone
         if len(parts) < 2 or parts[0][:1] not in "ARC":
             continue
         match = TASK_PATH.match(parts[-1])
         if not match:
             continue
         state, task = match.group(1), match.group(2)
+        moved.add(task)
         trail = events.setdefault(task, [])
         if not trail or trail[-1][1] != state:
             trail.append((when, state))
+    settle()
     return events
 
 
