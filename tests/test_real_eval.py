@@ -5,6 +5,7 @@ the judge's answer read, and `main` writing one result file under a `tmp_path` r
 The model is the scripted `google-genai` client of `tests.eval_run_world`; nothing leaves the machine.
 """
 
+import dataclasses
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -96,7 +97,7 @@ def test_replay_plays_each_turn_through_the_app_at_its_own_time_on_the_seeded_wo
         return call_answer(("tasks_list", {}))
 
     conversation = real_eval.parse(conversation_row(turn_row("які плани?"), turn_row("а задачі?")))
-    config = real_eval.replay_config({})
+    config = dataclasses.replace(real_eval.replay_config({}), lead=False)  # the old path's script
     client = FakeClient(answer)
     played = real_eval.replay(conversation, config, AI(lambda: client, config), connect)
 
@@ -239,7 +240,7 @@ def test_a_press_before_a_turn_confirms_the_last_plan_and_its_tasks_are_written(
 
     rows = (turn_row("додай задачу купити мило"), turn_row("покажи задачі", pressed="plan_yes"))
     conversation = real_eval.parse(conversation_row(*rows))
-    config = real_eval.replay_config({})
+    config = dataclasses.replace(real_eval.replay_config({}), lead=False)  # the old path's script
     client = FakeClient(answer)
     played = real_eval.replay(conversation, config, AI(lambda: client, config), connect)
     assert played[0].reply and played[0].reply.get("plan"), played[0].reply

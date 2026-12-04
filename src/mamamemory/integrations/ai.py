@@ -119,6 +119,19 @@ class AI:
             print(json.dumps(failed))
             return None
 
+    def lead_step(self, contents: list[Any], system: str, declarations: list[Any]) -> Any:
+        """Один крок розмови, яку веде модель (model-leads): `generate_content` моделі `models["lead"]` з
+        оголошеними функціями, `automatic_function_calling` вимкнено; повторів тут немає — їх тримає
+        `lead`."""
+        choice = self._config.models["lead"]
+        config = types.GenerateContentConfig(
+            system_instruction=system,
+            tools=[types.Tool(function_declarations=declarations)],
+            automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+            thinking_config=_thinking(choice),
+        )
+        return self._traced("lead", choice.model, contents, config)
+
     def _model_step(self, task_type: str, contents: list[Any], config: Any) -> Any:
         model = self._config.models[task_type].model
         return self._traced(task_type, model, contents, config)

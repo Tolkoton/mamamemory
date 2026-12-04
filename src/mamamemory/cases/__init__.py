@@ -5,6 +5,7 @@
 """
 
 import dataclasses
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -676,6 +677,11 @@ def _finish_placed(
     if not material.in_description:
         describe(session, material.case_id, [material], ai=ai, store=store, deadline=deadline, clock=clock)
     return Reply(placed_text(_case(session, store, material.case_id).name))
+
+
+def case_named(session: Session, store: Store, name: str, now: datetime) -> Case:
+    """Справа з цією назвою (без різниці регістру) чи нова (model-leads: `case_create`, `case_note`)."""
+    return _case_for(session, store, name.strip(), uuid.uuid4().hex, now)
 
 
 def _case_for(session: Session, store: Store, name: str, material_id: str, now: datetime) -> Case:

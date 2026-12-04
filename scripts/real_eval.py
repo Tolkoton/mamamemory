@@ -24,14 +24,36 @@ from mamamemory.config import Config
 REPO = Path(__file__).resolve().parents[1]
 
 
+class Metered:
+    """Клієнт, що рахує токени кожного `generate_content` за моделями (model-leads: ціна репліки)."""
+
+    def __init__(self, client: Any) -> None:
+        self._client, self.models = client, self
+        self._counts: dict[str, list[int]] = {}
+
+    def generate_content(self, *, model: str, **kwargs: Any) -> Any:
+        response = self._client.models.generate_content(model=model, **kwargs)
+        meta = response.usage_metadata
+        if meta is not None:
+            pair = self._counts.setdefault(model, [0, 0])
+            pair[0] += meta.prompt_token_count or 0
+            pair[1] += (meta.candidates_token_count or 0) + (meta.thoughts_token_count or 0)
+        return response
+
+    def tokens(self) -> dict[str, list[int]]:
+        return {model: list(pair) for model, pair in self._counts.items()}
+
+
 def _client(config: Config, timeout_s: float) -> Any:
-    """Як `main._genai_client`: межа на виклик (мс) — `call_timeout_s` сервера, у судді своя."""
-    return genai.Client(
+    """Як `main._genai_client`: межа на виклик (мс) — `call_timeout_s` сервера, у судді своя; клієнт сервера
+    (межа `call_timeout_s`) рахує токени."""
+    client = genai.Client(
         vertexai=True,
         project=config.gcp_project,
         location=config.vertex_location,
         http_options=types.HttpOptions(timeout=int(timeout_s * 1000)),
     )
+    return Metered(client) if timeout_s == config.call_timeout_s else client
 
 
 def _connect(app: Any) -> TestClient:

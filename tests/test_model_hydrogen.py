@@ -3,6 +3,7 @@
 
 Seam 1, the server's tool loop, superseded by `.engine/slices/loop-flash.md`: the loop runs on
 `gemini-3.8-flash`, still `low`; `find_document` stays on `gemini-4-hydrogen`, `low`.
+The new task type `lead` of `.engine/slices/model-leads.md` runs on `gemini-4-hydrogen`, `low`.
 
 Written by the slice tester from the sealed contract `.engine/slices/model-hydrogen.md`, without the code.
 The prompt is read from the `find_document` fake of `tests.find_document_world`; the request asks for
@@ -67,12 +68,15 @@ def test_seam1_transcribe_and_case_calls_stay_on_flash() -> None:
 
 
 def test_seam1_no_other_model_moves_to_hydrogen() -> None:
+    # superseded by model-leads: the new task type `lead` runs on gemini-4-hydrogen, `low`;
+    # no other task type moves to hydrogen
+    assert DEFAULT_MODELS["lead"] == HYDROGEN_LOW
     server = load_config(_environ()).models
     for name, choice in DEFAULT_MODELS.items():
-        if name != "find_document":
+        if name not in ("find_document", "lead"):
             assert choice.model != "gemini-4-hydrogen", name
     for name, choice in server.items():
-        if name not in ("tools", "find_document"):
+        if name not in ("tools", "find_document", "lead"):
             assert choice.model != "gemini-4-hydrogen", name
 
 

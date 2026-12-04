@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from mamamemory import access, actions, cases, memory, planning, recent, tools, trace
+from mamamemory import access, actions, cases, lead, memory, planning, recent, tools, trace
 from mamamemory.access import Session
 from mamamemory.cases import documents
 from mamamemory.cases import recall as case_recall
@@ -92,6 +92,12 @@ def handle_message(
     `conversation` — id розмови на екрані: її останні обміни йдуть у підказку циклу (recent-turns)."""
     deadline = deadline or now + timedelta(seconds=config.request_timeout_s - 2 * config.call_timeout_s)
     clock = clock or (lambda: now)
+    if config.lead and (reply_to is None or reply_to.kind not in OLD_PATH_KINDS):
+        return lead.turn(
+            session, text, reply_to, ai=ai, calendar=calendar, store=store, config=config, now=now,
+            deadline=deadline, conversation=conversation, message_id=message_id or uuid.uuid4().hex,
+            clock=clock,
+        )  # fmt: skip
     if reply_to is not None and reply_to.kind in PENDING_KINDS:
         pending = answer_pending(
             session, reply_to, text, store=store, calendar=calendar, now=now, ai=ai, config=config
@@ -188,6 +194,9 @@ def answer_pending(
 
 
 DOCUMENT_KINDS = ("document_choose", "document_case")
+OLD_PATH_KINDS = (*DOCUMENT_KINDS, "action", "case")
+"""Відповіді на питання, які ставить чинний код (документи, дія, справа після ＋), — і з `Config.lead` йдуть
+ним (model-leads)."""
 PENDING_KINDS = ("action", "plan", "which_task", *DOCUMENT_KINDS)
 TOOLS_RULE = (
     "викликай інструмент, коли фраза просить одне з того, що вміють інструменти; "

@@ -1125,7 +1125,17 @@ Design next: build model-leads · turn: session · not before: — · needs: —
 - 2026-12-04: власник відповів «А» (пам'ятати зроблене до збою). Фаза 2 — нова петля: 2 кола (REVISE: повтор фрази
   після збою стирав зроблене → виправлено; PASS), рішення AUTONOMOUS `exit-model-leads-phase2`. Холодний читач:
   REVISE (продовження фрази знімало власний план → виправлено), PASS. Запечатано `stage.py seal model-leads REVISE PASS`.
-- Наступний крок: точка (a) `testing.py request model-leads --point a`, збірка.
+- 2026-12-04: точка (a) — risk policy: тести пише будівник, тест перед кодом. Перед цим догнано точку (b)
+  basics-1127: catch-up тести незалежного тестувальника (Q3 — інше прочитання, переписано свіжим тестувальником).
+- 2026-12-04: CODE COMPLETE — `src/mamamemory/lead.py` (`turn`, `confirm`), `AI.lead_step`, `Config.lead`
+  (`load_config` — увімкнено), `DEFAULT_MODELS["lead"]`, `assistant.handle_message` → `lead.turn` (крім питань
+  документів, дії, справи), `/api/plan/confirm` з `lead-` → `lead.confirm`, `cases.case_named`; `real_eval`
+  рахує токени фрази (ціна репліки); `scripts/no_unasked_writes.py`, `scripts/smoke_model_leads.py`. Тести:
+  `tests/test_model_leads.py` (33), `tests/test_model_leads_app.py` (8), `tests/test_no_unasked_writes.py` (2);
+  старий тест model-hydrogen перекрито тестувальником (supersede: `lead` — нова задача на hydrogen).
+  Повний pytest 2578 passed, node 275 passed, ruff і mypy чисті.
+- Наступний крок: аудит overseer-а; потім три прогони `scripts/real_eval.py` на коміті (оператор Сонько),
+  викладка й смоук на walker-ревізії.
 - (старе) Наступний крок: відповідь власника в `tasks/blocked/504-model-leads-in-product.md` → `critic_rounds.py open slice
   .engine/slices/model-leads.md --key model-leads:phase2 --owner-word "<відповідь>"`, коло фази 2, холодний читач,
   `stage.py seal`, точка (a) testing.py, збірка. `done_check.py contract` червоний (немає набору product_eval) —

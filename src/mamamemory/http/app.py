@@ -25,7 +25,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from mamamemory import access, actions, assistant, cases, planning, recent, trace, walker
+from mamamemory import access, actions, assistant, cases, lead, planning, recent, trace, walker
 from mamamemory.access import Session
 from mamamemory.cases import documents
 from mamamemory.config import Config
@@ -800,21 +800,23 @@ async def _body_up_to(request: Request, limit: int) -> bytes:
 
 
 async def _confirm(request: Request) -> dict[str, Any]:
-    """`{plan_id, fingerprint}` → `Reply` (через `planning.confirm`)."""
+    """`{plan_id, fingerprint}` → `Reply` (через `planning.confirm`; план моделі `lead-…` —
+    `lead.confirm`)."""
     session, calendar, now = _api_call(request)
     body = await request.json()
     state = request.app.state
+    plan_id, fingerprint = str(body["plan_id"]), str(body["fingerprint"])
+
+    def confirmed() -> Reply:
+        if plan_id.startswith(lead.PLAN_PREFIX):
+            return lead.confirm(session, plan_id, fingerprint, calendar=calendar, store=state.store, now=now)
+        return planning.confirm(
+            session, plan_id, fingerprint, calendar=calendar, store=state.store, now=now, config=state.config
+        )
+
     return _answer(
         request,
-        lambda: planning.confirm(
-            session,
-            str(body["plan_id"]),
-            str(body["fingerprint"]),
-            calendar=calendar,
-            store=state.store,
-            now=now,
-            config=state.config,
-        ),
+        confirmed,
         shown=body.get("shown"),
         calendar=calendar,
         now=now,

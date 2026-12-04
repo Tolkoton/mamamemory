@@ -43,6 +43,8 @@ DEFAULT_MODELS: Mapping[str, ModelChoice] = {
     "transcribe": ModelChoice("gemini-3.8-flash", "low"),
     "answer_work": ModelChoice("gemini-3.5-flash-lite"),
     "answer_case": ModelChoice("gemini-3.5-flash-lite"),
+    # model-leads (задача 504): розмову веде одна модель з інструментами — ескіз 502, 56 з 61 проти 33.
+    "lead": ModelChoice("gemini-4-hydrogen", "low"),
 }
 
 
@@ -74,6 +76,9 @@ class Config:
     files_bucket: str = ""
     max_upload_bytes: int = 20 * 1024 * 1024
     walker_token: str = ""
+    lead: bool = False
+    """Розмову веде модель (model-leads, задача 504): `load_config` вмикає; тести з `Config` напряму — старий
+    шлях (router на intents, питання планувальника)."""
     """Секрет тестового входу walker-а (walker-mode); порожньо — режиму немає (робочий сервіс)."""
     """Чи читати й писати Google Tasks (google-tasks F2); `load_config` вмикає."""
     """Чи питати «що важливіше?» (priorities F2); `load_config` вмикає."""
@@ -108,6 +113,7 @@ def _read(environ: Mapping[str, str]) -> Config:
         call_timeout_s=int(environ["CALL_TIMEOUT_S"]),
         files_bucket=environ.get("FILES_BUCKET") or f"{environ['GCP_PROJECT']}-mamamemory-files",
         walker_token=environ.get("WALKER_TOKEN", ""),
+        lead=True,  # model-leads: власник 2026-12-03 «Я погоджуюсь зі всіма пропозиціями.» (задача 504)
         ask_limits=True,
         ask_priorities=True,
         use_tasks=True,

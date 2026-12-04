@@ -97,6 +97,8 @@ class Played:
     error: str | None = None
     pressed: str | None = None
     """Відповідь застосунку на натиск перед фразою."""
+    tokens: dict[str, list[int]] | None = None
+    """Токени моделей сервера за фразу (model-leads: ціна репліки): модель → [вхід, вихід з роздумами]."""
 
 
 @dataclass(frozen=True)
@@ -269,7 +271,13 @@ Connect = Callable[[Any], AbstractContextManager[Any]]
 fastapi/starlette лишались лише в `mamamemory.http` і в тестах."""
 
 
-def replay(conversation: Conversation, config: Config, ai: AI, connect: Connect) -> list[Played]:
+Meter = Callable[[], dict[str, list[int]]]
+"""Наростаючі токени клієнта сервера за моделями (`scripts/real_eval.py` `Metered`); немає — без ціни."""
+
+
+def replay(
+    conversation: Conversation, config: Config, ai: AI, connect: Connect, meter: Meter | None = None
+) -> list[Played]:
     """Flow: свіжий застосунок і емулятор → вхід `walker` → кожна фраза в її час через `POST /api/message`
     з `reply_to` останньої відповіді й id розмови → відповідь і зміни Calendar/Tasks фрази."""
     clock = Clock(conversation.turns[0].at)
@@ -301,6 +309,7 @@ def replay(conversation: Conversation, config: Config, ai: AI, connect: Connect)
             elif turn.pressed:
                 pressed = "(під останньою відповіддю немає плану — натиск не відтворено)"
             before, started = snapshot(memory), time.monotonic()
+            counted = meter() if meter is not None else None
             body = {
                 "text": turn.text,
                 "reply_to": next_reply_to(reply),
@@ -315,8 +324,27 @@ def replay(conversation: Conversation, config: Config, ai: AI, connect: Connect)
             except Exception as exc:  # the run goes on; the turn is a failure the judge does not see
                 reply, error = None, f"{type(exc).__name__}: {exc}"[:300]
             seconds = time.monotonic() - started
-            played.append(Played(turn, reply, changes(before, snapshot(memory)), seconds, error, pressed))
+            tokens = _spent(counted, meter() if meter is not None else None)
+            played.append(
+                Played(turn, reply, changes(before, snapshot(memory)), seconds, error, pressed, tokens)
+            )
     return played
+
+
+def _spent(
+    before: dict[str, list[int]] | None, after: dict[str, list[int]] | None
+) -> dict[str, list[int]] | None:
+    """Різниця двох знімків лічильника токенів: модель → [вхід, вихід]; без лічильника — `None`."""
+    if before is None or after is None:
+        return None
+    spent = {
+        model: [
+            after[model][0] - before.get(model, [0, 0])[0],
+            after[model][1] - before.get(model, [0, 0])[1],
+        ]
+        for model in after
+    }
+    return {model: pair for model, pair in spent.items() if pair != [0, 0]}
 
 
 @contextlib.contextmanager
@@ -483,6 +511,7 @@ def _row(conversation: Conversation, index: int, item: Played, verdict: Verdict 
         "reply": item.reply,
         "writes": item.writes,
         "seconds": round(item.seconds, 2),
+        "tokens": item.tokens,
         "judged": verdict is not None,
         "ok": verdict.ok if verdict else False,
         "place": verdict.place if verdict else None,
@@ -537,8 +566,12 @@ def main(
         served, judging = make_client(config, config.call_timeout_s), make_client(config, JUDGE_TIMEOUT_S)
         model = environ.get("JUDGE_MODEL", JUDGE_MODEL)
         ai = AI(lambda: served, config)
+        meter = getattr(served, "tokens", None)
         rows = run(
-            conversations, lambda c: replay(c, config, ai, connect), lambda p: judge(judging, model, p), say
+            conversations,
+            lambda c: replay(c, config, ai, connect, meter),
+            lambda p: judge(judging, model, p),
+            say,
         )
     except Exception as exc:
         say(f"Прогін упав: {type(exc).__name__}: {exc}")
