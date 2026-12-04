@@ -1,7 +1,7 @@
 # PROGRESS
 
 ## Design — next step
-Design next: build basics-1127 · turn: session · not before: — · needs: — · after: contract:basics-1127 · at: 2026-12-03T14:37:00Z · notified: —
+Design next: build model-leads · turn: session · not before: — · needs: — · after: contract:model-leads · at: 2026-12-04T20:37:42Z · notified: —
 
 ## Slice S1 — access-shell (CODE COMPLETE — SMOKE PENDING, 2026-11-05)
 
@@ -1114,7 +1114,7 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
   `smoke_access_shell` — `SMOKE PASSED`, `WALKER_TOKEN` 0. Знімки — `.engine/artifacts/basics-1127/`. `speak.ogg` — 0 байт:
   Playwright не віддав тіло відповіді, яку вже прочитала сторінка; звук грав (на знімку `d-speaking.png` кнопка ⏹).
 
-## Slice розмову веде модель, «так» тримає код — model-leads (CONTRACT PARKED — owner decision)
+## Slice розмову веде модель, «так» тримає код — model-leads (IN PROGRESS)
 
 - Задача 504. Контракт `.engine/slices/model-leads.md` (не запечатано). Передумови: прогін ескізу 502
   (`.engine/artifacts/spikes/model-leads-hydrogen-run-2026-12-03.txt`) і спайк збереження історії з викликами
@@ -1122,7 +1122,11 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
 - 2026-12-04: критик — фаза 2: 3 кола, `stop` на запереченні ваги DATA (історія фрази, що впала; виправлено в
   чернетці, але `stage.py exit` → owner); фаза 3: 3 кола PASS; фаза 4: 4 кола PASS; фаза 5: 3 кола PASS (ескалацію
   J-5 S6 вирішено збереженням кроку, escalations.md). Холодного читача ще не було.
-- Наступний крок: відповідь власника в `tasks/blocked/504-model-leads-in-product.md` → `critic_rounds.py open slice
+- 2026-12-04: власник відповів «А» (пам'ятати зроблене до збою). Фаза 2 — нова петля: 2 кола (REVISE: повтор фрази
+  після збою стирав зроблене → виправлено; PASS), рішення AUTONOMOUS `exit-model-leads-phase2`. Холодний читач:
+  REVISE (продовження фрази знімало власний план → виправлено), PASS. Запечатано `stage.py seal model-leads REVISE PASS`.
+- Наступний крок: точка (a) `testing.py request model-leads --point a`, збірка.
+- (старе) Наступний крок: відповідь власника в `tasks/blocked/504-model-leads-in-product.md` → `critic_rounds.py open slice
   .engine/slices/model-leads.md --key model-leads:phase2 --owner-word "<відповідь>"`, коло фази 2, холодний читач,
   `stage.py seal`, точка (a) testing.py, збірка. `done_check.py contract` червоний (немає набору product_eval) —
   escalations.md 2026-12-04, пропозиція `tasks/proposed/1747-open-item-done-check-real-eval.md`.
