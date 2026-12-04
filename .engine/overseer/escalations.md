@@ -1168,3 +1168,29 @@ one; do not reopen the old one in conversation.
   read-aloud --tester supersede --by basics-1127 --package <file>`. Notes N1–N5 folded in (`inflight` count, status
   writers, S6 out of scope, one-slice reason, `X-Voice` consumer).
 - Cost to reverse: minutes — contract text only, before any code.
+
+## 2026-12-04 — model-leads (task 504): the yardstick is `real_eval`, not `product_eval` (AUTONOMOUS)
+- Finding: `done_check.py contract model-leads` exits 1 — «no dataset .engine/product-eval/dataset.json»; the
+  slice's real cases are phrases of the task-501 set `evals/local/real/conversations.jsonl` (outside git, real
+  traces), judged by `scripts/real_eval.py`. `done_check.py record` reads only `product_eval.py run` records, so this
+  slice can never get a PASS record there.
+- Decision: the owner named `real_eval` the yardstick (tasks 501, 504: «мірило — число на справжньому наборі»;
+  «Справжні репліки лишаються поза git») — a `product_eval` dataset is NOT built from the real replies. The external
+  check is the operator's (Sonko) `real_eval` run on the deployed commit plus `scripts/smoke_model_leads.py` on the
+  deployed service; the report names both result files. The engine gap goes to `tasks/proposed/` (teach
+  `done_check` to read a `real_eval` result). The report never writes «DONE» for this slice; it writes the numbers.
+- Cost to reverse: low — if the owner wants a `product_eval` dataset, it is a separate task; this slice's code does
+  not depend on which tool reads its number.
+
+## 2026-12-04 — model-leads phase 5: J-5 S6 «передумала» kept under the new path (AUTONOMOUS)
+- The critic escalated (PRODUCT_DECISION): under the sketch's rule «ні» drops the plan, so the sealed J-5 S6 step
+  («так» on a turned-down proposal writes it) would be lost. Options: A keep it, B accept the loss (critic's advice).
+- Decision: A — keeping a step of a sealed journey needs no owner's word; losing it would. A whole-refusal phrase
+  (`planning.WHEN_NO`) is answered by the code without the model: plan `declined`, «Добре, нічого не записую.» with the
+  plan's question, the page's `revives` puts «так» «ні» back; a plan lives 10 minutes (J-5 AC-12, owner 2026-11-27).
+- Cost to reverse: low — contract text before any code.
+
+## 2026-12-04 — model-leads phase 2 parked: the loop stopped at round 3 on a DATA-weighted objection
+- R3.1 (history of a phrase that failed mid-way: two rules in one bullet). Fixed in the draft right after the round
+  (one rule: the failed phrase is kept up to the last finished step and closed by «(фраза не вдалася)»), but
+  `stage.py exit` routes a stopped loop with an open DATA objection to the owner. Parked in task 504 (`tasks/blocked/`).

@@ -1113,3 +1113,16 @@ Design next: build basics-1127 · turn: session · not before: — · needs: —
   (walker `00028-cud`) — перевірка `4 passed`, `exit 0`, `X-Voice: Charon`; робочий `mamamemory-00077-5v2` на 100%;
   `smoke_access_shell` — `SMOKE PASSED`, `WALKER_TOKEN` 0. Знімки — `.engine/artifacts/basics-1127/`. `speak.ogg` — 0 байт:
   Playwright не віддав тіло відповіді, яку вже прочитала сторінка; звук грав (на знімку `d-speaking.png` кнопка ⏹).
+
+## Slice розмову веде модель, «так» тримає код — model-leads (CONTRACT PARKED — owner decision)
+
+- Задача 504. Контракт `.engine/slices/model-leads.md` (не запечатано). Передумови: прогін ескізу 502
+  (`.engine/artifacts/spikes/model-leads-hydrogen-run-2026-12-03.txt`) і спайк збереження історії з викликами
+  інструментів у JSON (`.engine/artifacts/spikes/model-leads-history-roundtrip-2026-12-04.txt`, «sig kept: True»).
+- 2026-12-04: критик — фаза 2: 3 кола, `stop` на запереченні ваги DATA (історія фрази, що впала; виправлено в
+  чернетці, але `stage.py exit` → owner); фаза 3: 3 кола PASS; фаза 4: 4 кола PASS; фаза 5: 3 кола PASS (ескалацію
+  J-5 S6 вирішено збереженням кроку, escalations.md). Холодного читача ще не було.
+- Наступний крок: відповідь власника в `tasks/blocked/504-model-leads-in-product.md` → `critic_rounds.py open slice
+  .engine/slices/model-leads.md --key model-leads:phase2 --owner-word "<відповідь>"`, коло фази 2, холодний читач,
+  `stage.py seal`, точка (a) testing.py, збірка. `done_check.py contract` червоний (немає набору product_eval) —
+  escalations.md 2026-12-04, пропозиція `tasks/proposed/1747-open-item-done-check-real-eval.md`.

@@ -1,0 +1,37 @@
+# spike model-leads history-roundtrip 2026-12-04 — /tmp/spike504/roundtrip.py (copied below), gemini-4-hydrogen, Vertex eu
+$ uv run python -I /tmp/spike504/roundtrip.py
+call: ['tasks_list'] sig: True
+reply1: У вас є одна відкрита задача:
+
+* **Купити хліб**
+sig kept: True bytes: 1507
+after reload: ['На жаль, у мене немає інструменту для видалення задач — я можу лише переглядати ']
+usage 267 51
+
+--- script
+import json, os, sys
+from google import genai
+from google.genai import types
+c = genai.Client(vertexai=True, project=os.environ.get("GCP_PROJECT","pocket-lawyer-431614"), location="eu")
+decl = types.FunctionDeclaration(name="tasks_list", description="Відкриті задачі.", parameters_json_schema={"type":"object","properties":{}})
+cfg = types.GenerateContentConfig(system_instruction="Ти помічник. Спершу подивись задачі інструментом.",
+    tools=[types.Tool(function_declarations=[decl])],
+    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    thinking_config=types.ThinkingConfig(thinking_level=types.ThinkingLevel("LOW")))
+M="gemini-4-hydrogen"
+hist=[types.Content(role="user", parts=[types.Part(text="Які в мене задачі?")])]
+r=c.models.generate_content(model=M, contents=hist, config=cfg)
+content=r.candidates[0].content; hist.append(content)
+calls=[p.function_call for p in content.parts if p.function_call]
+print("call:", [x.name for x in calls], "sig:", any(p.thought_signature for p in content.parts))
+hist.append(types.Content(role="user", parts=[types.Part.from_function_response(name="tasks_list", response={"tasks":[{"id":"a1","title":"Купити хліб"}]})]))
+r=c.models.generate_content(model=M, contents=hist, config=cfg); hist.append(r.candidates[0].content)
+print("reply1:", r.text)
+# round trip through JSON
+dumped=json.dumps([h.model_dump(mode="json", exclude_none=True) for h in hist], ensure_ascii=False)
+back=[types.Content.model_validate(x) for x in json.loads(dumped)]
+print("sig kept:", any(p.thought_signature for h in back for p in (h.parts or [])), "bytes:", len(dumped))
+back.append(types.Content(role="user", parts=[types.Part(text="Видали хліб")]))
+r=c.models.generate_content(model=M, contents=back, config=cfg)
+print("after reload:", [p.function_call.name if p.function_call else (p.text or "")[:80] for p in r.candidates[0].content.parts])
+print("usage", r.usage_metadata.prompt_token_count, r.usage_metadata.candidates_token_count)
