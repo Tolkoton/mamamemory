@@ -2,7 +2,7 @@
 кличе інструменти; код виконує інструменти, тримає «так» людини перед кожним записом, зміною чи видаленням у
 Google Calendar і Google Tasks і після запису каже, що справді записано, прочитавши це з Google.
 
-Контракт — `.engine/slices/model-leads.md`; ескіз, з якого взято цикл, — `sketches/model-leads/lead.py`.
+Контракт — `.engine/slices/model-leads.md`.
 Не робить: сторінки (поле, 🎤 ➤ ＋, картки — як були), старого шляху (він лишається за `Config.lead`), фото
 й файлів (＋ — чинний `cases.add_file`).
 """
@@ -80,7 +80,11 @@ SYSTEM = """Ти — «Мамина пам'ять»: голосовий помі
 - Подія — коли є час; без часу — задача (з датою, якщо дата відома). Тривалість не названо — 1 година.
 - Якщо людина виправляє попередній план — запропонуй виправлений план цілком (propose_changes ще раз).
 - Перепитуй лише тоді, коли без цього справді не обійтись; одне коротке питання.
-- Не вигадуй, що записано, якщо застосунок не повідомив «виконано».
+- Не вигадуй, що записано, якщо застосунок не повідомив «виконано». До «так» нічого не записано: після
+  propose_changes не кажи «записала», «додала», «поставила» — кажи «пропоную».
+- «Так» разом з уточненням чи зміною («так, з 11-ї до 14-ї») — це правка: запропонуй виправлений план цілком;
+  не проси натиснути кнопку.
+- Кілька покупок чи справ в одній фразі — окремі задачі, по одній на кожну.
 """
 
 # ------------------------------------------------------------------ declarations
@@ -532,7 +536,7 @@ def _said_done(
             event = calendar.get_event(found) if found else None
             if event is None or event.cancelled:
                 return f"• Подію «{name}» не записано."
-            return f"• Подія «{event.title}» — {_when(event.start, zone)}."
+            return f"• Подія «{event.title}» — {_when(event.start, zone)}–{event.end.astimezone(zone):%H:%M}."
         if op == "calendar_delete":
             event = calendar.get_event(change["id"])
             return (
@@ -585,7 +589,8 @@ def _plan_reply(phrase: _Phrase, reply: Reply) -> Reply:
         said = said.removesuffix(tail).strip()
     text = "\n".join(x for x in (said, *lines, ask) if x)
     fingerprint = str(doc["fingerprint"])
-    view = PlanView(plan_id=phrase.plan, title="", start="", end="", fingerprint=fingerprint)
+    items = [{"line": line.removeprefix("• ")} for line in lines]
+    view = PlanView(plan_id=phrase.plan, title="", start="", end="", fingerprint=fingerprint, items=items)
     return Reply(text, Question("plan", phrase.plan, fingerprint), plan=view)
 
 
@@ -659,7 +664,12 @@ def _describe(zone: ZoneInfo, change: dict[str, Any], before: str) -> str:
     """Рядок плану, який бачить людина: складає код з полів зміни, не модель."""
     op, title = change["op"], change.get("title") or ""
     start = _local(change["start"], zone) if change.get("start") else None
+    end = _local(change["end"], zone) if change.get("end") else None
+    if op == "calendar_add" and start is not None and end is None:
+        end = start + timedelta(hours=1)
     when = _when(start, zone) if start else ""
+    if end is not None:
+        when = f"{when}–{end.astimezone(zone):%H:%M}" if when else f"кінець о {end.astimezone(zone):%H:%M}"
     due = _due(date.fromisoformat(change["due"])) if change.get("due") else ""
     if op == "calendar_add":
         return f"• Подія «{title}» — {when}"

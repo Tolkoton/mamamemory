@@ -456,3 +456,24 @@ def test_I3_a_plan_left_in_writing_after_its_event_was_written_says_it_is_there(
     again = world.press(reply)
     assert "Шарлоттою" in again.text and "не записано" not in again.text
     assert len(world.google()["calendar"]) == 1
+
+
+def test_the_plan_line_names_the_event_start_and_end_and_the_plan_carries_its_lines() -> None:
+    world = World()
+    changes = {
+        "changes": [
+            {
+                "op": "calendar_add",
+                "title": "Шарлотта",
+                "start": "2026-12-06T11:00",
+                "end": "2026-12-06T14:00",
+            }
+        ]
+    }
+    reply = proposed(world, changes)
+    assert "11:00–14:00" in reply.text
+    assert reply.plan is not None and reply.plan.items == [
+        {"line": "Подія «Шарлотта» — неділя, 6 грудня, 11:00–14:00"}
+    ]
+    one_hour = proposed(world, ADD_MEETING)
+    assert "11:00–12:00" in one_hour.text
