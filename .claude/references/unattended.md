@@ -37,6 +37,10 @@ objections, a gate escalation, a critic's loop at its cap, a stuck counter, a me
 refused with exit 3 (`owner_question.py`): decide it, record it (an AUTONOMOUS entry in `.engine/overseer/escalations.md`
 or the anomaly journal; a technical, reversible act goes to the operator without asking), go on.
 
+When the item's cause makes tests fail (a migration only a human may put in place), add `--holds-tests <test file | id |
+dir/>…` — or `board.py hold-tests <item> …` later: the Stop gate then neither blocks on nor escalates a failure of only
+those tests, so one cause is one question (board 325, `gate.md`).
+
 `--to blocked` is a question for the owner (`7NN-open-item-….md` with an empty `Відповідь:`; any
 answer returns it to `todo/` as an instruction); `--to proposed` is work an agent could do later
 (`--do` says what) — a proposal in `tasks/proposed/`, which the runner never takes and only the owner

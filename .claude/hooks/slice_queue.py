@@ -16,6 +16,12 @@ code is complete with only its smoke or deploy waiting — `satisfied`: it lets 
 parked / blocked — `stopped`; todo / pending / planned / ready / none — `not started`; anything else, «IN
 PROGRESS» among it, — `active`. A slice can start when it is not started and every dependency is satisfied.
 
+While an open complaint of the owner stops the line (board 324, `feedback.py gate`), no slice can start: the
+work is its fix (`feedback.py gate --fix <record>`), not the next slice of the DAG.
+
+A failed external check (board 220, `done_check.py open`: the last record of a slice on its deployed revision is a
+FAIL) is the next work of its line: `startable` names that slice to fix, and no new slice, until a PASS is recorded.
+
 `python3 .claude/hooks/slice_queue.py` prints the slices that can start, one per line (exit 0 either way).
 """
 
@@ -100,8 +106,36 @@ def nodes(project_dir: Path) -> list[tuple[str, list[str], str]]:
         return []
 
 
+def line_stopped(project_dir: Path) -> bool:
+    """An open complaint of the owner on the main action stops every new slice (feedback.py gate)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import feedback
+
+        return any(c.stops and not c.closed for c in feedback.complaints(project_dir))
+    except (OSError, ValueError, ImportError):
+        return False
+
+
+def failed_checks(project_dir: Path) -> list[str]:
+    """The slices whose external check on the deployed revision failed (board 220, done_check.py open)."""
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import done_check
+
+        return [str(e["slug"]) for e in done_check.open_failures(project_dir)]
+    except (OSError, ValueError, ImportError, KeyError):
+        return []
+
+
 def startable(project_dir: Path) -> list[str]:
-    """The slices that can start now: not started, every dependency satisfied."""
+    """The slices that can start now: not started, every dependency satisfied — none while the line is stopped;
+    a slice whose external check failed comes back first, and no new slice starts before its fix."""
+    if line_stopped(project_dir):
+        return []
+    fixes = failed_checks(project_dir)
+    if fixes:
+        return [f"{slug} (fix: its external check failed — python3 .claude/hooks/done_check.py open)" for slug in fixes]
     found = nodes(project_dir)
     states = {node_id: node_state for node_id, _, node_state in found}
     return [node_id for node_id, deps, node_state in found

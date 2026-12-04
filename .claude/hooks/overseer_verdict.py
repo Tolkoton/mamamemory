@@ -110,8 +110,9 @@ FILE_LINE_RE = re.compile(r"^`?([\w./-]+\.[\w]+):(\d+)\b")
 ENTRY_HEADER_RE = re.compile(r"^## \d{4}-\d{2}-\d{2}T\S* — (?P<slice>.+?) — (?P<verdict>.+)$", re.MULTILINE)
 # The ledger's Action line: what the verdict does next, which is the hook's doing, not the agent's.
 ACTIONS = {
-    "PASS": "unit accepted; the builder continues",
-    "PASS+gaps": "unit accepted; the builder continues, and each test gap is an item of the board for an agent to write the test",
+    "PASS": "unit accepted — the discipline was kept, not «it works» (a visible change is DONE only on its external check, "
+            "done_check.py); the builder continues",
+    "PASS+gaps": "unit accepted — the discipline was kept, not «it works»; the builder continues, and each test gap is an item of the board for an agent to write the test",
     "BLOCK": "returned to the builder: fix and claim again, another overseer judges it (BLOCK on attempt {attempt}; {limit} in a row park the unit)",
     "ADR_REQUIRED": "ADR draft handed to the builder for routing (.claude/engine-rules.md, Verdict routing)",
     "ESCALATE": "escalation handed to the builder for routing (.claude/engine-rules.md, Verdict routing)",

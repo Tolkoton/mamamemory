@@ -18,6 +18,10 @@ Pre-flight:
   stands down for the whole planning session (the phase guard skips audits while the phase
   is `plan`). Never write `.claude/state/` with your own tools — that is hook-and-script
   state; the script is the sanctioned path. Clear it only at the very end.
+- **The owner's complaint stops the line (board 324).** `python3 .claude/hooks/feedback.py gate`. Exit 3 → this
+  slice starts only when it is the fix of an open record: `feedback.py gate --fix <record>` exits 0 (a repeat of
+  a class first needs its root-cause analysis: `feedback.py rca <record>`). Otherwise the work is the fix, not
+  this slice.
 
 ## Unattended operation — a hard gate becomes a park
 
@@ -284,6 +288,16 @@ Use `Write` to create `.engine/slices/$ARGUMENTS.md` with this structure
 model already changed and `conversation.py check` clean; or `немає — <why the slice changes no conversation>`.
 A slice that adds an intent, a `reply_to` kind or a question the model lacks is refused by the Stop gate.]
 
+## Visible change
+Visible change: [model | screen | model, screen | none]
+Real cases: [ids of the product-eval dataset this slice turns green — required for «model»; `none` is a refusal]
+Feature: [the feature whose journeys close it — required for «screen»]
+Number before: [where the model leads (`Вибір: найпростіша`): the dataset's number now, «33 з 61 (t014, t021 червоні)»]
+Boundaries: [where the model leads: the journey's rules it may not break (`J-2#R-1`) and «не нижче 33 з 61» for the rest]
+[Board 220: `python3 .claude/hooks/done_check.py contract <slug>` holds these lines; the builder writes CODE COMPLETE,
+and DONE comes from `done_check.py record` on the deployed revision. No real case → no slice: the owner's words
+become a case, or one line to the owner.]
+
 ## Exit criterion
 [specific observable — named test(s) + the real-environment smoke test script that closes the slice (slice-builder requires a passing smoke); threshold owner-ratified if present]
 
@@ -308,6 +322,33 @@ shape of change that can meet the exit criterion, with `base_commit` set to the 
 `git rev-parse HEAD`. Then run
 `python3 .claude/hooks/complexity_budget.py validate .engine/slices/$ARGUMENTS.md`
 and fix what it reports. Include the budget in the owner summary below.
+
+**Planned deletions go into the contract before the seal** (board 328). When a Seam renames a
+function, class or file and changes its body too, rewrites one, or removes one, the delete guard
+(`.claude/references/gate.md`, «The delete guard») sees a deletion: only a rename with the same body
+is not one. Without a test it blocks the build, and a grant added later re-opens a sealed contract.
+So write it now, next to that Seam: `gate-allow: delete — <which units, why the old code goes>` (or
+`gate-allow: <path> — <reason>` for one file). The cold reader sees it like any other line, the seal
+covers it, and the overseer judges the reason where it is used. Nothing renamed or removed → no grant.
+
+**Check the «Visible change» section** before the seal: `python3 .claude/hooks/done_check.py contract
+$ARGUMENTS`. In a product a person sees or talks to it refuses a contract without the line, a model slice with no
+real case of the dataset, a screen slice whose feature cites no journey (board 220). A model slice with no real
+case is not sealed and not built: the owner's dated words become a case (`product_eval.py`), or the slice parks with
+a one-line question to the owner — never a case written for the slice. Elsewhere it exits 0.
+
+**Where the model leads — the contract of model behaviour (board 222).** In a product whose
+`.engine/architecture/simplest-version.md` says `Вибір: найпростіша` (the model understands, the code runs the
+tools and holds the «так»), a slice that changes what the model understands or does — its prompt, its tools, their
+descriptions — is held by the number, not by a description of states: `Goal` in human words («мама може дописати до
+задачі голосом»), `Real cases` and `Number before` (the dataset rows that must turn green and the number now),
+`Out of scope`, `Boundaries` (the journey's rules, «не нижче N з M»), and an `Exit criterion` that is the
+`product_eval.py` number on the deployed revision (board 220): the target cases green, nothing else fell. Keep
+`Premise verified`, `Decisions` (short), `Invariants` (only what the code holds — «запис лише після «так»»),
+`Deferred`, `Open items`. Leave out `Conversation delta` (the dataset rows replace it — `done_check.py contract`
+refuses it), `Hardest seams` for language behaviour (the dataset shows where the model errs, not a forecast), and
+`Seam (contract)` unless the slice changes a code interface. No real case — no slice. A slice without the model
+(a screen, the store, sign-in) keeps the full contract. Why: `docs/tasks/221-right-amount-of-spec.md`, part 2.
 
 **Check the «Invariants» section** before the seal:
 `python3 .claude/hooks/testing.py invariants .engine/slices/$ARGUMENTS.md`. It refuses a contract

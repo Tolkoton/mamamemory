@@ -30,6 +30,12 @@ enum (`CONVERSATION_INTENTS="path:NAME"` in `.claude/project.env`) and the kinds
 (the routing point's file is in the tree) with the key empty is a finding too: the check cannot be
 switched off by emptying a key. The Stop gate runs it (gate.py) whenever the model exists.
 
+GEN — MECHANICS, NOT THE PRODUCT'S NUMBER (board 508). Its cases come from the model's own examples, so a
+green corpus says the router obeys the model, never that the product works for a person: that number is
+`product_eval.py`'s, from real traces and the owner's words only (`.claude/references/product-eval.md`).
+The owner's complaints are real: each one also goes into that dataset (`product_eval.py check` finds one
+that no case carries).
+
 GEN writes `tests/conversations/corpus.json`: for every state, each example of each allowed intent;
 for every pending question, each answer example (answers it) and each example of every other intent
 (does NOT answer it); then every owner complaint, forever. Structural expectations only (intent,
@@ -44,6 +50,12 @@ reads a JSON list of cases `{id, state, phrase}` on stdin and prints a JSON list
 pending}` (pending: `answered` or `not_answered`, for a state with a pending question). Each case runs
 k times; a case is green only when all k agree with it (pass^k). With a real model this costs money:
 run it on a change of the router or the states and before a deploy, not on every Stop.
+
+THE SIMPLEST VERSION FIRST (board 219). The model is required only where the complex design won
+the comparison with the simplest version (`.engine/architecture/simplest-version.md`,
+`simplest.py`): a record that chose «складніша» with no model is a finding, a record that chose
+«найпростіша» beside a model is a finding, and with no record nothing about it is asked here — the
+critics' `simplest` lens and `simplest.py check` hold a model without a record.
 
 Exit: 0 fine; 1 a finding (check) or a red case (run); 2 usage or a refused complaint; 4 nothing to
 check (no model and no router key). Standard library only.
@@ -64,6 +76,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import goals  # the project root and the goals document's lines: one reading of them
+import simplest  # the record of the simplest version: did the complex design win (board 219)
 
 MODEL_REL = ".engine/architecture/conversation-model.json"
 MODEL_MD_REL = ".engine/architecture/conversation-model.md"
@@ -392,9 +405,16 @@ def all_errors(root: Path) -> tuple[int, list[str]]:
     model, problem = load_model(root)
     if problem:
         return EXIT_FOUND, [problem]
+    choice = simplest.chosen(root)
     if model is None and not any(env.get(k, "").strip() for k in ("CONVERSATION_INTENTS", "CONVERSATION_REPLY_KINDS")):
+        if choice == simplest.COMPLEX:
+            return EXIT_FOUND, [(f"{simplest.RECORD_REL} chose «{simplest.COMPLEX}» and there is no {MODEL_REL}: the design that won "
+                                 f"is written down as the conversation model first")]
         return EXIT_NONE, []
     errors: list[str] = []
+    if model is not None and choice == simplest.SIMPLE:
+        errors.append(f"{simplest.RECORD_REL} chose «{simplest.SIMPLE}» and {MODEL_REL} exists: a conversation model is "
+                      f"needed only where the complex design won (simplest.py check)")
     if model is not None:
         goal_text = (root / goals.GOALS_REL).read_text(encoding="utf-8") if (root / goals.GOALS_REL).is_file() else ""
         try:
@@ -501,7 +521,8 @@ def cmd_complaint(root: Path, args: argparse.Namespace) -> int:
     path = root / COMPLAINTS_REL
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([*found, entry], indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"{COMPLAINTS_REL}: {entry['id']} recorded — run `conversation.py gen` to put it into the corpus")
+    print(f"{COMPLAINTS_REL}: {entry['id']} recorded — run `conversation.py gen` to put it into the corpus, and add a case "
+          f"with source.complaint={entry['id']} to the product's dataset (.claude/references/product-eval.md)")
     return EXIT_OK
 
 
@@ -559,7 +580,8 @@ def cmd_run(root: Path, adapter: str | None, k: int, as_json: bool, out: str = "
         for r in red:
             print(f"RED {r['id']} [{r['state']}] «{r['phrase']}»: expected {json.dumps(r['expect'], ensure_ascii=False)}, "
                   f"seen {json.dumps(r['seen'], ensure_ascii=False)} — {r['why']}")
-        print(f"pass^{k}: " + "; ".join(f"{o} {s['cases'] - s['red']}/{s['cases']}" for o, s in summary.items()))
+        print(f"pass^{k}: " + "; ".join(f"{o} {s['cases'] - s['red']}/{s['cases']}" for o, s in summary.items())
+              + " — the mechanics; the product's number is `product_eval.py run` (board 508)")
     return EXIT_FOUND if red else EXIT_OK
 
 

@@ -55,6 +55,9 @@ exception reads only: `review` takes the board from the work branch in origin (b
                                      escalation is closed already: one `name<TAB>stamp<TAB>by` line each
                                      (by: `green` — the gate closed it, board 419; else `elsewhere`)
     board.py gate-reject <name>      its answer is wiped and the question asked again
+    board.py hold-tests <item> <test>…   an item in blocked/ whose cause makes these tests fail says so
+                                     (`Тримає тести:`, board 325): the Stop gate neither blocks on nor
+                                     escalates a failure of only these; `open-item --holds-tests` at once
     board.py gate-hold               the stamp of an open gate escalation that covers all work (see
                                      A GATE ESCALATION HOLDS A TASK); prints nothing when there is none
     board.py owner-actions           blocked/ tasks that carry an allowed action the owner answered
@@ -388,6 +391,9 @@ ARCHITECT_NAME = re.compile(r"^\d{3,}-master-architect(?:\.md)?$")
 CLEANUP_NAME = re.compile(r"^\d{3,}-cleanup-(\d{4}-\d\d-\d\d)(?:\.md)?$")
 CLEANUP_SCRIPT, CLEANUP_DAYS = ".claude/hooks/simplifier.py", 1
 ITEM = re.compile(r"^Відкритий пункт:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
+# ONE CAUSE, ONE QUESTION (board 325): a blocked/ item whose cause makes tests fail names them, and the Stop gate
+# does not block on, nor escalate, a failure of only those tests — it is told in that item once.
+HOLDS = re.compile(r"^Тримає тести:[ \t]*(\S.*?)[ \t]*$", re.MULTILINE)
 WAITS = re.compile(r"^Чекає на:[ \t]*(tag|file)[ \t]+(\S+)[ \t]*$", re.MULTILINE)  # WHAT HAS HAPPENED ASKS NOTHING (board 415)
 HAPPENED = "Здійснилось:"  # the line a met `Чекає на:` of a done/ report becomes
 OFFERS = {*ACTION_FILES, RULE_ACTION, *TARGETED}  # what an action line may offer; the rule's sha256 is of its id and text
@@ -1155,7 +1161,7 @@ def rule_question(board: Board, ident: str, rule: str, why: str, origin: str, ad
 
 
 def open_item(board: Board, column: str, title: str, what: str, question: str = "", do: str = "",
-              key: str = "", source: str = "", reason: str = "", forecast: str = "") -> Path | None:
+              key: str = "", source: str = "", reason: str = "", forecast: str = "", holds: list[str] | None = None) -> Path | None:
     """Something open as a task of the board (board 037): a question in blocked/, work as a proposal
     in proposed/ (`column` "proposed", or its old name "todo": only the owner puts work into todo/ —
     A PROPOSAL), or — settled already — a directory in done/ whose report is `do`. None when the
@@ -1188,6 +1194,7 @@ def open_item(board: Board, column: str, title: str, what: str, question: str = 
     }[column]
     text = (f"# {number} — {title}\n\nЗалежить від: —\nАудит потрібен: ні\n" + (f"Відкритий пункт: {key}\n" if key else "")
             + (f"Причина питання: {reason} — {owner_question.ENGINE_REASONS[reason]}\n" if column == "blocked" else "")
+            + (f"Тримає тести: {' '.join(holds)}\n" if column == "blocked" and holds else "")
             + f"\n## Що сталося\n{what or '(не записано)'}\n\n- Записано: {now}, {source or RUNNER}\n"
             + (PROPOSAL_NOTE if column == PROPOSED else "")
             + f"\n## Що зробити\n{work}\n\n## Готово, коли\n{ready}\n" + (f"\nПрогноз: {forecast}\n" if forecast else "")
@@ -1204,6 +1211,51 @@ def open_item(board: Board, column: str, title: str, what: str, question: str = 
         target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return target
+
+
+def holds_of(text: str) -> list[str]:
+    """The tests a blocked/ item holds (board 325): the words of its `Тримає тести:` lines in the head of the task."""
+    return [word for found in HOLDS.finditer(text.split("\n## ", 1)[0]) for word in found.group(1).split()]
+
+
+def held_tests(board: Board) -> list[tuple[Path, list[str]]]:
+    """Every item in blocked/ that holds tests, with what it holds."""
+    return [(path, held) for path in board.files("blocked") if (held := holds_of(path.read_text(encoding="utf-8")))]
+
+
+def hold_matches(test: str, prefix: str) -> bool:
+    """A failed test id against a held name: the same id, a test of that file (`file::…`), or one under a directory (`dir/`)."""
+    return test == prefix or test.startswith(prefix + "::") or (prefix.endswith("/") and test.startswith(prefix))
+
+
+def hold_tests(board: Board, name: str, tests: list[str]) -> Path | None:
+    """Add the `Тримає тести:` line to an item in blocked/ (`name`: its file name or number); None when there is none such."""
+    tests = [t for t in tests if t and not t.startswith(("/", "..")) and "<!--" not in t]
+    found = [p for p in board.files("blocked") if p.name == Path(name).name or p.name.split("-", 1)[0] == name] if tests else []
+    if len(found) != 1:
+        return None
+    path = found[0]
+    text = path.read_text(encoding="utf-8")
+    new = [t for t in tests if t not in holds_of(text)]
+    if new:
+        head, mark, rest = text.partition("\n## ")
+        path.write_text(head.rstrip("\n") + f"\nТримає тести: {' '.join(new)}\n" + ("\n" if mark else "") + (mark.lstrip("\n") if mark else "") + rest,
+                        encoding="utf-8")
+    return path
+
+
+def hold_note(path: Path, stamp: str, tests: list[str]) -> bool:
+    """Tell the item once that the Stop gate saw its tests fail and did not block on them; False when told already."""
+    text = path.read_text(encoding="utf-8")
+    if "## Gates бачать ці падіння" in text:
+        return False
+    shown = "\n".join(f"  - {t.replace('<!--', '<! --')}" for t in tests[:20])
+    part = (f"## Gates бачать ці падіння\n{stamp}: Stop gate бачить, що падають тести, які тримає цей пункт. Хід не блоковано і "
+            "окремої ескалації не відкрито (board 325): причина тут, і відповідь на цей пункт її знімає.\n\n"
+            f"- Тести:\n{shown}\n\n")
+    head, mark, rest = text.partition("## Питання до власника")
+    path.write_text(head + part + mark + rest if mark else text.rstrip("\n") + "\n\n" + part, encoding="utf-8")
+    return True
 
 
 def forecast_refusal(forecast: str) -> str:
@@ -1894,6 +1946,16 @@ def title_of(path: Path) -> str:
     return found.group(1) if found else "(без назви)"
 
 
+def complaint_lines(root: Path) -> list[str]:
+    """Board 324: the owner's open complaints, the age of each in hours from the owner's words, the repeats of a class."""
+    try:
+        import feedback
+
+        return feedback.status_lines(root)
+    except (OSError, ValueError, ImportError):
+        return []
+
+
 def summary(board: Board) -> list[str]:
     todo, doing, blocked, done = board.files("todo"), board.files("doing"), board.files("blocked"), board.done()
     known = {n for column in COLUMNS for n in board.numbers(column)}
@@ -1935,6 +1997,7 @@ def summary(board: Board) -> list[str]:
     if offered:
         lines.append(f"пропозицій у `{PROPOSED}/`: {len(offered)} — runner їх не бере; у роботу пропозицію ставить власник: файл із її номером в inbox")
         lines += [f"пропозиція: {p.name} — {title_of(p)}" for p in offered]
+    lines += complaint_lines(board.tasks.parent)
     task = board.eligible() if not board.in_hand() else None
     if task:
         lines.append(f"наступна: {task.name}")
@@ -2025,6 +2088,12 @@ def main() -> int:
     item_parser.add_argument("--forecast", default="", help="proposed: `<command> <was> → <will be>` — the line `Прогноз:` the journal checks after the release (board 421)")
     item_parser.add_argument("--reason", default="", choices=("", *owner_question.REASONS),
                              help="--to blocked: why only the owner can answer (board 419) — " + "; ".join(f"{k}: {v}" for k, v in owner_question.REASONS.items()))
+    item_parser.add_argument("--holds-tests", nargs="+", default=None, metavar="TEST",
+                             help="--to blocked: the failing tests this item's cause explains (a test id, a test file, or a directory/ — board 325): "
+                                  "the Stop gate does not block on, nor escalate, a failure of only these while the item is open")
+    hold_parser = commands.add_parser("hold-tests", help="add `Тримає тести:` to an item already in blocked/ (board 325)")
+    hold_parser.add_argument("item", help="the item's file name in tasks/blocked/ or its number")
+    hold_parser.add_argument("tests", nargs="+")
     close_parser = commands.add_parser("close-item")
     close_parser.add_argument("--key", required=True)
     close_parser.add_argument("--why", required=True, help="why it is settled without the owner (the report)")
@@ -2139,11 +2208,19 @@ def main() -> int:
         if refused:
             print(f"REFUSED: {refused}", file=sys.stderr)
             return 3
-        item = open_item(board, args.to, args.title, args.what, args.question, args.do, args.key, args.source, args.reason, args.forecast)
+        item = open_item(board, args.to, args.title, args.what, args.question, args.do, args.key, args.source, args.reason, args.forecast,
+                         [t for t in args.holds_tests or [] if not t.startswith(("/", ".."))])
         if item is None:
             print("no task written: the project has no tasks/ directory, the title is empty, or --to blocked came without --question", file=sys.stderr)
             return 1
         print(board.shown(item))
+        return 0
+    if args.command == "hold-tests":
+        held = hold_tests(board, args.item, args.tests)
+        if held is None:
+            print(f"board: no single item {args.item!r} in tasks/blocked/, or no test named inside the repository", file=sys.stderr)
+            return 1
+        print(board.shown(held))
         return 0
     if args.command == "close-item":
         item = close_item(board, args.key, args.why)

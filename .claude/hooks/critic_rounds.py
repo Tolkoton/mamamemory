@@ -26,10 +26,17 @@ ended: a draft that passed opens a new loop only when its text changed since; on
 `--owner-word «…»`, the owner's answer verbatim (recorded).
 
 THE ANSWER (critic-core.md §4). A table row of an objection: `| id | move/lens | BLOCKING or NOTE | weight | exact
-draft quote | evidence | the fix |`, weight one of ONE_WAY, DATA, SECURITY, MONEY or `—`. A row of a prior objection:
-`| R<round>.<n> | CLOSED or OPEN | evidence |` — every objection OPEN before this round needs one. RECORD decides:
+draft quote | evidence | the fix |`, weight one of ONE_WAY, DATA, SECURITY, MONEY or `—`. A critic's own table is read by
+its header (board 328: `| # | Kind | Quote | Evidence | Fix |` was not read at all, its REVISE recorded as `pass`): a class
+column (blocking/kind/class/severity/type; a cell that starts BLOCKING or NOTE, a weight in it counts), a quote, the
+evidence right after it, the fix after that or none. A row of a prior objection:
+`| R<round>.<n> | CLOSED or OPEN | evidence |` (a later loop: `L<loop>R<round>.<n>`; «R2.1 (L2R1.1)» names the bracketed
+one) — every objection OPEN before this round needs one. REVISE with no BLOCKING row and no OPEN one is refused (exit 2:
+a retelling, not the answer). RECORD decides:
 - a BLOCKING row stays blocking only with evidence: `path:line «text»` whose text is on that line of that file (±2
-  lines; `…` splits fragments), `cmd: <command> → <output>`, or `test: <a test name> fails`; anything else becomes a NOTE;
+  lines; `…` splits fragments), `URL «verbatim quote»` (external documentation — not checkable, but no bare claim;
+  board 327), `cmd: <command> → <output>`, or `test: <a test name> fails`; anything else becomes a NOTE. REVISE whose
+  every BLOCKING row became a note so is refused (exit 2) with each row and why: a fresh critic rewrites the evidence;
 - from round 2, a new BLOCKING stays blocking only when its quote or its evidence text is in the lines the diff added,
   or its weight is high (ONE_WAY, DATA, SECURITY, MONEY); otherwise a NOTE;
 - a prior objection OPEN again with no new evidence (`same`, empty, or the evidence it had) — or a new BLOCKING with
@@ -66,7 +73,19 @@ EXIT_OK, EXIT_USAGE, EXIT_REFUSED = 0, 2, 3
 FINISHED = ("pass", "stop", "cap")
 QUOTE = re.compile(r"[«\"“](?P<text>[^»\"”]+)[»\"”]")
 PLACE = re.compile(r"(?:(?P<path>[\w./~-]+\.\w+)|(?<![\w/]))[:](?P<line>\d+)")
-EVIDENCE_START = re.compile(r"(?i)(cmd:|test:|[\w./~-]+\.\w+:\d+)")
+EVIDENCE_START = re.compile(r"(?i)(cmd:|test:|https?://|[\w./~-]+\.\w+:\d+)")
+URL_QUOTE = re.compile(r"https?://[\w-]+(?:\.[\w-]+)+\S*\s*[«\"“](?P<text>[^»\"”]*[^\s»\"”][^»\"”]*)[»\"”]")   # board 327
+EVIDENCE_FORMS = ("Evidence of a BLOCKING row, one of: `path:line «text»` (the text really on that line), `URL «verbatim "
+                  "quote»` (external documentation), `cmd: <command> → <output>`, `test: <a test name> fails`; anything "
+                  "else makes it a note (critic-core.md §1).")
+ROW_SHAPE = "`| id | move/lens | BLOCKING or NOTE | weight | exact draft quote | evidence | the fix |`"
+CLASS = re.compile(r"(NON_BLOCKING_NOTE|BLOCKING|NOTE)\b")
+WEIGHT_IN = re.compile(r"\b(" + "|".join(HIGH_WEIGHT) + r")\b")
+# board 328: a header names the columns when a critic drew its own table (`| # | Kind | Quote | Evidence | Fix |`)
+COLUMNS = {"class": re.compile(r"(?i)blocking|kind|class|severity|type"), "quote": re.compile(r"(?i)quote"),
+           "evidence": re.compile(r"(?i)evidence"), "fix": re.compile(r"(?i)\bfix"), "weight": re.compile(r"(?i)weight")}
+SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}")
+ITEM_ID = re.compile(r"\b(?:L\d+)?R\d+\.\d+\b")   # loop 1: R<round>.<n>; a later loop: L<loop>R<round>.<n> (board 326)
 SAME = {"", "same", "—", "-", "те саме", "same evidence"}
 State = dict[str, Any]
 
@@ -134,12 +153,14 @@ def brief(state: State, diff: str) -> str:
     out = [f"# Critic brief — {state['kind']}, round {state['round']} of {CAPS[state['kind']]}", "",
            f"Draft: `{state['draft']}`.", ""]
     if state["round"] == 1 and state["loop"] == 1:
-        out += ["Round 1: no earlier round. Give EVERY blocking objection in this one answer (critic-core.md §1).", ""]
+        out += ["Round 1: no earlier round. Give EVERY blocking objection in this one answer (critic-core.md §1),",
+                f"one row each, these cells (critic-core.md §4): {ROW_SHAPE}.", "", EVIDENCE_FORMS, ""]
         return "\n".join(out)
     out += ["A later round (critic-core.md §1, «Later rounds»): for every OPEN objection below, a row",
             "`| R<round>.<n> | CLOSED or OPEN | evidence |` — OPEN only with new evidence, or `same`. A NEW blocking",
             "objection only in the text the diff changed, or of high weight (ONE_WAY, DATA, SECURITY, MONEY), always",
             "with evidence. These are the critics' own words; the author's reasoning is not here, by design.", "",
+            EVIDENCE_FORMS, "",
             "## Objections so far", "",
             "| id | state | quote | evidence | fix |", "|---|---|---|---|---|"]
     for o in state["objections"]:
@@ -204,24 +225,80 @@ def clean(cell: str) -> str:
     return cell.replace("*", "").replace("`", "").strip()
 
 
-def parse(answer: str) -> tuple[list[dict[str, str]], dict[str, str], str | None]:
+def prior_ids(cell: str, open_ids: frozenset[str] | set[str]) -> list[str]:
+    """Board 326: the ids a state row names — `R2.1`, a later loop's `L2R1.1`, or both, «R2.1 (L2R1.1)»: the critic's own
+    numbering with the brief's id in brackets. Of several, the ones still OPEN count; none OPEN → all of them."""
+    ids = ITEM_ID.findall(clean(cell))
+    if not ids or ITEM_ID.sub("", clean(cell)).strip(" ()[],;/") != "":
+        return []
+    return [i for i in ids if i in open_ids] or ids
+
+
+def columns(header: list[str]) -> dict[str, Any] | None:
+    """Board 328: the columns a header names — the class, the quote, the evidence right after it, the fix after that or
+    none; the weight if there is one. A header without them names no objection table."""
+    found: dict[str, Any] = {}
+    for name, pattern in COLUMNS.items():
+        at = [i for i, c in enumerate(header) if pattern.search(c) and i not in found.values()]
+        if at:
+            found[name] = at[0]
+    if not {"class", "quote", "evidence"} <= found.keys() or found["evidence"] != found["quote"] + 1:
+        return None
+    if found["class"] >= found["quote"] or found.get("fix", found["evidence"] + 1) != found["evidence"] + 1:
+        return None
+    # every class-like column before the quote (`Type`, `Severity`): a row's class is the first that holds one
+    found["classes"] = [i for i in range(found["quote"]) if COLUMNS["class"].search(header[i])] or [found["class"]]
+    return found
+
+
+def objection(row: list[str], cols: dict[str, Any], width: int) -> dict[str, str] | None:
+    """One row of an objection table. A quote or an evidence may itself hold `|` (a quoted table row): the evidence starts at
+    the first cell after the quote that has an evidence's form; the fix is the last cell, when the table has one."""
+    if len(row) < width:
+        return None
+    hits = [(i, CLASS.match(clean(row[i]).upper())) for i in cols.get("classes", [cols["class"]])]
+    at_class, kind = next(((i, m) for i, m in hits if m), (cols["class"], None))
+    if kind is None:
+        return None
+    q, tail = cols["quote"], width - cols["evidence"] - 1
+    end = len(row) - tail
+    starts = [i for i in range(q + 1, end) if EVIDENCE_START.match(clean(row[i]))]
+    at = starts[0] if starts else q + 1
+    weight = clean(row[cols["weight"]]).upper() if "weight" in cols else ""
+    if weight not in HIGH_WEIGHT:
+        hint = WEIGHT_IN.search(row[at_class])
+        weight = hint.group(1) if hint else weight or "—"
+    return {"local": clean(row[0]), "lens": row[1], "class": kind.group(1), "weight": weight,
+            "quote": " | ".join(row[q:at]), "evidence": " | ".join(row[at:end]), "fix": row[-1] if tail else ""}
+
+
+CANONICAL: dict[str, Any] = {"class": 2, "weight": 3, "quote": 4, "evidence": 5, "fix": 6}
+
+
+def parse(answer: str, open_ids: frozenset[str] | set[str] = frozenset()) -> tuple[list[dict[str, str]], dict[str, str], str | None]:
     """(new objections, {prior id: 'CLOSED'|'OPEN' + evidence}, the verdict marker)."""
-    new, prior = [], {}
-    for line in answer.splitlines():
+    new: list[dict[str, str]] = []
+    prior: dict[str, str] = {}
+    lines = answer.splitlines()
+    cols, width = CANONICAL, 7   # no header read: critic-core §4's seven cells
+    for n, line in enumerate(lines):
         if not line.lstrip().startswith("|"):
+            cols, width = CANONICAL, 7
+            continue
+        if SEPARATOR.match(line):
             continue
         row = cells(line.replace("\\|", "\0"))
         row = [c.replace("\0", "|") for c in row]
-        if len(row) >= 7 and clean(row[2]).upper() in ("BLOCKING", "NOTE", "NON_BLOCKING_NOTE"):
-            # a quote or an evidence may itself hold `|` (a quoted table row): the evidence starts at the first cell
-            # after the quote that has an evidence's form; the fix is the last cell
-            starts = [i for i in range(5, len(row) - 1) if EVIDENCE_START.match(clean(row[i]))]
-            at = starts[0] if starts else 5
-            new.append({"local": clean(row[0]), "lens": row[1], "class": clean(row[2]).upper(),
-                        "weight": clean(row[3]).upper(), "quote": " | ".join(row[4:at]),
-                        "evidence": " | ".join(row[at:-1]), "fix": row[-1]})
-        elif len(row) >= 3 and re.fullmatch(r"R\d+\.\d+", clean(row[0])) and clean(row[1]).upper() in ("CLOSED", "OPEN"):
-            prior[clean(row[0])] = clean(row[1]).upper() + "\0" + row[2]
+        if n + 1 < len(lines) and SEPARATOR.match(lines[n + 1]):   # a header: it names the columns of the rows below
+            named = columns([clean(c) for c in row])
+            cols, width = (named, len(row)) if named else ({}, 0)
+            continue
+        found = objection(row, cols, width) if cols else None
+        if found is not None:
+            new.append(found)
+        elif len(row) >= 3 and clean(row[1]).upper() in ("CLOSED", "OPEN"):
+            for item in prior_ids(row[0], open_ids):
+                prior[item] = clean(row[1]).upper() + "\0" + row[2]
     marker = None
     for m in re.finditer(r"\b(?:[A-Z]+_)?CRITIC_(" + "|".join(("PASS", "REVISE", *OTHER_MARKERS)) + r")\b", answer):
         marker = m.group(1)
@@ -234,6 +311,8 @@ def evidence_ok(root: Path, draft: str, evidence: str) -> bool:
     if low.startswith("cmd:") and re.search(r"(→|->)\s*\S", text):
         return True
     if re.match(r"test:\s*[\w./:\[\]-]*test[\w./:\[\]-]*\s+fail", low):   # a named test, then «fails»
+        return True
+    if URL_QUOTE.search(text):
         return True
     # every quote goes with the nearest place before it; a bare `:N` is a line of the path named before it
     places: list[tuple[int, Path, int]] = []
@@ -278,16 +357,25 @@ def cmd_record(root: Path, kind: str, draft: str, key: str, answer: str) -> int:
     if state["recorded"]:
         print("critic_rounds: no open round — `open` first", file=sys.stderr)
         return EXIT_USAGE
-    new, prior, marker = parse(answer)
+    new, prior, marker = parse(answer, {o["id"] for o in open_items(state)})
     missing = [o["id"] for o in open_items(state) if o["id"] not in prior]
     if missing:
         print(f"critic_rounds: the answer gives no state for {', '.join(missing)} — ask a fresh critic again with the "
               "same brief; the round stays open", file=sys.stderr)
         return EXIT_USAGE
+    if marker == "REVISE" and not any(r["class"] == "BLOCKING" for r in new) and not any(
+            v.startswith("OPEN") for v in prior.values()):
+        # board 326: a retelling without the table read as REVISE with nothing blocking was recorded as `pass`
+        print("critic_rounds: the answer says REVISE but has no blocking row and no OPEN objection — give the critic's "
+              "answer verbatim; the round stays open. An objection is read from a table row with these cells, or a table "
+              f"whose header names a class, a quote, the evidence after it and the fix after that: {ROW_SHAPE} "
+              "(critic-core.md §4); a critic whose table has none of them is asked again with the same brief",
+              file=sys.stderr)
+        return EXIT_USAGE
     n = state["round"]
     diff = (where / (round_name(state, "diff") + ".txt")).read_text(encoding="utf-8")
     changed = added_lines(diff) if n > 1 or state["loop"] > 1 else None   # round 1 of the first loop: all is new
-    repeats, blocking, notes = [], [], []
+    repeats, blocking, notes, unproved = [], [], [], []
     for o in state["objections"]:
         if o["id"] not in prior:
             continue
@@ -310,7 +398,8 @@ def cmd_record(root: Path, kind: str, draft: str, key: str, answer: str) -> int:
             item["state"], item["why_note"] = "OPEN", "a repeat of an earlier objection with no new evidence"
             repeats.append(item)
         elif not evidence_ok(root, draft, row["evidence"]):
-            item["why_note"] = "blocking without evidence (a quoted line, a command and its output, a failing test)"
+            item["why_note"] = "blocking without evidence (a quoted line, a URL with a quote, a command and its output, a failing test)"
+            unproved.append((row, item))
         elif changed is not None and row["weight"] not in HIGH_WEIGHT and not (
                 contains(changed, row["quote"]) or any(contains(changed, q.group("text")) for q in QUOTE.finditer(row["evidence"]))):
             item["why_note"] = "new in a later round, outside the changed text and not of high weight"
@@ -320,6 +409,14 @@ def cmd_record(root: Path, kind: str, draft: str, key: str, answer: str) -> int:
         if item["state"] == "NOTE":
             notes.append(item)
         state["objections"].append(item)
+    if marker == "REVISE" and unproved and not blocking and not repeats:
+        # board 327: a REVISE whose every blocking row lost its evidence's form was recorded as `pass`
+        print("critic_rounds: the answer says REVISE, but no BLOCKING row has evidence in a form this script reads — "
+              "nothing is recorded; ask a fresh critic with the same brief to rewrite the evidence. The rows:", file=sys.stderr)
+        for row, item in unproved:
+            print(f"- {row['local']}: {row['quote']} — evidence «{row['evidence']}»: {item['why_note']}", file=sys.stderr)
+        print(EVIDENCE_FORMS, file=sys.stderr)
+        return EXIT_USAGE
     if repeats:
         route = "stop"
     elif marker in OTHER_MARKERS:

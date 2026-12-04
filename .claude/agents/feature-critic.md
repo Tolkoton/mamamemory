@@ -94,6 +94,11 @@ Verifiability here is partial. Use it in order; debate only what no check settle
   confidence cut-off, a count — with no goals line: NON_BLOCKING, a question for the owner (the number is
   theirs, `[owner decision needed]`). A draft that adds a state, an intent or a question and carries no
   «Conversation delta» (the model changed first) — BLOCKING.
+- **`simplest`** (every phase, whenever the feature gives a person's open language to a model; board 219,
+  `.claude/references/simplest-version.md`) — a new intent, state, narrow parse or step fixed in code for open
+  language with no record of the simplest way measured beside it on the owner's phrases (`simplest.py check
+  --record <the feature's record>`), or a record where it neither wins nor names a broken G/C/D line with a
+  measured number — BLOCKING, the objection naming what is missing. Not for a feature without a model in the loop.
 - **`invented user-visible constraint`** (every phase; board 412) — a number, a limit or a behaviour the
   person will see or hear (a voice-over cut at 1500 characters, a journal kept N days, how the person is
   addressed, a must-be put out of scope) with no source: no `J-N#AC-k`, no G/D line, no dated owner's words.

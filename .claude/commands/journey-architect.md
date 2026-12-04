@@ -35,6 +35,15 @@ the owner approves. You do not choose technology or cut features.
    without saying it (Kano must-be); each gets a journey, or the owner's «не треба» as a non-goal (a goals
    amendment through `/business-analyst`, not here). Order the journeys left to right as the person's
    day; name the **core journey** (`Ядро:`) — the one without which the core goal does not work.
+   **Where the model leads** (board 222): `.engine/architecture/simplest-version.md` says `Вибір: найпростіша`
+   (the model understands the phrase; the code runs the tools and holds the «так») — each new or changed journey
+   takes the short form of `journey-template.md` («Коли розмову веде модель»): the **screens** (what is always
+   seen, the buttons, what is grey and when), the **rules** (1–8 lines, each held by a test or the code, never the
+   model) and **real conversations** (verbatim, dated, the trace or the file; each a case of the product-eval
+   dataset, board 508). No conversation states, no extension or criterion per phrase, no `interference.md`, no
+   invented dialog: a new phrase of the owner is a new row of the dataset, not a new version for a seal. A product
+   with screens, or where the complex design won the comparison, keeps the full form below; a sealed journey that
+   has not changed is not rewritten. Why: `docs/tasks/221-right-amount-of-spec.md`, part 1.
 3. **The core journey and «the first five minutes» first**, then the rest, one at a time. For each:
    the sample dialog, the states, the extensions, the AC, the screens, the open thresholds — the
    template's sections, in that order. A conversational product with two journeys or more: add each

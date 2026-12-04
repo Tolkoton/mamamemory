@@ -191,6 +191,19 @@ is a signal it is not a slice → fire `CRITIC_WRONG_SCOPE` (see "Scope & routin
   `(threshold owner-ratified)` or `PROVISIONAL — owner ratification pending`. A threshold
   line without the mark is a BLOCK: `testing.py` reads the mark to call the independent
   tester (mandatory case O3), and an unmarked threshold would be tested by its own author.
+- **WHAT CHECKS IT OUTSIDE (board 220, load-bearing)** — run
+  `python3 .claude/hooks/done_check.py contract <slug>`. Exit 1 is a BLOCK, its FINDING lines are
+  the objections: no `Visible change:` line in a product a person sees or talks to; a slice of model
+  behaviour that names no real case of the dataset (`Real cases:`) — no real case, no slice: the fix is
+  the owner's words made a case, or a one-line question to the owner, never a case written for the slice;
+  a screen slice whose `Feature:` cites no journey. The exit criterion of a visible change is the
+  external check on the deployed revision (`done_check.py record`), never the builder's own smoke or test.
+- **WHERE THE MODEL LEADS (board 222)** — in a product whose simplest-version record says `Вибір:
+  найпростіша`, a slice of model behaviour is checked for one thing: are the real cases, the number before
+  (`Number before: N з M`), the boundaries (the journey's rules, «не нижче N з M») and the exit number on the
+  deployed revision named? `done_check.py contract` refuses the missing lines and a `Conversation delta`.
+  Do NOT block such a slice for missing states, intents, re-asks or Hardest seams of language behaviour: the
+  dataset shows where the model errs, not a forecast. A slice without the model keeps every check above.
 
 ### Phase 5 — Deliberately deferred
 - **Opportunity-cost** — Procedure: each deferral states what THIS slice gains by
@@ -261,7 +274,8 @@ handled by the orchestrator's cold-reader pass and freshness rules — not yours
   BLOCKING (the deferral is invalid).
 - **Under-deferral** — Phase 2 work obviously unneeded for the exit criterion →
   push to Phase 5 or out-of-scope.
-- **Conversation without its model** — where `.engine/architecture/conversation-model.json` exists, a slice
+- **Conversation without its model** — where `.engine/architecture/conversation-model.json` exists (never where
+  the model leads, board 222), a slice
   that adds a state, an intent, a `reply_to` kind or a question and has no «Conversation delta» (the model
   changed first, `conversation.py check` clean), or a question in it without its way out → BLOCKING (board 209).
 - **Validator-as-subject** — you are state-based: never ask "did the planner

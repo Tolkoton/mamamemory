@@ -179,12 +179,20 @@ Then take the cheapest path that closes the slice:
 
 Never block the run on a smoke walkthrough, and never mark a slice DONE on an unrun smoke.
 
+**A visible change is never DONE by your word (board 220).** When the contract's «Visible change» is `model` or
+`screen`, your smoke and your tests are not the check: you write `CODE COMPLETE`, and DONE comes from
+`python3 .claude/hooks/done_check.py record <slug> --revision <deployed sha>` — the real cases green in a
+`product_eval.py run` made outside your session (the runner's, the operator's), the journeys closed on that revision.
+The card then reads `DONE (rev <sha>)`; the Stop gate refuses «DONE», «готово», «працює» about the slice without that
+record. Its FAIL is your next work, not a card for the owner; no «walk it on the phone» card per slice — the owner's
+walk is one per deploy (`owner_walk.py`).
+
 ### Step 6 — PROGRESS update
 
 Append to `.engine/PROGRESS.md` at repo root (create if missing) as soon as the code is complete — do not wait on the smoke result. If the smoke is parked, write the entry with `Smoke: PARKED — see tasks/blocked/<the task>` and update it in place when the result arrives:
 
 ```
-## Slice N — <name> (DONE YYYY-MM-DD)
+## Slice N — <name> (DONE YYYY-MM-DD)          ← a visible change: (CODE COMPLETE YYYY-MM-DD), then (DONE rev <sha>)
 
 - Module: <path> (~NN LOC)
 - Tests: N integration tests, all green

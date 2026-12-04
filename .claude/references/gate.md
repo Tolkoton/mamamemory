@@ -256,6 +256,25 @@ python3 .claude/hooks/gate.py --close-escalation <stamp|all>   # the stamp is in
 The command refuses inside a Claude Code session (`CLAUDECODE` set). It changes the state file
 only: `parked.md` is history, nothing in it is marked closed, and editing it closes nothing.
 
+## Green is green, one cause one question (board 325)
+
+- **The same command green closes it.** An escalation of lint, types or tests records the command of each check it
+  failed (`checks`) and the failed tests (`tests`). A later passing Stop gate that ran each of those commands green
+  closes it (`closed_by: green`, the anomaly journal says so), though the turn changed none of its files — besides
+  board 419's rule (every escalated file checked by the passing run). A guard's escalation (noqa, deleted code…) is
+  closed only by that rule or by the owner.
+- **Recheck.** A passing turn that did not run an open escalation's commands runs them, once per state of the tree
+  (HEAD and the changed files outside `.engine/`, `.claude/`, `tasks/`): a file put in place by the operator is seen at
+  the next Stop. A red recheck blocks nothing.
+- **Held.** A blocked Stop whose every failure an open escalation already holds (the same failed test id; for lint or
+  types the same `file:line`) does not block and opens no repeat: it is in that card, and the overseer's lock stays. A
+  blocked/ item whose cause makes tests fail names them in its head — `Тримає тести: <file | id | dir/>…`
+  (`board.py open-item --holds-tests …`, or `board.py hold-tests <item> …` for one already there): a failure of only
+  those tests neither blocks nor escalates, and the item is told once (`## Gates бачать ці падіння`). Any failure
+  beside them blocks as before.
+- **Inside the repository.** A traceback frame outside the root (the interpreter's own library) never enters the
+  escalation's files; an absolute path inside it is made relative.
+
 ## Wiring a git pre-commit hook and CI (nothing here installs them)
 
 ```bash

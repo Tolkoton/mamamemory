@@ -187,6 +187,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*|WebFetch|WebSearch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/untrusted_guard.py\" guard",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PermissionRequest": [
@@ -217,6 +227,16 @@
           {
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/lesson_queue.py\" stuck",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*|WebFetch|WebSearch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/untrusted_guard.py\" mark",
             "timeout": 5
           }
         ]
@@ -286,6 +306,15 @@
             "type": "command",
             "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/reader.py\" record",
             "timeout": 30
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/untrusted_guard.py\" subagent",
+            "timeout": 10
           }
         ]
       }

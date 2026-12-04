@@ -128,6 +128,17 @@ reference can settle.
   confidence cut-off, a count — with no goals line: NON_BLOCKING, a question for the owner (the number is
   theirs, `[owner decision needed]`). A draft that adds a state, an intent or a question and carries no
   «Conversation delta» (the model changed first) — BLOCKING.
+- **`simplest`** (every phase, whenever the product has a model in the loop — a person's open language goes to an
+  LLM: a conversation, an assistant, an agent with tools; board 219, the rules:
+  `.claude/references/simplest-version.md`) — **complexity without a measured gain.** Run
+  `python3 .claude/hooks/simplest.py check`; its findings are facts. A draft that adds a path in code for open
+  language — a router, states, intents, a narrow parse, steps fixed in code — with no record
+  `.engine/architecture/simplest-version.md`, or whose record does not show it beating the simplest version on
+  the owner's phrases (`Підстава: виграш`) or the simplest version breaking a named G/C/D line with a measured
+  number (`Підстава: обмеження`) — BLOCKING; the objection names what is missing (the record, the complex
+  design's columns, the win, the line or its number). Phrases the owner never said (not found verbatim in their
+  source) — BLOCKING: the comparison is on the owner's words. A playbook pattern (Rasa CALM, a state machine) is
+  no substitute for the number. Not for a product without a model in the loop: skip the lens and say so.
 - **`goals-fit`** (every phase, whenever the `product_frame` carries the goals document
   `.engine/goals.md`) — the draft judged against the goals as an artifact, never taken on the
   author's word (Art. 6). Read the traceability matrix `.engine/architecture/traceability.md` and the
@@ -200,7 +211,9 @@ let a one-way door commit without the owner.
 - `MASTER_CRITIC_PASS` — no surviving BLOCKING objection (a Type-1 decision still needs
   RATIFY before it commits; PASS is "no critic objection", not "ratified").
 - `MASTER_CRITIC_REVISE: <N> blocking — #<lens/move of the first>` — EVERY BLOCKING objection is a row of
-  the objections table, with its evidence and fix (critic-core §1, §4; board 212).
+  the objections table, with its evidence and fix (critic-core §1, §4; board 212). Evidence in a form `critic_rounds.py`
+  reads: `path:line «text»` for the map, an ADR or a goal; `URL «verbatim quote»` for a vendor's documentation
+  or terms (board 327). A REVISE whose rows have neither is refused and asked again.
 - `MASTER_CRITIC_POC_REQUIRED: <JSON {claim, poc, draft_quote}>` — PoC the tech premise: `poc` says
   what to measure and show, never a pass/fail threshold the goals do not name.
 - `MASTER_CRITIC_RATIFY: <JSON {decision, type:"one-way", options:[...], your_recommendation, strongest_case_each, evidence}>` — owner ratifies a one-way door.

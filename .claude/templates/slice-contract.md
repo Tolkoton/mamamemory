@@ -28,6 +28,14 @@ behaviour the contract lists case by case): do not invent a rule to fill the sec
   - Source: <the line of the goals, the feature artifact, an owner's decision or this contract's «Seam» it follows from>
   - Broken by: <the wrong implementation this rule would catch>
 
+## Visible change
+Board 220: what checks this change outside the builder's session (`python3 .claude/hooks/done_check.py contract <slug>`).
+Visible change: <model | screen | model, screen | none>
+Real cases: <ids of the product-eval dataset the slice turns green — for «model»; no real case, no slice>
+Feature: <the feature whose journeys close it — for «screen»>
+Number before: <where the model leads (`Вибір: найпростіша`, board 222): the dataset's number now, «33 з 61»>
+Boundaries: <where the model leads: the journey's rules it may not break (`J-N#R-k`) and «не нижче N з M»>
+
 ## Exit criterion
 What proves the slice is done. Specific, measurable, with what evidence.
 Not "all tests pass" — name the specific tests / smoke / SHA that closes it.

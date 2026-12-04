@@ -59,6 +59,13 @@ answer. Inversion on the story map: which everyday need of this kind of product 
 - **(g) duplicates and address** — two controls for one action, one control for two; «ви / ти» mixed.
 - **(h) Then** — a `Then` that names the implementation (a table, an intent, an API) instead of what
   is seen or heard; an AC that is not a step's outcome.
+- **(j) the model leads (board 222)** — where `.engine/architecture/simplest-version.md` says `Вибір:
+  найпростіша`, a new or changed journey holds the screens, the rules and real conversations
+  (`journey-template.md`, «Коли розмову веде модель»). There a conversation state (`question`, `no-input`,
+  `no-match`), an extension or a criterion per phrase, an interference row, an invented sample dialog → BLOCKING:
+  return it — a phrase is a case of the dataset, not a state. Your subject is then the screens (lenses a–d, f, g)
+  and the rules: is each one held by the code or a test, not by the model; does one forbid losing or changing
+  anything without «так». Do not ask for a state per phrase. A sealed, unchanged journey keeps its old form.
 - **(i) goals** — a journey that serves no cited line, or does what a non-goal rules out; a principle
   inverted. Name the line.
 

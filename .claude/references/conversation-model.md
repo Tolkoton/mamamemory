@@ -5,11 +5,16 @@ when a feature or a slice adds a state, an intent or a question, and by the crit
 mechanics: `python3 .claude/hooks/conversation.py` (`check`, `gen`, `complaint`, `run`). Research:
 `docs/research/2026-11-userflow/R5-conversation-state.md` (board 209).
 
-## When it is required
+## When it is required — only where the complex design won (board 219)
 
-When the product talks: the goals or the journeys name a voice, a chat or an assistant
-(`.engine/journeys/INDEX.md` says `Інтерфейс: розмова` or `екрани і розмова`), or the code has an LLM
-router (a call that turns a phrase into an intent). Not for a product with screens only.
+Not by default. A product that talks starts from the simplest version (`references/simplest-version.md`): one
+model, one direct API call, the whole conversation in the context, tools. «The LLM understands, the machine
+decides» below is one option of a more complex design — a router, states, intents — and it must win the
+comparison: on the same 15–20 phrases of the owner it has more «так», or the simplest version measurably breaks a
+named line of the goals. The model is written only then: `.engine/architecture/simplest-version.md` says
+`Вибір: складніша`, or the code already has an LLM router (a call that turns a phrase into an intent).
+`conversation.py check` reads the record: «складніша» with no model is a finding, a model beside «найпростіша» is
+a finding, and with «найпростіша» nothing here is asked. Not for a product with screens only.
 
 ## Why
 
@@ -19,6 +24,17 @@ way whether a phrase answered them; every patch to the one LLM router («ну н
 Practice (Rasa CALM, Alexa Dialog Management, StateFlow) splits the work: **the LLM understands** — a phrase
 becomes an intent from the set allowed in this state — **the machine decides** what happens: transitions,
 the pending question, re-asks, cancelling.
+That split was taken as the only path, and nobody measured it against the simplest version: mamamemory's first
+real session gave mama 0 of 10 (2026-11-27). Where it wins the comparison, it is written down as follows.
+
+## Tools: their descriptions (Anthropic, «Building effective agents»)
+
+In either design, a tool the model calls deserves as much care as the prompt. Its description carries: what it
+does and when to use it, an example call, the edge cases (an empty, a past or an ambiguous value), the exact
+format of each argument. Run the tools on many phrases and change the arguments so that a mistake is hard to make —
+an absolute date instead of «завтра», an id from the previous result instead of a name typed again. A write or a
+delete returns a proposal; the change happens only after a «так» the code holds. A loop of tool calls stops on a
+condition (a maximum number of steps).
 
 ## The rules the model must satisfy (`check` verifies each)
 

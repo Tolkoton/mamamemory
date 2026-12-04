@@ -144,6 +144,7 @@ class Session:
     owner_seconds: float = 0.0
     reported: float | None = None        # the runner's own figure (costs.json)
     whole: float = 0.0                   # the whole session, the window aside: what the runner's figure covers
+    stamps: list[tuple[float, float]] = field(default_factory=list)  # (time, dollars) of each priced message in the window
 
     @property
     def known(self) -> bool:
@@ -234,6 +235,7 @@ def _count(session: Session, when: float, model: str, usage: Usage, since: float
     session.priced += 1
     day = datetime.fromtimestamp(when, UTC).strftime("%Y-%m-%d")
     session.days[day] = session.days.get(day, 0.0) + cost
+    session.stamps.append((when, cost))     # board 509: the daily digest buckets one reading into its own days
     session.first = when if session.first is None else min(session.first, when)
     session.last = when if session.last is None else max(session.last, when)
 

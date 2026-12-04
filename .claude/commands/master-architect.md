@@ -311,6 +311,22 @@ table) and complete the matrix's column «Елементи дизайну».
 
 ---
 
+# Before M2 — the simplest version, for a product with a model in the loop  (board 219)
+
+When the product gives a person's open language to a model — a conversation, an assistant, an agent with tools —
+the simplest version is built and measured **before** the M2/M3 proposal (`.claude/references/simplest-version.md`):
+one model by a direct API call, the whole conversation in the context, tools with full descriptions, a write or a
+delete only after a «так» the code holds; no router, no states, no intents. It runs on 15–20 of the **owner's**
+phrases, verbatim with their date and source (the interview journal, or one question to the owner — you never
+write them), and the record `.engine/architecture/simplest-version.md` holds the table: phrase, what came out,
+«так»/«ні», time, price. Any more complex design — a router, states, intents, steps fixed in code for open
+language — is proposed only on the same phrases with its own columns filled, and only when it wins (`Підстава:
+виграш`) or the simplest version measurably breaks a named G/C/D line (`Підстава: обмеження <line> — <number>`).
+`python3 .claude/hooks/simplest.py check` clean before the critic is asked; the owner sees the table of the two
+versions and the line it prints — the owner approves the number, not the document. Not for a product without a
+model in the loop. The simplest version is a sketch for the comparison, not the product: what of it goes into the
+product is M2/M3's decision.
+
 # Phase M2 — SYSTEM DESIGN  (the macro shape — run the proposal loop)
 
 **What this stage decides:** the *form of the system* — the big pieces (services /
@@ -346,8 +362,8 @@ structure the project's size does not yet justify.
 Output: the component-level half of `.engine/architecture/architecture-map.md` (incl.
 the dependency rules) + an ADR per ratified one-way door.
 
-**M3, a conversational product — the conversation model (board 209).** When the product talks (the journeys
-say `Інтерфейс: розмова` or `екрани і розмова`, the goals name a voice, a chat or an assistant, or the code
+**M3, a conversational product — the conversation model (board 209), only where the complex design won
+(board 219).** When `.engine/architecture/simplest-version.md` says `Вибір: складніша` (or the code already
 has an LLM router), M3 also writes `.engine/architecture/conversation-model.md` + `.json`
 (`.claude/references/conversation-model.md`): the states with the intents allowed in each, every pending
 question with its answer, its «not an answer → new command», ≤ 2 re-asks and its exit, ONE priority rule,
@@ -393,6 +409,13 @@ acyclic DAG, and **identifies the walking skeleton** — the thinnest end-to-end
 chain; with journeys, the chain that walks the **core journey** from its first step to its last. Record the feature list + DAG in `.engine/architecture/INDEX.md`, with a
 **Mermaid diagram of the feature DAG** (walking skeleton highlighted).
 
+**A product with a model in the loop — the yardstick from real use (board 508, `.claude/references/product-eval.md`).**
+The trace of every turn (the phrase, the context, the tools with their arguments, the answer, the model calls, the
+revision, the account) is **part of the walking skeleton**, from its first deploy — not a later feature. The
+**first feature after the skeleton** is the dataset from real use and its run: the owner uses the skeleton, the
+traces are read (first failure, kinds, counts), cases are written from them, `product_eval.py run` gives the first
+number. No eval, corpus or dataset of the agent's invention comes before it — `product_eval.py check` refuses one.
+
 ---
 
 # Phase M5 — Walking skeleton  (architecture integration check — Art. 1)
@@ -435,6 +458,8 @@ boundaries stay with the owner.)*
 - `.engine/architecture/INDEX.md` — the feature list + DAG diagram + walking skeleton.
 - `.engine/architecture/conversation-model.md` + `.json` — a conversational product's states, pending
   questions, intents, the priority rule and the routing point (M3; `conversation.py check`).
+- `.engine/architecture/simplest-version.md` — a product with a model in the loop: the simplest version and the
+  complex design on the owner's phrases, and the choice (before M2; `simplest.py check`).
 - `docs/adr/NNNN-*.md` — one ADR per ratified one-way-door decision.
 - premise nodes in `.engine/premises/premise-log.md` for project-level premises.
 

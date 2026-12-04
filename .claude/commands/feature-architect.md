@@ -18,6 +18,11 @@ Pre-flight:
   script is the sanctioned path). Clear it at the end with `... overseer_phase.py clear`.
 - Read the **domain map** and **architecture map** (`.engine/architecture/*`) to place
   this feature in the existing system.
+- **The owner's complaint stops the line (board 324).** `python3 .claude/hooks/feedback.py gate`. Exit 0 → go on.
+  Exit 3: an open complaint of the owner on the main action (`.engine/feedback/`, severity ≥ 3 or the core journey)
+  has no fix deployed and checked by someone else. No new feature starts — the project's stage does not change
+  that; the work is the fix (`/owner-feedback`, `feedback.py gate --fix <record>`). Not a question for the owner and
+  not a reason to stop: the fix is the next work.
 - **The owner's walk (board 412).** `python3 .claude/hooks/owner_walk.py gate $ARGUMENTS`. Exit 0 → go on.
   Exit 3: a feature built before this one waits for the owner to walk its journey on the phone — internal stage,
   the core journey whenever it changed; production, every journey people see (the owner's «За стадією»). Attended:
@@ -132,6 +137,25 @@ After this round, the owner is not prompted again except for the critical interr
 ---
 
 # Phases 2-4 — AUTOMATED decompose → contracts → sequence
+
+**A feature with a model in the loop: the simplest way first (board 219).** A feature that gives a person's
+open language to a model — a new conversation, a new assistant skill, an agent's tool — is first tried the
+simplest way on the tools that exist (`.claude/references/simplest-version.md`): one direct call, the whole
+conversation in the context, the tools the product already has or one new tool with its full description. A new
+intent, state, narrow parse or step fixed in code for it is proposed only with the record
+`.engine/architecture/feature/$ARGUMENTS-simplest.md` — the owner's 15–20 phrases, both versions measured, the complex one winning
+or the simple one breaking a named G/C/D line — and `python3 .claude/hooks/simplest.py check --record
+.engine/architecture/feature/$ARGUMENTS-simplest.md` clean before the critic is asked.
+
+**A product with a model in the loop: the yardstick is real use (board 508).** A feature's eval is never a set of
+phrases the agent invents: its cases come from the traces of real use and the owner's words
+(`.claude/references/product-eval.md`), and the feature's acceptance names `product_eval.py run` on them. Until
+real use of the feature exists, its dataset is empty and that is said — the trace of every turn is in the feature
+from its first deploy. Any check against the live model is a threshold over k ≥ 3 runs, never an exact match from one.
+**No real case, no slice (board 220).** Every slice of model behaviour in the DAG names, in its contract's
+«Visible change» section, the real cases of the dataset it turns green (`done_check.py contract <slug>`; the
+critic blocks without them). A slice with none is not built: the owner's dated words become a case, or one line
+to the owner. A slice of the screen names the feature whose journeys close it.
 
 **A conversational product: the model first (board 209).** When `.engine/architecture/conversation-model.json`
 exists, a feature that adds a state, an intent or a pending question changes the model **before** any slice:
@@ -345,7 +369,14 @@ Then resume autonomously. Emit `OVERSEER_SLICE_AWAITING_OWNER:` on any pause.
    in `tasks/blocked/` («чекає journey-close на деплої») with the request `journey_e2e.py request`
    prints — passed to the operator only on the owner's word — and a feature that depends on it does
    not start. Evidence in the ledger entry below: «journeys J-… green 3/3 on rev <sha>».
-0c. The owner's walk (board 412), with the user-walker before it (board 318). First, for each journey the
+0a. **DONE is the external check's word (board 220).** Every slice with a visible change ends at CODE COMPLETE;
+   its DONE is `python3 .claude/hooks/done_check.py record <slug> --revision <deployed sha>` exiting 0 — the
+   real cases green on a `product_eval.py run` made outside the builder's session, the journeys closed on that
+   revision. A FAIL is the next work of the line (`done_check.py open`, `slice_queue.py`), never a card for the
+   owner. The Stop gate refuses «DONE», «готово», «працює» about such a slice without that record for the named
+   revision.
+0c. The owner's walk (board 412), with the user-walker before it (board 318). One card per deploy, for what only
+   a person judges (is it convenient, is it clear) — never one per slice, never a substitute for 0a. First, for each journey the
    feature cites: `python3 .claude/hooks/walker.py gate j-N`. While the walker is off (no calibration passed)
    it says so and exits 0 — go on. When it is on: `walker.py request j-N --persona <slug> --url <deploy>`, launch
    the agent `user-walker` three times with the line `walker.py status` shows, and decide every finding —

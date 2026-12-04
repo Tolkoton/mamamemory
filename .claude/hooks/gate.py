@@ -138,6 +138,9 @@ COUNT_REL = Path(".claude/state/gate/stop-count.json")
 PARKED_REL = Path(".engine/overseer/parked.md")
 NO_SLICE = "(none)"
 ESCALATIONS_REL = Path(".claude/state/gate/escalations.json")
+HOLD_HINT = ("\n(If these tests fail for a cause already waiting on the owner in tasks/blocked/ — a file only a human can put "
+             "in place — say so in that item: `python3 .claude/unattended/board.py hold-tests <item> <test file or id>…`; the "
+             "gate then neither blocks on nor escalates a failure of only those tests. Board 325.)")
 BASELINE_FILE = ".engine/baseline.json"
 SNAPSHOT_PART = {"lint": "lint", "typecheck": "types", "tests": "tests"}
 TAIL_LINES = {"lint": 30, "typecheck": 30, "tests": 40}
@@ -246,6 +249,18 @@ def project_root() -> Path:
         ["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False
     )
     return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else Path.cwd()
+
+
+def in_repo(root: Path, file: str) -> str | None:
+    """`file` as a path inside the repository, relative and posix; None for one outside it — a frame of the
+    interpreter's own library in a traceback is not a file of the project (board 325)."""
+    path = Path(file)
+    absolute = path if path.is_absolute() else root / path
+    try:
+        rel = Path(os.path.normpath(absolute)).relative_to(os.path.normpath(root))
+    except ValueError:
+        return None
+    return rel.as_posix() if rel.parts else None
 
 
 def parse_env_text(text: str) -> dict[str, str]:
@@ -465,18 +480,30 @@ def quoted(files: list[str]) -> str:
     return " ".join(shlex.quote(f) for f in files)
 
 
+def step_outcome(report: Report, kind: str, command: str, ok: bool, out: str) -> None:
+    """Which command of each kind passed or failed, and the tests that failed (board 325): an escalation
+    is closed by the same command passing, and the failures it holds are told from new ones by these."""
+    report.extra.setdefault("passed" if ok else "failed", {})[kind] = command
+    if kind == "tests" and not ok:
+        report.extra["failed_tests"] = sorted(baseline_module().failed_tests(out))
+
+
 def record_step(report: Report, kind: str, command: str, rc: int, out: str, ms: int) -> None:
     report.steps_ms[kind] = report.steps_ms.get(kind, 0) + ms
+    step_outcome(report, kind, command, rc == 0, out)
     if rc == 0:
         return
     tail = "\n".join(out.strip().splitlines()[-TAIL_LINES[kind]:])
-    report.reasons.append(f"{HEADINGS[kind]} ({command}):\n{tail}")
+    report.reasons.append(f"{HEADINGS[kind]} ({command}):\n{tail}" + (HOLD_HINT if kind == "tests" else ""))
     seen = 0
     for match in DIAGNOSTIC_RE.finditer(out):
         if seen >= 20:
             break
+        file = in_repo(report.root, match["file"])
+        if file is None:
+            continue
         seen += 1
-        report.add(Finding(match["file"], int(match["line"]), kind, "block", match["msg"].strip(),
+        report.add(Finding(file, int(match["line"]), kind, "block", match["msg"].strip(),
                            f"re-run: {command}"))
     if not seen:
         last = (out.strip().splitlines() or [f"exit {rc}"])[-1]
@@ -736,6 +763,73 @@ def conversation_guard(root: Path, report: Report) -> None:
                           f"(python3 .claude/hooks/conversation.py check):\n{listed}")
 
 
+def product_eval_module() -> Any:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import product_eval
+
+    return product_eval
+
+
+def product_eval_changed(root: Path, files: list[str]) -> bool:
+    """A turn that changed only the dataset of a product with a model in the loop still meets its check."""
+    if not any(f.startswith(".engine/product-eval/") or f.endswith(".json") for f in files):
+        return False
+    rel = product_eval_module().dataset_rel(root)
+    return any(f == rel or f.startswith(".engine/product-eval/") for f in files)
+
+
+def product_eval_guard(root: Path, report: Report) -> None:
+    """Every case of the product's dataset has a real source and a checkable result (board 508,
+    product_eval.py check): an invented case — spike, seed, probe, a test account, no source — blocks
+    the turn. Silent where there is no dataset, and then product_eval.py is not even loaded."""
+    env = load_env(root)
+    if not env.get("PRODUCT_EVAL_DATASET", "").strip() and not (root / ".engine/product-eval/dataset.json").is_file():
+        return
+    module = product_eval_module()
+    code, errors = module.all_errors(root)
+    if code != module.EXIT_FOUND:
+        return
+    for message in errors[:20]:
+        report.add(Finding(module.DATASET_REL, None, "product-eval", "block", message,
+                           "a case comes only from a real trace or the owner's words (python3 .claude/hooks/product_eval.py check)"))
+    listed = "\n".join(f"  {message}" for message in errors[:20])
+    report.reasons.append(f"PRODUCT EVAL — a case of the dataset is invented or has no checkable result "
+                          f"(python3 .claude/hooks/product_eval.py check; .claude/references/product-eval.md):\n{listed}")
+
+
+TURN_MESSAGE = ""   # the turn's last message (the Stop envelope's `last_assistant_message`), read by the done-claims guard
+DONE_CLAIM_FILES = re.compile(r"^(?:\.engine/PROGRESS\.md|tasks/[^/]+/[^/]+/report\.md)$")
+
+
+def done_claims_guard(root: Path, layer: str, files: list[str], diff_ref: str | None, report: Report) -> None:
+    """«DONE», «готово», «працює» about a visible change need the external check of the named revision (board 220,
+    done_check.py): the new lines of .engine/PROGRESS.md and of a task's report.md, and the turn's last message. Silent
+    in a project no person sees or talks to — and then done_check.py's dataset is not even looked for."""
+    if layer not in ("stop", "pre_commit"):
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        import done_check
+    except ImportError:   # gate-allow: done_check.py (or goals.py) missing beside the gate — no product rules to hold, as before board 220
+        return
+
+    lines: list[tuple[str, str]] = []
+    for rel in (f for f in files if DONE_CLAIM_FILES.match(f)):
+        text = (root / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+        added = added_lines(root, layer, rel, diff_ref)
+        lines += [(f"{rel}:{n}", line) for n, line in enumerate(text, 1) if added is None or n in added]
+    if layer == "stop" and TURN_MESSAGE:
+        lines += [("the turn's message", line) for line in TURN_MESSAGE.splitlines()]
+    errors = done_check.claim_errors(root, lines) if lines else []
+    for message in errors[:20]:
+        report.add(Finding(done_check.RECORDS_REL, None, "done-claim", "block", message,
+                           "write CODE COMPLETE; DONE only with `rev <sha>` after `python3 .claude/hooks/done_check.py record <slug>` passed"))
+    if errors:
+        listed = "\n".join(f"  {message}" for message in errors[:20])
+        report.reasons.append("DONE WITHOUT AN EXTERNAL CHECK — a visible change is done when the check on the deployed revision "
+                              f"says so, not the builder (python3 .claude/hooks/done_check.py; board 220):\n{listed}")
+
+
 def protected_guard_module() -> Any:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import protected_guard
@@ -957,6 +1051,7 @@ def judge_step(report: Report, base: dict[str, Any], kind: str, command: str, rc
         record_step(report, kind, command, rc, out, ms)
         return True
     report.steps_ms[kind] = report.steps_ms.get(kind, 0) + ms
+    step_outcome(report, kind, command, not worse, out)
     if full and fixed:
         report.add(Finding(BASELINE_FILE, None, "baseline/stale", "warn",
                            f"{kind}: {fixed} entr(ies) of the snapshot are fixed and still listed",
@@ -967,7 +1062,7 @@ def judge_step(report: Report, base: dict[str, Any], kind: str, command: str, rc
                                f"{kind}: only what the snapshot already lists, nothing new"))
         return False
     for file, message in worse[:20]:
-        report.add(Finding(file, None, kind, "block", message,
+        report.add(Finding(file and in_repo(report.root, file), None, kind, "block", message,
                            f"worse than {BASELINE_FILE}; fix it (re-run: {command})"))
     listed = "\n".join(f"  {file + ': ' if file else ''}{message}" for file, message in worse[:20])
     tail = "\n".join(out.strip().splitlines()[-TAIL_LINES[kind]:])
@@ -1126,10 +1221,12 @@ def open_escalation(root: Path, stamp: str, report: Report, task: str | None = N
     data = read_escalations(root)
     # The files the gate blocked on; when a failure named none (a test run that just says
     # "failed"), every file the gate looked at. The lock is keyed on these, not on a slice name.
-    files = sorted({f.file for f in report.findings if f.severity == "block" and f.file}) or sorted(report.files)
+    files = escalated_files(report)
     head = git(root, "rev-parse", "-q", "--verify", "HEAD").stdout.strip()
     entry: dict[str, Any] = {"stamp": stamp, "slice": active_slice(root) or NO_SLICE, "files": files,
-             "head": head, "reasons": [r.splitlines()[0][:200] for r in report.reasons[:5]], "places": places(report)}
+             "head": head, "reasons": [r.splitlines()[0][:200] for r in report.reasons[:5]], "places": places(report),
+             "rules": sorted({f.rule for f in report.findings if f.severity == "block"}),
+             "checks": dict(report.extra.get("failed") or {}), "tests": list(report.extra.get("failed_tests") or [])}
     if task:
         entry["task"] = task
     work = attended_work(root) if "shared_tree" in report.extra else work_in_hand(root)
@@ -1198,7 +1295,7 @@ def board_question(root: Path, stamp: str, report: Report, evidence: str, blocks
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "unattended"))
         import board
 
-        files = sorted({f.file for f in report.findings if f.severity == "block" and f.file}) or sorted(report.files)
+        files = escalated_files(report)
         reasons = [r.splitlines()[0][:200] for r in report.reasons[:5]]
         task = None if busy else board.gate_question(board.Board(root / "tasks"), stamp, blocks, active_slice(root) or NO_SLICE, files[:20], reasons, evidence)
         asked = task.relative_to(root).as_posix() if task else None
@@ -1318,6 +1415,13 @@ def places(report: Report) -> list[str]:
     return sorted({f"{f.file}:{f.line}" for f in report.findings if f.severity == "block" and f.file and f.line})
 
 
+def escalated_files(report: Report) -> list[str]:
+    """The files an escalation holds: those the gate blocked on, inside the repository only (board 325); when a failure
+    named none (a test run that just says "failed"), every file the gate looked at."""
+    named = {in_repo(report.root, f.file) for f in report.findings if f.severity == "block" and f.file}
+    return sorted(f for f in named if f) or sorted(report.files)
+
+
 def repeat_escalation(root: Path, stamp: str, report: Report, evidence: str, blocks: int) -> str | None:
     """The card of an open escalation on one of the same places, with the new time told in it; None
     when there is none and a new card is due. Best effort, like `board_question`."""
@@ -1334,7 +1438,11 @@ def repeat_escalation(root: Path, stamp: str, report: Report, evidence: str, blo
             board_module().gate_repeat(task, stamp, blocks, reasons, evidence)
             entry.setdefault("repeats", []).append({"stamp": stamp, "places": sorted(here), "reasons": reasons})
             entry["places"] = sorted(here | set(entry.get("places") or []))
-            entry["files"] = sorted({f.file for f in report.findings if f.severity == "block" and f.file} | set(entry.get("files") or []))
+            entry["files"] = sorted(set(escalated_files(report)) | set(entry.get("files") or []))
+            entry["tests"] = sorted(set(report.extra.get("failed_tests") or []) | set(entry.get("tests") or []))
+            entry["checks"] = {**entry_checks(entry), **(report.extra.get("failed") or {})}
+            if "rules" in entry:   # an entry from before board 325 keeps its rules in its reasons (`entry_rules`)
+                entry["rules"] = sorted({f.rule for f in report.findings if f.severity == "block"} | set(entry["rules"]))
             write_json(root / ESCALATIONS_REL, data)
             board_module().note(root, "gates (gate.py)", f"gates знову здалися після {blocks} блоків поспіль на місці, питання про яке вже відкрите "
                                 f"(ескалація {entry.get('stamp')})", f"нової картки не відкрито: повтор дописано в `{entry['task']}`")
@@ -1495,17 +1603,17 @@ def settle_style(report: Report, root: Path, giving_up: bool) -> list[str]:
 # whose files are not all green in one passing run stays the owner's question.
 
 def settle_green(root: Path, report: Report) -> list[str]:
-    """Close the open escalations whose every file this passing Stop gate checked; returns their stamps."""
+    """Close the open escalations this passing Stop gate is green on; returns their stamps. Green on one is either
+    every file it holds checked by this pass, or (board 325) every check it failed passed again with the same command
+    — the whole TEST_CMD green is green on the files it failed on, though the turn changed none of them."""
     if report.blocked:
         return []
     data = read_escalations(root)
-    checked = set(report.files)
-    closing = [e for e in data["open"] if isinstance(e, dict) and not e.get("waiting")
-               and e.get("files") and set(map(str, e["files"])) <= checked]
+    closing = [e for e in data["open"] if isinstance(e, dict) and not e.get("waiting") and green_on(root, e, report)]
     if not closing:
         return []
     data["open"] = [e for e in data["open"] if e not in closing]
-    data["closed"].extend(e | {"closed_utc": utc_now(), "closed_by": "green"} for e in closing)
+    data["closed"].extend({k: v for k, v in e.items() if k != "green_by"} | {"closed_utc": utc_now(), "closed_by": "green"} for e in closing)
     try:
         write_json(root / ESCALATIONS_REL, data)
     except OSError as exc:
@@ -1524,13 +1632,184 @@ def settle_green(root: Path, report: Report) -> list[str]:
             path = tasks.tasks / "blocked" / Path(str(entry.get("task") or "")).name if tasks and entry.get("task") else None
             if attended and tasks and path and path.is_file() and not any(board.read(path).answers):
                 moved = board.gate_done(tasks, path, "green", by="gates").relative_to(root).as_posix()
-            board.note(root, "gates (gate.py)", f"ескалацію gates {entry.get('stamp')} закрито без власника: Stop gate пройшов на всіх її файлах "
-                       f"({', '.join(map(str, entry.get('files') or []))[:300]})",
+            board.note(root, "gates (gate.py)", f"ескалацію gates {entry.get('stamp')} закрито без власника: Stop gate пройшов "
+                       + (f"тими самими командами ({'; '.join(entry_checks(entry).values())[:200]})" if entry.get("green_by") == "commands"
+                          else f"на всіх її файлах ({', '.join(map(str, entry.get('files') or []))[:300]})"),
                        "AUTONOMOUS (board 419): причину виправлено, overseer знову приймає роботу з цими файлами; "
                        + (f"питання перенесено в `{moved}`" if moved else "питання з `blocked/` прибере runner"))
     except (ImportError, OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
         print(f"gate: the closed escalation was not told on the board: {exc}", file=sys.stderr)
     return stamps
+
+
+# ------------------------------------------------------------------ board 325: green is green, one cause one question
+#
+# 2026-12-02…03, upwork-sales-engine: a migration only the owner could put in place was missing, an open item (702) said
+# so, and 15 tests failed on it. The Stop gate escalated anyway (901), blocked every later turn on the same failures, and
+# when the operator put the file in place and `uv run pytest -q` went 408 green, 901 still waited for the owner: board
+# 419's green-closing asked for every escalated file to be among the files a later turn CHANGED, and two of them were
+# frames of the interpreter's own asyncio in a traceback. Four rules:
+#   SAME COMMAND GREEN — an escalation of lint / types / tests closes when each command it failed passes again;
+#   RECHECK — a turn that ran no check while an escalation is open runs its commands once per state of the tree;
+#   HELD — a failure an open escalation, or a blocked/ item's `Тримає тести:`, already holds is no block (it is in
+#     that card; the overseer's lock on the files stays); a new failure beside it blocks as before;
+#   IN THE REPOSITORY — a file outside the root never enters an escalation (`in_repo`).
+
+CHECK_KINDS = tuple(HEADINGS)
+HEADING_RE = re.compile(r"^(?P<heading>LINT FAILED|TYPECHECK FAILED|TESTS FAILED)\b.*?\((?P<command>.+)\):\s*$")
+
+
+def entry_checks(entry: dict[str, Any]) -> dict[str, str]:
+    """{kind: command} an escalation failed on; read from its reasons for an entry from before board 325."""
+    if isinstance(entry.get("checks"), dict) and entry["checks"]:
+        return {str(k): str(v) for k, v in entry["checks"].items()}
+    found: dict[str, str] = {}
+    by_heading = {v: k for k, v in HEADINGS.items()}
+    for reason in entry.get("reasons") or []:
+        match = HEADING_RE.match(str(reason))
+        if match:
+            found[by_heading[match["heading"]]] = match["command"]
+    return found
+
+
+def entry_rules(entry: dict[str, Any]) -> set[str] | None:
+    """The rules an escalation blocked on; None when they cannot be told (a reason of an old entry that is no check)."""
+    if isinstance(entry.get("rules"), list):
+        return {str(r) for r in entry["rules"]}
+    reasons = [str(r) for r in entry.get("reasons") or []]
+    if not reasons or not all(HEADING_RE.match(r) for r in reasons):
+        return None
+    return set(entry_checks(entry))
+
+
+def green_on(root: Path, entry: dict[str, Any], report: Report) -> bool:
+    """A passing report is green on the escalation: every file of it inside the repository checked, or every check it
+    failed passed with the same command (only for an escalation of checks alone — a guard's finding is about a file)."""
+    files = {f for f in (in_repo(root, str(x)) for x in entry.get("files") or []) if f}
+    if files and files <= set(report.files):
+        entry["green_by"] = "files"
+        return True
+    checks, rules = entry_checks(entry), entry_rules(entry)
+    passed = {**(report.extra.get("passed") or {}), **(report.extra.get("recheck_passed") or {})}
+    if checks and rules is not None and rules <= set(CHECK_KINDS) and rules <= set(checks) \
+            and all(passed.get(kind) == command for kind, command in checks.items()):
+        entry["green_by"] = "commands"
+        return True
+    return False
+
+
+def tree_state(root: Path) -> str:
+    """HEAD and the changed files of the tree, with their size and time — the engine's own records left out: a recheck
+    runs once per state, not on every Stop of a red escalation."""
+    out = git(root, "status", "--porcelain", "--untracked-files=all").stdout
+    rows = [git(root, "rev-parse", "-q", "--verify", "HEAD").stdout.strip()]
+    for line in sorted(out.splitlines()):
+        rel = line[3:].split(" -> ")[-1].strip('"')
+        if rel.startswith((".engine/", ".claude/", "tasks/")):
+            continue
+        try:
+            st = (root / rel).stat()
+            rows.append(f"{rel} {st.st_size} {st.st_mtime_ns}")
+        except OSError:
+            rows.append(f"{rel} gone")
+    return hashlib.sha256("\n".join(rows).encode()).hexdigest()
+
+
+def recheck(root: Path, report: Report) -> None:
+    """Run the commands of the open escalations this passing turn did not run, once per state of the tree; what passed
+    goes to `report.extra["recheck_passed"]`. A red recheck blocks nothing: the escalation already says it."""
+    data = read_escalations(root)
+    passed = report.extra.get("passed") or {}
+    due = [e for e in data["open"] if isinstance(e, dict) and not e.get("waiting") and entry_checks(e)
+           and any(passed.get(k) != c for k, c in entry_checks(e).items())]
+    if not due:
+        return
+    state = tree_state(root)
+    due = [e for e in due if e.get("rechecked") != state]
+    if not due:
+        return
+    base = load_snapshot(root, Report(layer="stop", root=root))
+    scratch = Report(layer="stop", root=root)
+    ran: dict[str, str] = {}
+    for kind in CHECK_KINDS:
+        commands = sorted({entry_checks(e)[kind] for e in due if kind in entry_checks(e)})
+        for command in commands:
+            if kind == "tests" and scratch.blocked:
+                break
+            rc, out, ms = run_shell(root, command)
+            if base is None:
+                record_step(scratch, kind, command, rc, out, ms)
+            else:
+                judge_step(scratch, base, kind, command, rc, out, ms, False)
+            ran[command] = "green" if (scratch.extra.get("passed") or {}).get(kind) == command else "red"
+    report.extra["recheck_passed"] = dict(scratch.extra.get("passed") or {})
+    report.extra["recheck"] = ran
+    for entry in due:
+        entry["rechecked"] = state
+    try:
+        write_json(root / ESCALATIONS_REL, data)
+    except OSError as exc:
+        print(f"gate: cannot record the recheck in {ESCALATIONS_REL}: {exc}", file=sys.stderr)
+
+
+def held_by(root: Path, report: Report) -> list[str] | None:
+    """The cards that already hold every failure of this blocked report, or None — some failure is new. Checks only:
+    a guard's finding is never held. A test failure is held by its id (an open escalation's `tests`, or a blocked/
+    item's `Тримає тести:`), a lint or type finding by its place in an open escalation."""
+    blocks = [f for f in report.findings if f.severity == "block"]
+    if not blocks or any(f.rule not in CHECK_KINDS for f in blocks):
+        return None
+    data = read_escalations(root)
+    entries = [e for e in data["open"] if isinstance(e, dict)]
+    cards: set[str] = set()
+    failed_tests = [str(t) for t in report.extra.get("failed_tests") or []]
+    if any(f.rule == "tests" for f in blocks):
+        if not failed_tests:
+            return None
+        items: list[tuple[Path, list[str]]] = []
+        if (root / "tasks").is_dir():
+            try:
+                items = board_module().held_tests(board_module().Board(root / "tasks"))
+            except (ImportError, OSError, ValueError, AttributeError):
+                items = []
+        for test in failed_tests:
+            by_entry = [e for e in entries if test in (e.get("tests") or [])]
+            by_item = [path for path, held in items if any(board_module().hold_matches(test, h) for h in held)]
+            if not by_entry and not by_item:
+                return None
+            cards.update(str(e.get("task") or e.get("stamp")) for e in by_entry[:1])
+            cards.update(path.relative_to(root).as_posix() for path in by_item[:1] if not by_entry)
+    for f in blocks:
+        if f.rule == "tests":
+            continue
+        place = f"{f.file}:{f.line}" if f.file and f.line else None
+        holder = next((e for e in entries if place and place in (e.get("places") or [])), None)
+        if holder is None:
+            return None
+        cards.add(str(holder.get("task") or holder.get("stamp")))
+    return sorted(cards)
+
+
+def hold(root: Path, report: Report, cards: list[str]) -> str:
+    """Turn the held failures into log findings, tell a blocked/ item once, and say so; the message for the agent."""
+    for f in report.findings:
+        if f.severity == "block":
+            f.severity = "log"
+            f.message = f"held by {', '.join(cards)} (board 325): {f.message}"
+    report.reasons.clear()
+    report.extra["held_by"] = cards
+    for card in cards:
+        path = root / card
+        if card.startswith("tasks/blocked/") and path.is_file() and not path.name.split("-", 1)[0].startswith("9"):
+            try:
+                if board_module().hold_note(path, utc_now(), [str(t) for t in report.extra.get("failed_tests") or []]):
+                    board_module().note(root, "gates (gate.py)", f"Stop gate бачить падіння тестів, які тримає `{card}`",
+                                        "хід не блоковано, окремої ескалації не відкрито: причина вже в цьому пункті (board 325)")
+            except (ImportError, OSError, ValueError, AttributeError) as exc:
+                print(f"gate: the held failures were not told in {card}: {exc}", file=sys.stderr)
+    return ("GATE: these failures are already held by " + ", ".join(cards) + " — not a stop (board 325): the cause waits there, "
+            "and the overseer still accepts no work on the escalated files. A failure beside them blocks as before.")
+
 
 
 def owner_answers(root: Path, transcript: str = "") -> list[str]:
@@ -1803,13 +2082,19 @@ def layer_checks(root: Path, env: dict[str, str], layer: str, files: list[str],
     # the guard exists to see; so a config-only turn still reaches the guard.
     # Nor is a file that is gone: a turn that only deletes code still reaches the delete guard.
     # The conversation model is not code either, but a change of it alone must still meet the check.
-    talked = any(f.startswith(CONVERSATION_PATHS) for f in files)
+    talked = any(f.startswith(CONVERSATION_PATHS) for f in files) or product_eval_changed(root, files)
+    started = time.perf_counter()
+    done_claims_guard(root, layer, files, diff_ref, report)   # before the way out: a claim lives in records, not code
+    report.steps_ms["done_claims"] = int((time.perf_counter() - started) * 1000)
     if (layer == "stop" and not code and not talked and not any(is_config_file(f) for f in files)
             and not deleted_code(root, layer, diff_ref, env, own)):
         return
     started = time.perf_counter()
     conversation_guard(root, report)
     report.steps_ms["conversation"] = int((time.perf_counter() - started) * 1000)
+    started = time.perf_counter()
+    product_eval_guard(root, report)
+    report.steps_ms["product_eval"] = int((time.perf_counter() - started) * 1000)
     started = time.perf_counter()
     if layer in ("stop", "pre_commit"):
         bypass_guard(root, layer, files, diff_ref, report)
@@ -1889,9 +2174,16 @@ def finish_stop(report: Report, root: Path, session: str) -> tuple[str, dict[str
         said = "GATE: RED in the tests of the slice tester still at work, not a stop (board 315) — skipped: " + ", ".join(
             sorted({f for files in held["skipped"].values() for f in files}))
         told = {"systemMessage": told["systemMessage"] + "\n" + said if told else said}
+    cards = held_by(root, report) if report.blocked else None
+    if cards:
+        write_count(root, session, 0)
+        report.extra["stop"] = {"consecutive_blocks": 0, "max": limit, "escalated": False, "held": True}
+        said = hold(root, report, cards)
+        return "held", {"systemMessage": told["systemMessage"] + "\n" + said if told else said}
     if not report.blocked:
         write_count(root, session, 0)
         report.extra["stop"] = {"consecutive_blocks": 0, "max": limit, "escalated": False}
+        recheck(root, report)
         settled = settle_green(root, report)
         if settled:
             said = ("GATE: escalation " + ", ".join(settled) + " closed — this pass is green on every file it held (board 419); "
@@ -1953,7 +2245,7 @@ def emit_stop(report: Report, root: Path, hook: bool, session: str) -> int:
     lessons(root, "collect")
     if report.findings and any(f.severity != "log" for f in report.findings):
         print(summarise(report), file=sys.stderr)
-    if result in ("escalated", "deferred") or (result == "pass" and extra):
+    if result in ("escalated", "deferred", "held") or (result == "pass" and extra):
         if hook:
             print(json.dumps(extra, ensure_ascii=False))
         else:
@@ -2003,6 +2295,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.hook:
             envelope = read_envelope()
             session = str(envelope.get("session_id") or "cli")
+            global TURN_MESSAGE
+            TURN_MESSAGE = str(envelope.get("last_assistant_message") or "") if args.layer == "stop" else ""
             if args.layer == "stop":
                 for line in owner_answers(root, str(envelope.get("transcript_path") or "")):
                     print(line, file=sys.stderr)

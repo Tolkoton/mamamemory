@@ -1109,6 +1109,10 @@ run_task() {
   local mode
   mode=$(python3 "$HERE/../hooks/mode.py" --root "$PROJECT_ROOT" show --task "$file" 2>/dev/null) || mode=""   # board 097: the task's mode, from its one reader
   [ -z "$mode" ] || first+=" The task's mode, as python3 .claude/hooks/mode.py show reads it: $mode"
+  local stopped   # board 324: an open complaint of the owner on the main action stops new slices and features
+  stopped=$(cd "$PROJECT_ROOT" && CLAUDE_PROJECT_DIR="$PROJECT_ROOT" python3 "$HERE/../hooks/feedback.py" gate 2>&1 >/dev/null) || {
+    [ -z "$stopped" ] || first+=" The line is stopped by the owner's open complaints (python3 .claude/hooks/feedback.py gate): no new slice or feature starts but their fix, each after «feedback.py gate --fix <record>» exits 0. ${stopped//$'\n'/ }"
+  }
   local again="Continue the task $file from where you stopped. It is finished only when it is in tasks/done/$stem/ (task.md and report.md) or in tasks/blocked/ with your questions, and that is committed."
   while :; do
     place=$(board where "$stem")

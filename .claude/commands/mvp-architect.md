@@ -41,6 +41,14 @@ Every requirement is honoured at the cheapest implementation that genuinely sati
 | Access control | one shared-secret link | accounts and roles |
 | Deployment | one process, one box | orchestration |
 
+| A model in the loop (a conversation, an assistant, an agent) | one direct API call, the whole conversation in the context, tools, a write only after a «так» the code holds | a router, states, intents |
+
+**A model in the loop (board 219).** The table's last row is measured, not assumed: the simplest version runs on
+15–20 of the owner's phrases (verbatim, dated, never written by you), and anything more complex is in the design
+only when it beats that version on the same phrases, or the simplest version measurably breaks a named constraint —
+the record and its check: `.claude/references/simplest-version.md`, `python3 .claude/hooks/simplest.py check
+--record .engine/architecture/mvp/$ARGUMENTS-simplest.md`.
+
 Apply the pattern; the table is illustrative. Manual work behind a facade is legitimate (concierge, Wizard-of-Oz) — prompt for it when engineers reach for code.
 
 **Never cut** obligations where a real person is exposed to real risk — their data, money, safety, or a legal duty. Implement at the cheapest level that actually satisfies them; do not drop them.

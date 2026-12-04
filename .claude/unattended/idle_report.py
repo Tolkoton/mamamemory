@@ -48,6 +48,10 @@ seven days with a line `Спостерігати: <reason>` (a reason code above
 every session and runner in the night before the release that carried the task (the first `v*` tag holding its
 commit) and in this night. A fix works only when the second number fell.
 
+«Скарги власника» (board 324): every open record of `.engine/feedback/` in every project, its age in hours from the
+owner's words and the repeats of its class (`feedback.py status_lines`); over 48 h it is marked ⚠ and counted at the
+top of the section — this report is the notice the operator sends the owner.
+
 «Критики» (board 212): for the full day (or the one window), per project and per kind of critic, how many drafts
 its subagents reviewed, how many rounds, and the median and the maximum of rounds a draft. A round is one subagent
 transcript (`<session>/subagents/agent-*.jsonl` with its `.meta.json`, `agentType` a critic of CRITIC_KINDS) whose
@@ -91,6 +95,7 @@ ENGINE = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ENGINE / ".claude/hooks"))
 import cap_exit  # the AUTONOMOUS entries (board 213)
+import feedback  # the owner's open complaints (board 324)
 import stall_check  # the interrupt's cover and work without a commit (board 427)
 import transcript_index  # the one reader of transcripts (board 320)
 import wake_at  # the records «come back at a time» (boards 322, 427)
@@ -776,6 +781,22 @@ def wake_section(roots: list[Path], start: float, end: float) -> list[str]:
     return out + (rows or ["Жодного запису на цей час."]) + [""]
 
 
+def complaints_section(roots: list[Path], now: float) -> list[str]:
+    """Board 324: every open complaint of the owner, its age in hours from the owner's words, the repeats of a class;
+    one over 48 h is marked ⚠ — the morning report is the notice the operator sends the owner."""
+    out = ["## Скарги власника", ""]
+    rows = []
+    for root in roots:
+        try:
+            lines = feedback.status_lines(root, datetime.fromtimestamp(now, UTC))
+        except (OSError, ValueError):
+            continue
+        rows += [f"- {root.name}: {line}" for line in lines]
+    overdue = sum("⚠" in row for row in rows)
+    head = [f"**⚠ {overdue} скарг(и) відкриті понад {feedback.OVERDUE_HOURS} год.**", ""] if overdue else []
+    return out + head + (rows or ["Відкритих скарг немає."]) + [""]
+
+
 def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[Path], span: tuple[float, float] | None) -> str:
     out = [f"# Простої {day:%Y-%m-%d}", "",
            f"Згенеровано {stamp(now)} UTC скриптом `.claude/unattended/idle_report.py` (задача 505). Сесії: "
@@ -792,6 +813,7 @@ def render(day: datetime, src: Sources, now: float, min_gap: float, roots: list[
     out += decided_section(roots, spans[-1][1], min(spans[-1][2], now))
     out += tokenless_section(roots, now)
     out += pings_section(src, spans[-1][1], min(spans[-1][2], now))
+    out += complaints_section(roots, now)
     out += uncommitted_section(roots, now)
     out += wake_section(roots, spans[-1][1], min(spans[-1][2], now))
     out += ["## Фікси на спостереженні", ""]

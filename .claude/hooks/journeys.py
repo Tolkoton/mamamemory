@@ -8,6 +8,8 @@
     python3 .claude/hooks/journeys.py seal UNIT [--owner-approved] [--answer «…»] [--where …]  # after the owner approved it in the conversation
     python3 .claude/hooks/journeys.py first-seal UNIT <sha256>     # the board runner's, on the owner's «так»
     python3 .claude/hooks/journeys.py amend UNIT <sha256>          # the board runner's, on the owner's «так»
+    python3 .claude/hooks/journeys.py amend-by-feedback UNIT <record>  # the owner's complaint is the approval (board 324)
+    python3 .claude/hooks/journeys.py note UNIT <task>             # the short path's line in «Зміни»: the owner's words (board 222)
 
 WHY (board 208; docs/research/2026-11-userflow/R1-user-journey.md). The goals say WHAT the owner
 wants; nothing said what a person does, sees and hears, step by step, and how every question the
@@ -46,6 +48,32 @@ question that never let go, «додай задачу» that started the week's 
     sealed and checked. Otherwise the feature parks with the draft and a question to the owner.
   * TRACE — every AC of every journey is cited by a feature (`J-N#AC-k`), and every acceptance
     criterion of a feature cites one, or is marked `[тех]` (a technical criterion).
+
+  * THE OWNER'S COMPLAINT IS THE APPROVAL (board 324). mamamemory 2026-11-27: four complaints, each record
+    ended «J-1 v3 … на печатку власникові», and the code waited six days for a second round of a seal the
+    owner had already given in words. Visible behaviour the owner asked for in the owner's own words is approved by
+    those words: `amend-by-feedback j-N .engine/feedback/<record>.md` seals the changed journey inside a session
+    when the record quotes the owner verbatim with a date, names this journey, is not «модель» nor «відсутній J»,
+    and the new version's line in «Зміни» names the record (`feedback/NNN`) — the change is the one the
+    complaint asked for, nothing else (Article 5). The quote goes to `approvals.md` like any other approval.
+
+  * THE MODEL LEADS (board 222; docs/tasks/221-right-amount-of-spec.md, part 1). Where the simplest version won
+    (`Вибір: найпростіша` in `.engine/architecture/simplest-version.md`, board 219), the model understands the phrase
+    and the code only runs the tools and holds the «так» before a write. In mamamemory 156 criteria and 74 states on
+    phrases did not raise 33 of 61 real phrases — the failures were in understanding, exactly where the documents
+    wrote phrases out; the screen journey (J-4) passed in one version. So a journey of a conversational product
+    whose model leads, new or changed, holds three things: the SCREENS (a «Стан» table of screen kinds only —
+    no `question`, `no-input`, `no-match`), the RULES (`## Правила`, 1–8 lines `- R-k. … — перевіряє: <a test or
+    the code>`, each held by the code, never by the model) and REAL CONVERSATIONS (`## Справжні розмови`, verbatim,
+    dated, with the trace or file; with a product-eval dataset each names its case, `випадок: <id>`, board 508).
+    Refused there: a conversation state, an extension per phrase, a criterion on what the person says; and the
+    interference matrix is neither required nor checked. A sealed journey that has not changed keeps its old form
+    (nothing is rewritten); a product with screens only, or where the complex design won, keeps the form above.
+  * THE SHORT PATH'S LINE (board 222, part 3). A screen or text fix the owner named in the owner's own words, which
+    `short_path.py check` lets go the short path, leaves the journey one line in «Зміни» quoting those words —
+    no new version and no seal round: `note j-N <task>` re-seals a sealed journey whose only change is lines
+    appended to «Зміни», one of them carrying the quote of the task's `Слова власника:`, and records it in
+    `approvals.md` (the words are the approval, task board rule 14).
 
 Whether a journey is GOOD — a dead end the graph cannot see, four options per turn, two buttons
 doing one thing, a must-be the owner never named — is the blind critic's (`journey-critic`).
@@ -94,6 +122,19 @@ SILENCE, OTHER, STOP = ("мовчить", "no-input"), ("інше", "other", "no
 GIVEN, WHEN, THEN = (r"\b(?:Given|Дано)\b", r"\b(?:When|Коли)\b", r"\b(?:Then|Тоді)\b")
 TECH = re.compile(r"^\[(?:тех|tech)\]")
 AC_HEADING = re.compile(r"^##\s*(?:Acceptance criteria|Критерії приймання)\b.*$", re.MULTILINE)
+SIMPLE_CHOICE = "найпростіша"   # simplest.py: the record's choice where the model leads the conversation (board 219)
+CONVERSATION_KINDS = {"question", "no-input", "no-match"}
+RULE_LINE = re.compile(r"^- (?P<strike>~~)?R-(?P<n>\d+)\b\.?(?P<rest>.*)$")
+RULE_REF = re.compile(r"(?<![\w-])J-(\d+)#R-(\d+)(?![\w-])")
+CHECKED_BY = re.compile(r"(?:перевіряє|checked by)\s*:\s*(?P<what>\S.*)$", re.IGNORECASE)
+SAYS = re.compile(r"\b(?:каже|скаже|казати|питає|спитає|говорить|відповідає|просить|says|asks|answers|tells)\b", re.IGNORECASE)
+WHEN_PART = re.compile(r"\b(?:When|Коли)\b(?P<when>.*?)(?:\b(?:Then|Тоді)\b|$)")
+DATE = re.compile(r"\b\d{4}-\d\d-\d\d\b")
+QUOTE = re.compile(r"«[^»]*\S[^»]*»")
+CASE = re.compile(r"(?:випадок|case)\s*:\s*`?(?P<id>[\w.-]+)`?", re.IGNORECASE)
+MAX_RULES = 8
+MODEL_LEADS = ("the model leads the conversation here (`Вибір: найпростіша`, board 222): a journey holds the screens, the "
+               "rules and real conversations — a phrase is a case of the dataset, not a state, an extension or a criterion")
 SEALS_TO_ASK = ("REFUSED: the first approval of a journey is given by the owner in the conversation; nobody is here to give it "
                 "(unattended session). Park the feature with the draft: a question in tasks/blocked/ showing the journey, and under it "
                 "the line `board.py action-line seal-journey {unit}` prints; the owner's «так» has the board runner seal it")
@@ -109,6 +150,7 @@ class Journey:
     steps: list[int] = field(default_factory=list)
     states: dict[str, tuple[str, list[tuple[str, str]]]] = field(default_factory=dict)  # id -> (kind, [(label, target)])
     acs: dict[int, tuple[bool, str]] = field(default_factory=dict)  # n -> (struck, text)
+    rules: dict[int, tuple[bool, str]] = field(default_factory=dict)  # n -> (struck, text): the model-leads form
 
 
 # ------------------------------------------------------------------ reading
@@ -168,6 +210,10 @@ def parse(number: int, rel: str, text: str) -> Journey:
         match = AC_LINE.match(line.rstrip())
         if match:
             journey.acs[int(match["n"])] = (bool(match["strike"]), match["rest"])
+    for line in goals.COMMENT.sub("", section(text, "Правила", "Rules")).splitlines():
+        match = RULE_LINE.match(line.rstrip())
+        if match:
+            journey.rules[int(match["n"])] = (bool(match["strike"]), match["rest"])
     return journey
 
 
@@ -199,11 +245,33 @@ def interference_required(index: str, found: dict[int, Journey]) -> bool:
     return interface(index) in ("conversation", "both") and len(found) >= 2
 
 
+def model_leads(root: Path, index: str) -> bool:
+    """A conversational product where the simplest version was chosen: the model leads the conversation (board 222)."""
+    if interface(index) not in ("conversation", "both"):
+        return False
+    try:
+        import simplest  # the record's one reading (board 219)
+    except ImportError:   # a sandbox that copied this script and goals.py alone: no record can be read
+        return False
+    return simplest.chosen(root) == SIMPLE_CHOICE
+
+
+def interference_in_force(root: Path, index: str, found: dict[int, Journey]) -> bool:
+    """Is `interference.md` a unit: required or present — never where the model leads (its phrases are dataset cases)."""
+    if model_leads(root, index):
+        return False
+    return interference_required(index, found) or (root / INTERFERENCE_REL).is_file()
+
+
+def short_form(root: Path, index: str, number: int) -> bool:
+    """Does journey `number` take the model-leads form: the model leads, and the journey is new or changed since its seal."""
+    return model_leads(root, index) and seal_state(root, f"j-{number}") != "sealed"
+
+
 # ------------------------------------------------------------------ the checks
 
 
-def journey_errors(journey: Journey, others: dict[int, Journey], lines: dict[str, goals.Item]) -> list[str]:
-    """Why one journey does not stand, mechanically."""
+def _header_errors(journey: Journey, lines: dict[str, goals.Item]) -> list[str]:
     where, text = journey.rel, journey.text
     errors = [f"{where}: no `{names[0]}:` line" for names in (("Persona",), ("Тригер", "Trigger")) if not header(text, *names)]
     cited = goals.ID.findall(header(text, "Цілі", "Goals"))
@@ -211,6 +279,13 @@ def journey_errors(journey: Journey, others: dict[int, Journey], lines: dict[str
         errors.append(f"{where}: `Цілі:` cites no line of the goals document (a journey serves a G or a D)")
     for ident in cited:
         errors += [f"{where}: {e}" for e in goals._line_errors("Цілі", ident, lines)]
+    return errors
+
+
+def journey_errors(journey: Journey, others: dict[int, Journey], lines: dict[str, goals.Item]) -> list[str]:
+    """Why one journey does not stand, mechanically."""
+    where, text = journey.rel, journey.text
+    errors = _header_errors(journey, lines)
     if not journey.steps:
         errors.append(f"{where}: no sample dialog (a table whose first column is «Крок», one numbered row per step)")
     if not journey.states:
@@ -223,6 +298,85 @@ def journey_errors(journey: Journey, others: dict[int, Journey], lines: dict[str
     errors += _extension_errors(journey)
     errors += _ac_errors(journey)
     return errors
+
+
+def model_led_errors(root: Path, journey: Journey, others: dict[int, Journey], lines: dict[str, goals.Item], screens: bool) -> list[str]:
+    """Why one journey of the model-leads form does not stand: screens, rules, real conversations (board 222)."""
+    where, text = journey.rel, journey.text
+    errors = _header_errors(journey, lines)
+    if screens and not journey.states:
+        errors.append(f"{where}: no screens (a table whose first column is «Стан» under «## Екрани»: what is always seen, the buttons, "
+                      "what is grey and when)")
+    for sid, (kind, outs) in journey.states.items():
+        if kind in CONVERSATION_KINDS:
+            errors.append(f"{where}: {sid} is a state of the conversation («{kind}») — {MODEL_LEADS}")
+        else:
+            errors += _state_errors(where, sid, kind, outs, journey, others)
+    for row in table(text, "Крок", "Step"):
+        if row and row[0].isdigit() and row[-1] not in journey.states:
+            errors.append(f"{where}: step {row[0]} is in state «{row[-1]}», which the screens table does not have")
+    if any(EXTENSION.match(line.rstrip()) for line in goals.COMMENT.sub("", section(text, "Відхилення", "Extensions")).splitlines()):
+        errors.append(f"{where}: «Відхилення» lists extensions per phrase — {MODEL_LEADS}; each is a real conversation")
+    for n, (struck, rest) in journey.acs.items():
+        when = WHEN_PART.search(rest)
+        if not struck and when and SAYS.search(when["when"]):
+            errors.append(f"{where}: AC-{n} is a criterion on what the person says — {MODEL_LEADS}; a criterion here is about the screen")
+        elif not struck:
+            missing = [word for word, pattern in (("Given", GIVEN), ("When", WHEN), ("Then", THEN)) if not re.search(pattern, rest)]
+            errors += [f"{where}: AC-{n} has no {'/'.join(missing)} (Given … When … Then …)"] if missing else []
+    return errors + _rule_errors(journey) + _real_errors(root, journey)
+
+
+def _rule_errors(journey: Journey) -> list[str]:
+    where = journey.rel
+    standing = {n: rest for n, (struck, rest) in journey.rules.items() if not struck}
+    if not standing:
+        return [(f"{where}: no rules (`## Правила`, `- R-1. <what may never happen> — перевіряє: <the test or the code>`): "
+                 "what the code holds whatever the model says")]
+    errors = [] if len(standing) <= MAX_RULES else [(f"{where}: {len(standing)} rules — at most {MAX_RULES}: a rule is what may never "
+                                                     "be broken, not a list of phrases")]
+    for n, rest in standing.items():
+        checked = CHECKED_BY.search(rest)
+        if not checked or not re.search(r"[/.]|\btest_", checked["what"]) or re.search(r"\b(?:модель|model)\b", checked["what"], re.IGNORECASE):
+            errors.append(f"{where}: R-{n} names no test or code that holds it (`— перевіряє: tests/…` or a file): "
+                          "a rule held by the model is no rule")
+    return errors
+
+
+def _real_errors(root: Path, journey: Journey) -> list[str]:
+    where = journey.rel
+    items = [line.strip()[2:] for line in goals.COMMENT.sub("", section(journey.text, "Справжні розмови", "Real conversations")).splitlines()
+             if line.strip().startswith("- ")]
+    if not items:
+        return [(f"{where}: no real conversation (`## Справжні розмови`: `- <date> · <the trace or the file> · «<verbatim>»`): "
+                 "an invented dialog is not one — the owner's own words with a date count")]
+    errors, cases = [], _dataset_ids(root)
+    for item in items:
+        rest = CASE.sub("", QUOTE.sub("", DATE.sub("", item)))
+        if not DATE.search(item) or not QUOTE.search(item) or len(re.sub(r"[\W_]+", "", rest)) < 3:
+            errors.append(f"{where}: «{item[:60]}» is not a real conversation: it needs the date, where it was said (the trace, "
+                          "the session, the file) and the words verbatim in «»")
+            continue
+        case = CASE.search(item)
+        if cases is not None and not case:
+            errors.append(f"{where}: «{item[:60]}» names no case of the dataset (`випадок: <id>`): a real conversation is a case "
+                          "that must pass (product_eval.py, board 508)")
+        elif cases is not None and case and case["id"] not in cases:
+            errors.append(f"{where}: case {case['id']} is not in the product-eval dataset")
+    return errors
+
+
+def _dataset_ids(root: Path) -> set[str] | None:
+    """The ids of the product-eval dataset; None when the project has none yet (an empty dataset is an honest «no number yet»)."""
+    try:
+        import product_eval
+    except ImportError:
+        return None
+    path = product_eval.dataset_path(root)
+    if not path.is_file():
+        return None
+    cases, _ = product_eval.load_dataset(path)
+    return {str(c.get("id")) for c in cases or []}
 
 
 def _state_errors(where: str, sid: str, kind: str, outs: list[tuple[str, str]], journey: Journey, others: dict[int, Journey]) -> list[str]:
@@ -356,9 +510,11 @@ def all_errors(root: Path) -> dict[str, list[str]]:
         out["index"] = [f"no goals document with numbered lines ({goals.GOALS_REL}): a journey serves a goal, so the goals come first"]
     index = show(INDEX_REL)
     out["index"] = out.get("index", []) + index_errors(index, found, lines)
+    screens = interface(index) == "both"
     for number, journey in found.items():
-        out[f"j-{number}"] = journey_errors(journey, found, lines)
-    if interference_required(index, found) or (root / INTERFERENCE_REL).is_file():
+        out[f"j-{number}"] = (model_led_errors(root, journey, found, lines, screens) if short_form(root, index, number)
+                              else journey_errors(journey, found, lines))
+    if interference_in_force(root, index, found):
         out["interference"] = interference_errors(show(INTERFERENCE_REL), found)
     return out
 
@@ -393,7 +549,7 @@ def units(root: Path) -> list[str]:
     except ValueError:
         found = {}
     index = _show(root)(INDEX_REL)
-    extra = ["interference"] if interference_required(index, found) or (root / INTERFERENCE_REL).is_file() else []
+    extra = ["interference"] if interference_in_force(root, index, found) else []
     return ["index", *(f"j-{n}" for n in sorted(found)), *extra]
 
 
@@ -537,6 +693,43 @@ def amend(root: Path, unit: str, approved: str, in_session: bool) -> int:
     return 1 if _apply_change(root, unit, "amend") else EXIT_OK
 
 
+def amend_by_feedback(root: Path, unit: str, record: str) -> int:
+    """Seal a journey changed by the fix of the owner's complaint: the quoted words are the approval (board 324)."""
+    why = _unit_or_none(root, unit, "amend-by-feedback")
+    if why:
+        return _refuse(why, EXIT_NONE)
+    unit = unit.lower()
+    path = root / record
+    if not unit.startswith("j-") or not path.is_file():
+        return _refuse(f"amend-by-feedback: {unit} is not a journey, or {record} is no feedback record")
+    text = goals.COMMENT.sub("", path.read_text(encoding="utf-8"))
+    quote = goals.field(text, "Цитата", "Quote").strip()
+    kind = goals.field(text, "Клас", "Class").strip().lower()
+    number = re.match(r"\d+", path.stem)
+    errors = []
+    if not re.search(r"\d{4}-\d\d-\d\d.*«[^»]*\S[^»]*»", quote):
+        errors.append("the record has no `Цитата:` with a date and the owner's words verbatim in «»")
+    if goals.field(text, "Journey").strip().upper() != unit.upper():
+        errors.append(f"the record names {goals.field(text, 'Journey') or 'no journey'}, not {unit.upper()}")
+    if kind in ("модель", "відсутній j"):
+        errors.append(f"class «{kind}»: no journey change rests on this record")
+    new = (root / unit_rel(root, unit)).read_text(encoding="utf-8")
+    line = re.search(rf"^- v{goals.version(new)}\b.*$", new, re.MULTILINE)
+    if not number or not line or f"feedback/{number[0]}" not in line[0]:
+        errors.append(f"«Зміни» line `- v{goals.version(new)}` does not name the record (`feedback/{number[0] if number else 'NNN'}`)")
+    if seal_state(root, unit) != "changed":
+        errors.append(f"{unit} is {seal_state(root, unit)}: this applies to a sealed journey the fix changed")
+    if errors:
+        return _refuse("amend-by-feedback: REFUSED: " + "; ".join(errors))
+    if _apply_change(root, unit, "amend-by-feedback"):
+        return EXIT_REFUSED
+    sha = goals.digest(root / unit_rel(root, unit))
+    answer = quote[quote.index("«"):]
+    written = goals.record_approval(root, APPROVALS_REL, f"{unit} {unit_rel(root, unit)}", sha, answer, f"скарга {record}")
+    print(f"the owner's complaint -> {APPROVALS_REL}: {written}")
+    return EXIT_OK
+
+
 def _apply_change(root: Path, unit: str, verb: str) -> int:
     """Seal a changed unit the owner approved: the AC numbers stay, what cited a changed AC is listed for review."""
     snapshot = root / STATE_DIR / f"{unit}.sealed.md"
@@ -558,6 +751,53 @@ def _apply_change(root: Path, unit: str, verb: str) -> int:
         review.write_text(text + "".join(f"- [ ] {unit} v{goals.version(new)} {ref} → {path}\n" for path, ref in stale), encoding="utf-8")
     print(f"{verb}: {len(stale)} feature citation(s) marked for review in {REVIEW_REL}")
     return EXIT_OK
+
+
+def note(root: Path, unit: str, task: str) -> int:
+    """Re-seal a journey whose only change is the short path's line in «Зміни» quoting the owner (board 222)."""
+    why = _unit_or_none(root, unit, "note")
+    if why:
+        return _refuse(why, EXIT_NONE)
+    unit = unit.lower()
+    import short_path  # the owner's words of a task: one reading of them
+
+    words, problem = short_path.owner_words(root, root / task)
+    snapshot = root / STATE_DIR / f"{unit}.sealed.md"
+    errors = [problem] if problem else []
+    if not unit.startswith("j-"):
+        errors.append(f"{unit} is not a journey")
+    elif seal_state(root, unit) != "changed" or not snapshot.is_file():
+        errors.append(f"{unit} is {seal_state(root, unit)}: a note applies to a sealed journey the short path changed")
+    else:
+        old, new = snapshot.read_text(encoding="utf-8"), (root / unit_rel(root, unit)).read_text(encoding="utf-8")
+        added = _appended_changes(old, new)
+        if added is None:
+            errors.append("the journey changed beyond lines appended to «Зміни» — that is a new version: the full path "
+                          "(the critic, the owner's seal) or amend-by-feedback")
+        elif words and not any(short_path.normal(words.quote) in short_path.normal(line) for line in added):
+            errors.append(f"no line appended to «Зміни» carries the owner's words «{words.quote}»")
+    if errors or words is None:
+        return _refuse("note: REFUSED: " + "; ".join(errors))
+    sha = write_seal(root, unit)
+    written = goals.record_approval(root, APPROVALS_REL, f"{unit} {unit_rel(root, unit)}", sha, words.quote,
+                                    f"короткий шлях {task}; {words.date}, {words.place}")
+    print(f"note: {unit} re-sealed with the short path's line -> {APPROVALS_REL}: {written}")
+    return EXIT_OK
+
+
+def _appended_changes(old: str, new: str) -> list[str] | None:
+    """The lines appended to «Зміни» when that is the journey's only change, else None."""
+    def split(text: str) -> tuple[str, list[str]]:
+        match = re.search(r"^##\s*(?:Зміни|Changes)\b.*$", text, re.MULTILINE)
+        if not match:
+            return text, []
+        body = goals._body(text, match)
+        return text[:match.end()] + text[match.end() + len(body):], [line for line in body.splitlines() if line.strip()]
+    old_rest, old_lines = split(old)
+    new_rest, new_lines = split(new)
+    if old_rest.strip() != new_rest.strip() or new_lines[:len(old_lines)] != old_lines or len(new_lines) == len(old_lines):
+        return None
+    return new_lines[len(old_lines):]
 
 
 # ------------------------------------------------------------------ status, check, gate, trace
@@ -620,6 +860,7 @@ def trace_errors(root: Path) -> list[str]:
     found = journeys(root)
     standing = {(n, k) for n, j in found.items() for k, (struck, _) in j.acs.items() if not struck}
     struck = {(n, k) for n, j in found.items() for k, (s, _) in j.acs.items() if s}
+    rules = {(n, k) for n, j in found.items() for k, (s, _) in j.rules.items() if not s}
     errors, cited = [], set()
     folder = root / FEATURES_REL
     for path in sorted(folder.glob("*.md")) if folder.is_dir() else []:
@@ -632,8 +873,10 @@ def trace_errors(root: Path) -> list[str]:
             if not item.startswith("- "):
                 continue
             refs = [(int(j), int(k)) for j, k in AC_REF.findall(item)]
-            if not refs and not TECH.match(item[2:].strip()):
-                errors.append(f"{rel}: «{item[2:62]}» cites no journey criterion (`J-N#AC-k`) and is not marked `[тех]` — "
+            held = [(int(j), int(k)) for j, k in RULE_REF.findall(item)]
+            errors += [f"{rel}: J-{j}#R-{k} is not a standing rule of a journey" for j, k in held if (j, k) not in rules]
+            if not refs and not held and not TECH.match(item[2:].strip()):
+                errors.append(f"{rel}: «{item[2:62]}» cites no journey criterion (`J-N#AC-k`) nor rule (`J-N#R-k`) and is not marked `[тех]` — "
                               "a product criterion the owner never approved")
             for ref in refs:
                 if ref in struck:
@@ -677,6 +920,12 @@ def main(argv: list[str] | None = None) -> int:
         verb = sub.add_parser(name)
         verb.add_argument("unit")
         verb.add_argument("sha256", nargs="?", default="")
+    by_feedback = sub.add_parser("amend-by-feedback")
+    by_feedback.add_argument("unit")
+    by_feedback.add_argument("record")
+    noted = sub.add_parser("note")
+    noted.add_argument("unit")
+    noted.add_argument("task")
     args = parser.parse_args(argv)
     root = goals.project_root()
     in_session = bool(os.environ.get("CLAUDECODE"))
@@ -692,6 +941,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_seal(root, args.unit, args.owner_approved, in_session, args.answer, args.where)
     if args.command == "first-seal":
         return first_seal(root, args.unit, args.sha256, in_session)
+    if args.command == "amend-by-feedback":
+        return amend_by_feedback(root, args.unit, args.record)
+    if args.command == "note":
+        return note(root, args.unit, args.task)
     return amend(root, args.unit, args.sha256, in_session)
 
 

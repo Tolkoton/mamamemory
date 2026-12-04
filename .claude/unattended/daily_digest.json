@@ -1,0 +1,23 @@
+{
+  "_why": "Board 509: the thresholds of the daily digest's red flags live here, not in the code. A file ~/.config/claude-engine/daily-digest.json (or --settings) overrides any key.",
+  "no_visible_days": 3,
+  "complaint_overdue_hours": 48,
+  "meter_missing_days": 7,
+  "cancelled_deploys": 2,
+  "cost_spike_ratio": 3.0,
+  "cost_spike_min_usd": 5.0,
+  "fix_share": 0.5,
+  "fix_min_units": 2,
+  "no_reason_hours": 6.0,
+  "lines_per_project": 6,
+  "line_chars": 240,
+  "work_gap_min": 10,
+  "deploy_name": "(?i)deploy|виклад",
+  "deploy_cancelled": "(?i)скасов|не виклад|викладк\\w* не |не розгорн|not deployed|пропущено|skipped|не чіпали|без змін|\\bRED\\b|збій|failed \\(exit",
+  "deploy_head_lines": 12,
+  "deploy_journal": "~/.local/state/{project}-deploy/journal.log",
+  "fix_words": "(?i)^(fix|bugfix|hotfix)\\b|^fix\\(|виправ|\\bbug|помилк|знову|повтор",
+  "feature_commit": "(?i)^(feat|feature)\\b|^feat\\(",
+  "housekeeping_commit": "(?i)^(board|journal)\\b",
+  "model_sdk": "^\\s*(from|import)\\s+(google\\.genai|google\\.generativeai|vertexai|anthropic|openai)\\b"
+}

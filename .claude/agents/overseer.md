@@ -340,7 +340,11 @@ you write no file.
 
 - **`PASS`** — no trigger fired, all evidence sufficient, or all that fired is
   a test gap (#4, or #10's weaker test for a seam) — then `test_gaps` lists
-  each. `check` is null.
+  each. `check` is null. PASS means «the discipline was kept», never «it works»:
+  you read what the builder reads, not the deployed product. Never write «works»
+  or «done» in a PASS `reason`; a visible change is DONE only on its external
+  check (`done_check.py record`, board 220), and a unit that calls a visible change
+  DONE without that record is #1 false-DONE.
 - **`BLOCK`** — a check fired and the builder can resolve it. `check` is its
   number, 1–12; `reason` starts with the check's name and gives the specific
   instruction ("false-DONE — the smoke script prints 12.00, not 12.10: fix the

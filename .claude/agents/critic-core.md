@@ -60,7 +60,8 @@ the architect's words are decisions.
   gate and cite-or-prune hold for each. One verdict marker per run.
 - **Only evidence blocks.** A BLOCKING objection carries evidence in a form a script checks:
   `path:line «text»` — the line it breaks (the draft, a contract, a goal, a journey), the text
-  really on that line; `cmd: <command> → <output>`; or `test: <a test name> fails`. Without one
+  really on that line; `URL «verbatim quote»` — external documentation, its words exact (board 327);
+  `cmd: <command> → <output>`; or `test: <a test name> fails`. Without one
   it is a NON_BLOCKING_NOTE, whatever its weight — `critic_rounds.py` makes it one.
 - **Later rounds — only what is open and what changed.** From round 2 you get, besides the
   artifact, a brief (`critic_rounds.py open` writes it): the earlier rounds' objections in the
@@ -108,7 +109,7 @@ it instead.
    `| id | move/lens | BLOCKING or NOTE | weight | exact draft quote | evidence | the fix |` —
    weight `ONE_WAY`, `DATA`, `SECURITY`, `MONEY` or `—`; evidence in a form of §1 «Only evidence
    blocks». From round 2, before it, the earlier objections:
-   `| R<round>.<n> | CLOSED or OPEN | new evidence, or same |` — a row for every OPEN one in the brief.
+   `| <id from the brief> | CLOSED or OPEN | new evidence, or same |` — a row for every OPEN one in the brief, its id as the brief gives it (`R2.1`, a later loop `L2R1.1`).
 4. **Verdict** — exactly one marker (defined by your level). A REVISE names the count of its
    BLOCKING rows; the table, not the marker line, carries them.
 

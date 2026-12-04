@@ -57,6 +57,16 @@ on the revision with the bug and green after the fix — that is how the fix is 
 sealed row by row at the tester's journey hand-in (`journey_e2e.py seal-complaints`); a sealed row that
 changed or went is refused by `journey-close` — a line goes only by the owner's word.
 
+The generated part of the corpus (`conversation.py gen`, from the model's own examples) checks the mechanics —
+that the router obeys the model — and is never the product's number: that comes from the dataset of real use,
+`product-eval.md` (board 508). A complaint goes into that dataset too.
+
+## Any check against a live model (board 508)
+
+A smoke, a probe, a corpus run, an eval: **a threshold over k runs (k ≥ 3), never an exact match from one run**.
+One run of a model is a sample — mamamemory cancelled 27 of 87 deploy requests on one-run exact matches. The
+corpus and the journeys above are pass^3; a softer check names its threshold and k beside it (`product-eval.md`).
+
 ## The judge
 
 Binary, Claude (not the product's model), the rubric = the journey step's «людина бачить». Its FAIL
@@ -112,3 +122,30 @@ means **every sealed journey has its E2E** — the risk lives between the layers
 
 Corpus: 50 lines × 3 × ~2 calls of a small model — pennies, 1–3 min. Journeys: 10 × 6 turns × 3 ≈ 180
 turns of the real model, ~$0.5–2; the judge on 30 transcripts ~$1–3. About $2–5 and 10–20 min a feature.
+
+## DONE is the external check's word (board 220)
+
+Two words, not one. The builder writes `CODE COMPLETE`. `DONE` for a change a person sees or talks to is the record
+`python3 .claude/hooks/done_check.py record <slug> --revision <deployed sha>` writes into `.engine/done/<slug>/`
+from what the external checks left for that revision — never from the builder's smoke or tests:
+
+- **model behaviour** — the contract's `Real cases:` all pass in the last `product_eval.py run` of the revision made
+  outside a Claude Code session (`in_session: false` — no CLAUDECODE, CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_ENTRYPOINT
+or CLAUDE_PID: the runner's, the operator's), and nothing that passed before
+  got worse (`.claude/references/product-eval.md`);
+- **the screen** — the contract's `Feature:` closed its journeys on the revision (`testing.py journey-close`, a
+  `journey_close` row with that sha), on the operator's run above, at a phone's size.
+
+A check not run yet is no record (exit 4: ask the operator). A FAIL is a record and the next work of the line:
+`done_check.py open` lists it, `slice_queue.py` names its fix before any new slice, a halt is refused while it is open.
+It is never a card «пройди на телефоні»: the owner's walk (`owner_walk.py`) is for what only a person judges — is it
+convenient, is it clear — one card per deploy, not per slice, and it neither replaces nor blocks the record.
+
+The Stop gate (and the pre-commit layer) reads the new lines of `.engine/PROGRESS.md`, of a task's `report.md` and the
+turn's last message: «DONE», «готово», «працює» naming a slice that declares a visible change (or its feature) must
+name the revision (`rev <sha>`) and have a PASS record of that slice for it — otherwise the turn is refused with what
+is missing. A claim that names no slice at all is refused while a visible slice has no PASS record yet («Готово,
+правки зроблено» seldom names one). A line naming only a slice whose contract says `none` is left alone; so is a project nobody sees
+or talks to. The contract side: `done_check.py contract <slug>` — the planner before the seal, the critic as a BLOCK
+— requires `Visible change:` in such a product, real cases of the dataset for a model slice (no real case, no slice),
+and a feature that cites a journey for a screen slice. An overseer PASS means the discipline was kept, not «it works».
