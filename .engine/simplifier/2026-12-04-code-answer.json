@@ -1,0 +1,66 @@
+[
+ {
+  "target": "src/mamamemory/errors.py:12",
+  "category": "dead_code",
+  "claim": "Nothing raises, catches or imports the exception class OAuthStateMismatch, so it can go with no change in behaviour. The callback at src/mamamemory/http/app.py:974 only passes the string \"OAuthStateMismatch\" as the journal kind, and that string stays.",
+  "evidence": [
+   {"source": "signal", "ref": "S-289b292c", "detail": "vulture: unused class 'OAuthStateMismatch'"},
+   {"source": "grep", "ref": "src/mamamemory/http/app.py:974", "detail": "the only use in src is the string literal passed to _sign_in_failed"},
+   {"source": "read", "ref": "src/mamamemory/errors.py:12", "detail": "docstring only, no fields"},
+   {"source": "grep", "ref": "tests/test_error_log.py:97", "detail": "the tests check the journal kind string, never the class"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "characterization_exists",
+  "proposed_action": "confirm",
+  "traceability": "none found: .engine/slices/sign-in-pages.md:70 removed the handler that used it",
+  "reversal_risk": "low"
+ },
+ {
+  "target": "src/mamamemory/planning/__init__.py:32",
+  "category": "dead_code",
+  "claim": "The module constant TASK_ID = \"t1\" is defined and never read in src, tests or scripts, so removing it changes no behaviour.",
+  "evidence": [
+   {"source": "signal", "ref": "S-cca419b5", "detail": "vulture: unused variable 'TASK_ID'"},
+   {"source": "grep", "ref": "src/mamamemory/planning/__init__.py:32", "detail": "the only occurrence outside engine reports is the definition"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "none",
+  "proposed_action": "flag_only",
+  "traceability": "none found",
+  "reversal_risk": "low"
+ },
+ {
+  "target": "src/mamamemory/planning/__init__.py:74",
+  "category": "dead_code",
+  "claim": "Nothing reads the constant PLAN_YES. The YES_WORDS/YES_CORE rule at lines 90-91 replaced it, so removing it leaves behaviour unchanged. The sealed contract .engine/slices/plan-edit-exits.md:102 still names it, so the owner has to agree.",
+  "evidence": [
+   {"source": "signal", "ref": "S-3484b63b", "detail": "vulture: unused variable 'PLAN_YES'"},
+   {"source": "grep", "ref": "src/mamamemory/planning/__init__.py:74", "detail": "the only occurrence in src and tests is the definition"},
+   {"source": "grep", "ref": ".engine/slices/plan-edit-more.md:62", "detail": "the later contract makes PLAN_YES a subset of the YES rule"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "none",
+  "proposed_action": "confirm",
+  "traceability": ".engine/slices/plan-edit-exits.md:102 (superseded by .engine/slices/plan-edit-more.md:62)",
+  "reversal_risk": "low"
+ },
+ {
+  "target": "src/mamamemory/cases/documents.py:26",
+  "category": "dead_code",
+  "claim": "Python code never reads the constant LOGIN_AGAIN. The text the user sees comes from src/mamamemory/web/documents.js:6, and the JS contract test has its own copy, so the Python constant can go.",
+  "evidence": [
+   {"source": "signal", "ref": "S-97c1e857", "detail": "vulture: unused variable 'LOGIN_AGAIN'"},
+   {"source": "grep", "ref": "src/mamamemory/web/documents.js:83", "detail": "the JS constant is the one rendered"},
+   {"source": "grep", "ref": "src/mamamemory/cases/documents.py:26", "detail": "only the definition in Python"}
+  ],
+  "protected": false,
+  "chesterton_checked": true,
+  "test_safety": "characterization_exists",
+  "proposed_action": "flag_only",
+  "traceability": ".engine/slices/show-document.md:40 names the text, which the JS client implements",
+  "reversal_risk": "low"
+ }
+]

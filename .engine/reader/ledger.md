@@ -106,3 +106,8 @@
 - Record: tasks/done/409-cleanup-2026-12-03/report.md
 - Reason: All four questions hold. Every file and line I could check says what the report says, every item of «Що зробити» is answered (nothing had to be removed, and the report explains why), the task has no open question for the owner, and engine terms stay in English (simplifier, lens, scope, sealed, commit, signals). Command outputs that are not saved in any file are marked «не перевірено» below.
 - Request: 20261203T155816Z-521666 (attempt 2)
+
+## 2026-12-04T12:21:37Z — 410-cleanup-2026-12-04 — READER_PASS
+- Record: tasks/done/410-cleanup-2026-12-04/report.md
+- Reason: All four questions hold. The references I could check are correct: lines, signal counts, finding ids, the commit 74f503e and how many times each finding has come back. Every item of «Що зробити» and «Готово, коли» is answered. The report asks the owner no open question, and the engine terms stay in English.
+- Request: 20261204T122058Z-76a70e (attempt 1)
