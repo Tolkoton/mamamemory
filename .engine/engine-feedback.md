@@ -159,3 +159,9 @@ From: lesson #a6bdcdb4 (parked, failures-2026-12-03-3, 2026-12-03).
 Weekly engine statistics (failures/components 2026-12-03) surfaced in project mamamemory's lesson queue during task 501; they concern the runner and the board, not this project's code — for the engine repository's own review.
 
 From: lesson #6687089e (parked, components-2026-12, 2026-12-03).
+
+## 2026-12-04 — done_check's done-claim gate fires on ordinary answering turns in an attended owner chat (
+
+done_check's done-claim gate fires on ordinary answering turns in an attended owner chat (idea lists, log readings, «я тут не працюю») while a slice waits for its external check: 10 entries on 2026-12-04 in mamamemory, none claimed work done. It should look only at turns that change code or name a unit, or ignore turns of a session that is not the board runner's.
+
+From: lesson #6a4da654 (gate, model-leads, 2026-12-04).

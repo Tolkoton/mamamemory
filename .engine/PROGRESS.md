@@ -1114,7 +1114,7 @@ Design next: build model-leads · turn: session · not before: — · needs: —
   `smoke_access_shell` — `SMOKE PASSED`, `WALKER_TOKEN` 0. Знімки — `.engine/artifacts/basics-1127/`. `speak.ogg` — 0 байт:
   Playwright не віддав тіло відповіді, яку вже прочитала сторінка; звук грав (на знімку `d-speaking.png` кнопка ⏹).
 
-## Slice розмову веде модель, «так» тримає код — model-leads (IN PROGRESS)
+## Slice розмову веде модель, «так» тримає код — model-leads (CODE COMPLETE)
 
 - Задача 504. Контракт `.engine/slices/model-leads.md` (не запечатано). Передумови: прогін ескізу 502
   (`.engine/artifacts/spikes/model-leads-hydrogen-run-2026-12-03.txt`) і спайк збереження історії з викликами
@@ -1134,8 +1134,13 @@ Design next: build model-leads · turn: session · not before: — · needs: —
   `tests/test_model_leads.py` (33), `tests/test_model_leads_app.py` (8), `tests/test_no_unasked_writes.py` (2);
   старий тест model-hydrogen перекрито тестувальником (supersede: `lead` — нова задача на hydrogen).
   Повний pytest 2578 passed, node 275 passed, ruff і mypy чисті.
-- Наступний крок: аудит overseer-а; потім три прогони `scripts/real_eval.py` на коміті (оператор Сонько),
-  викладка й смоук на walker-ревізії.
+- 2026-12-04: overseer PASS (три прогалини тестів закрито тим самим днем). Прогони `real_eval` на `054b689`: 52, 49,
+  51 — другий нижче порога; виправлено рядок плану (кінець події), `items` плану, підказку («пропоную», не
+  «записала»; «так, з 11-ї до 14-ї» — правка; кілька покупок — окремі задачі) — коміт `56dc2de`. Прогони на
+  `56dc2de`: 52, 52, 53 з 61; «перші п'ять хвилин» 15, 13, 14 з 16; `no_unasked_writes.py` — 0 у кожному.
+- 2026-12-05: запит Сонькові `~/sonko/requests/2026-12-05-mamamemory-model-leads-deploy.md` (walker-тег
+  `leads-56dc2de`, смоук, робочий, `real_eval` на викладеному коміті).
+- Наступний крок: відповідь Сонька → звіт задачі 504.
 - (старе) Наступний крок: відповідь власника в `tasks/blocked/504-model-leads-in-product.md` → `critic_rounds.py open slice
   .engine/slices/model-leads.md --key model-leads:phase2 --owner-word "<відповідь>"`, коло фази 2, холодний читач,
   `stage.py seal`, точка (a) testing.py, збірка. `done_check.py contract` червоний (немає набору product_eval) —
