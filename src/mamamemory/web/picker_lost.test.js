@@ -52,3 +52,22 @@ test("no storage (private mode, blocked) — no error, nothing said", () => {
 test("the words mama sees", () => {
   assert.equal(LOST_TEXT, "Фото не дійшло: поки була відкрита камера, телефон перезапустив застосунок. Натисніть ＋ і спробуйте ще раз.");
 });
+
+// The wiring in app.js (overseer's gap on 2a208bb): the pick is remembered before the picker opens, forgotten by
+// `upload` and by `cancel`, and a load with a pick still open says LOST_TEXT. Static: app.js runs only in a page.
+import { readFileSync } from "node:fs";
+
+const APP = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+
+test("app.js: ＋ marks the pick before it opens the picker", () => {
+  const mark = APP.indexOf('addEventListener("click", () => markPicking(pickStore, Date.now()))');
+  const open = APP.indexOf('addEventListener("click", () => field.click())');
+  assert.ok(mark > 0 && open > mark, "markPicking must be the earlier click listener of #add");
+});
+
+test("app.js: upload and cancel forget the pick; a load with an open pick says LOST_TEXT", () => {
+  const upload = APP.slice(APP.indexOf("async function upload("));
+  assert.match(upload.slice(0, 120), /clearPicking\(pickStore\)/);
+  assert.match(APP, /field\.addEventListener\("cancel", \(\) => clearPicking\(pickStore\)\)/);
+  assert.match(APP, /if \(lostOnLoad\(pickStore, Date\.now\(\)\)\) renderText\(LOST_TEXT, null\)/);
+});
