@@ -165,3 +165,9 @@ From: lesson #6687089e (parked, components-2026-12, 2026-12-03).
 done_check's done-claim gate fires on ordinary answering turns in an attended owner chat (idea lists, log readings, «я тут не працюю») while a slice waits for its external check: 10 entries on 2026-12-04 in mamamemory, none claimed work done. It should look only at turns that change code or name a unit, or ignore turns of a session that is not the board runner's.
 
 From: lesson #6a4da654 (gate, model-leads, 2026-12-04).
+
+## 2026-12-05 — The done-claim gate fires on status answers to the owner (server is up, a setting changed,
+
+The done-claim gate fires on status answers to the owner (server is up, a setting changed, nothing running, a stop reason) while a slice waits for its external check: 9 hits on 2026-12-04, none claimed a slice done. It should not treat a plain status sentence with no completion verb about work as a done-claim, or should accept a turn that names no unit and changed no code.
+
+From: lesson #6aece2e2 (gate, розмову, 2026-12-04).
