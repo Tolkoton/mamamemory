@@ -1,7 +1,7 @@
 // app.js — S3: розмова в застосунку. Показує відповіді й план, кнопку «так» під планом (і під «Створити справу?», F3) з `reply_to`
 // свого повідомлення. Поле внизу (basics-1127, J-1 v3): розпізнаний чи набраний текст, ➤ надсилає його; `send(text)` —
 // tracer з DevTools. Рядок угорі й поле з 🎤 ➤ ＋ прибито; найновіша відповідь — між ними (reveal.js).
-import { clarifyButtons, nextReplyTo, noButton, planYes, revives, sendMessage, yesButton } from "/message.js";
+import { caseButtons, clarifyButtons, nextReplyTo, noButton, planYes, revives, sendMessage, yesButton } from "/message.js";
 import { uploadFile } from "/upload.js";
 import { speak } from "/speak.js";
 import { makePlay } from "/player.js";
@@ -253,6 +253,7 @@ function show(reply) {
   if (button) targets.push({ label: "так", url: button.url, body: button.body });
   const no = noButton(reply, conversationId);
   if (no) targets.push(no);
+  for (const choice of caseButtons(reply)) targets.push(choice);
   for (const choice of clarifyButtons(reply, conversationId, () => crypto.randomUUID())) targets.push(choice);
   if (rows.length === 0) for (const choice of documentButtons(reply)) targets.push(choice);
   const elements = targets.map((target) => {

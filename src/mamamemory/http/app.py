@@ -169,6 +169,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/api/transcribe", _transcribe, methods=["POST"])
     app.add_api_route("/api/plan/confirm", _confirm, methods=["POST"])
     app.add_api_route("/api/case/confirm", _case_confirm, methods=["POST"])
+    app.add_api_route("/api/case/answer", _case_answer, methods=["POST"])
     app.add_api_route("/api/upload", _upload, methods=["POST"])
     app.add_api_route("/api/clarify", _clarify, methods=["POST"])
     app.add_api_route("/api/action/answer", _action_answer, methods=["POST"])
@@ -300,6 +301,23 @@ def _reply_kind(reply: Reply) -> str:
     if reply.choices:
         return "choices"
     return "text"
+
+
+CASE_REFUSALS = ("ні", "не треба")
+
+
+async def _case_answer(request: Request) -> dict[str, Any]:
+    """`{material_id, answer}` — «ні» під «Створити справу «X»?», «Не треба» під «У яку справу покласти?»
+    (J-3 v3 S12, S14; відгук 011): матеріал без справи, нічого не створено, другого питання немає.
+    Без моделі маршрутизації (власник 2026-12-04: «Кнопку ні треба доробити.»)."""
+    session = current_session(request)
+    body = await request.json()
+    material_id = body.get("material_id")
+    valid = isinstance(material_id, str) and CLIENT_ID.fullmatch(material_id) is not None
+    if body.get("answer") not in CASE_REFUSALS or not valid:
+        return _reply_json(Reply(cases.NOT_ACTUAL))
+    store = request.app.state.store
+    return _answer(request, lambda: cases.leave_without_case(session, material_id, store=store))
 
 
 async def _case_confirm(request: Request) -> dict[str, Any]:

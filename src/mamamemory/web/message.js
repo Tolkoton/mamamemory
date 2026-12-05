@@ -6,10 +6,20 @@ export function yesButton(reply) {
   if (reply.plan) {
     return { url: "/api/plan/confirm", body: { plan_id: reply.plan.plan_id, fingerprint: reply.plan.fingerprint } };
   }
-  if (reply.question && reply.question.kind === "case") {
+  if (reply.question && reply.question.kind === "case" && reply.text !== ASK_WHICH) {
     return { url: "/api/case/confirm", body: { material_id: reply.question.id } };
   }
   return null;
+}
+
+const ASK_WHICH = "У яку справу покласти?";
+
+/** Кнопки відмови під питаннями справ (J-3 v3 S12, S14; відгук 011): під «Створити справу «X»?» — «ні», під «У яку
+ *  справу покласти?» — «Не треба»; обидві — POST /api/case/answer: матеріал без справи, нічого не створено. */
+export function caseButtons(reply) {
+  if (!reply || !reply.question || reply.question.kind !== "case") return [];
+  const [label, answer] = reply.text === ASK_WHICH ? ["Не треба", "не треба"] : ["ні", "ні"];
+  return [{ label, url: "/api/case/answer", body: { material_id: reply.question.id, answer } }];
 }
 
 const YES_WORDS = new Set(["так", "да", "добре", "давай", "ок", "окей", "записуй", "запиши", "записуйте", "а"]);
