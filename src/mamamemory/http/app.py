@@ -148,6 +148,7 @@ def _add_routes(app: FastAPI) -> None:
     app.add_api_route("/open_questions.js", _script("open_questions.js"), methods=["GET"])
     app.add_api_route("/message.js", _script("message.js"), methods=["GET"])
     app.add_api_route("/upload.js", _script("upload.js"), methods=["GET"])
+    app.add_api_route("/picker.js", _script("picker.js"), methods=["GET"])
     app.add_api_route("/speak.js", _script("speak.js"), methods=["GET"])
     app.add_api_route("/player.js", _script("player.js"), methods=["GET"])
     app.add_api_route("/speak_button.js", _script("speak_button.js"), methods=["GET"])

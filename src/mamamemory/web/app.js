@@ -3,6 +3,7 @@
 // tracer з DevTools. Рядок угорі й поле з 🎤 ➤ ＋ прибито; найновіша відповідь — між ними (reveal.js).
 import { caseButtons, clarifyButtons, nextReplyTo, noButton, planYes, revives, sendMessage, yesButton } from "/message.js";
 import { uploadFile } from "/upload.js";
+import { LOST_TEXT, clearPicking, lostOnLoad, markPicking } from "/picker.js";
 import { speak } from "/speak.js";
 import { makePlay } from "/player.js";
 import { initialButton, onButton } from "/speak_button.js";
@@ -544,6 +545,7 @@ async function openQuestions() {
 // ------------------------------------------------------------------ фото й файли (F3 S2)
 
 async function upload(input) {
+  clearPicking(pickStore);
   const file = input.files && input.files[0];
   input.value = "";
   if (!file) return;
@@ -561,11 +563,17 @@ async function upload(input) {
   doneWaiting();
 }
 
+// Feedback 014: the phone may reload the page while the camera is open — the photo is lost; say so instead of silence.
+const pickStore = (() => { try { return window.sessionStorage; } catch { return null; } })();
 for (const [button, input] of [["add", "add-input"]]) {
   const field = document.getElementById(input);
+  // Listeners run in order: the pick is remembered before the picker opens; `upload` forgets it.
+  document.getElementById(button).addEventListener("click", () => markPicking(pickStore, Date.now()));
   document.getElementById(button).addEventListener("click", () => field.click());
   field.addEventListener("change", () => upload(field));
+  field.addEventListener("cancel", () => clearPicking(pickStore));
 }
+if (lostOnLoad(pickStore, Date.now())) renderText(LOST_TEXT, null);
 
 mic.addEventListener("click", () => dispatch({ type: "mic" }));
 // Правка з клавіатури — у стан голосу (basics-1127): ➤ надсилає поле, як воно є; Enter — новий рядок (AC-18).
