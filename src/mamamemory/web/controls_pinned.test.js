@@ -44,3 +44,12 @@ for (const state of STATES) {
     assert.doesNotMatch(dock, /id="conversation"/, "the conversation must scroll, not sit in the pinned bar");
   });
 }
+
+// The other half of feedback/001 (ba8f75c): nothing in the conversation is wider than the screen — otherwise the
+// phone zooms the page out and the pinned 🎤 ➤ ＋ slide out of view. Static: the three rules that hold the width.
+test("feedback/001: the conversation never grows wider than the screen", () => {
+  const css = PAGE.replace(/\s+/g, " ");
+  assert.match(css, /#conversation \{[^}]*min-width: 0;[^}]*overflow-wrap: anywhere;/, "long words must wrap");
+  assert.match(css, /\.card li \{[^}]*flex-wrap: wrap;/, "a task row must wrap, not widen");
+  assert.match(css, /\.card-text \{[^}]*min-width: 0;/, "the task text must be allowed to shrink");
+});
