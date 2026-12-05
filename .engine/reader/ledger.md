@@ -111,3 +111,8 @@
 - Record: tasks/done/410-cleanup-2026-12-04/report.md
 - Reason: All four questions hold. The references I could check are correct: lines, signal counts, finding ids, the commit 74f503e and how many times each finding has come back. Every item of «Що зробити» and «Готово, коли» is answered. The report asks the owner no open question, and the engine terms stay in English.
 - Request: 20261204T122058Z-76a70e (attempt 1)
+
+## 2026-12-05T02:01:49Z — 411-cleanup-2026-12-05 — READER_PASS
+- Record: tasks/done/411-cleanup-2026-12-05/report.md
+- Reason: All four questions hold. The findings and the report section it cites exist, the named commits are in HEAD's reflog with matching subjects, and the signal count matches the state file. Every item of «Що зробити» is answered: item 1 is run, item 2 is skipped on «no sharp growth», items 3–4 have nothing to remove or touch, and the full test run is not needed because nothing was removed. There are no open questions for the owner, and the engine terms stay English.
+- Request: 20261205T020124Z-038ff9 (attempt 1)
