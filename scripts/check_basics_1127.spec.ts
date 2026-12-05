@@ -121,6 +121,7 @@ async function expectBarsInView(page: Page, where: string): Promise<void> {
   expect(seen, `scrolled to ${where}`).toEqual([]);
 }
 
+// The case of feedback/001 (001-mic-pinned): 🎤 ➤ ＋ stay at the bottom in a long conversation.
 test('(a) AC-10: a long conversation — the field and 🎤 ➤ ＋ at the bottom, «Що я вмію» at the top', async ({ page }) => {
   await page.goto('/');
   await expect(mic(page)).toBeVisible();
@@ -144,6 +145,7 @@ test('(a) AC-10: a long conversation — the field and 🎤 ➤ ＋ at the botto
   }
 });
 
+// The case of feedback/004 (004-keyboard-edit): the recognised text is corrected from the keyboard and sent.
 test('(b) AC-11, AC-13, AC-14: 🎤, 🎤 again ends it; the recognised text is corrected in the field and sent', async ({ page }) => {
   await page.goto('/');
   let recognise: () => void = () => undefined;
@@ -170,6 +172,7 @@ test('(b) AC-11, AC-13, AC-14: 🎤, 🎤 again ends it; the recognised text is 
   await shot(page, 'b2-corrected-and-answered');
 });
 
+// The case of feedback/004 (004-keyboard-edit): a phrase typed without the voice is sent.
 test('(c) AC-15: a phrase typed in an empty field is sent by ➤ and answered like a spoken one', async ({ page }) => {
   await page.goto('/');
   await expect(send(page)).toBeDisabled(); // ➤ grey while the field is empty
@@ -180,6 +183,7 @@ test('(c) AC-15: a phrase typed in an empty field is sent by ➤ and answered li
   await shot(page, 'c-typed-and-answered');
 });
 
+// The case of feedback/003 (003-male-voice): 🔊 reads in the male voice Charon.
 test('(d) AC-12: 🔊 reads in the voice Charon', async ({ page }) => {
   await page.goto('/');
   await type(page, 'які в мене задачі?');
