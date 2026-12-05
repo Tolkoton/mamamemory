@@ -1,4 +1,5 @@
-"""Smoke of feedback 011 (task 201, J-3 v3 S12–S13) on a deployed revision (walker, Google emulator).
+"""Smoke of .engine/feedback/011-folder-question-no-exit.md (feedback/011, task 201, J-3 v3 S12–S13)
+on a deployed revision (walker, Google emulator).
 
     WALKER_TOKEN=... SHA7=<sha7> uv run python scripts/smoke_case_no.py \
         https://<tag>---mamamemory-walker-....run.app | tee .engine/artifacts/smoke/case-no-<date>.txt

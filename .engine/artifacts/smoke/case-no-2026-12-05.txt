@@ -1,0 +1,8 @@
+PASS 1. /message.js serves the «ні» button
+[＋ PDF] → 'Створити справу «Garantieschein Powerbank Anker ca9fd1»?' question={'kind': 'case', 'id': 'af42710a7a4b4d3e98305a1a8cde54fb', 'fingerprint': None}
+PASS 2. «Створити справу «…»?» after ＋
+[ні] → 'Гаразд, лишила без справи.' question=None
+PASS 3. «ні» leaves it without a case, no question
+PASS 4. reopening the app asks nothing about this file
+PASS 5. a second «ні» is not actual
+SMOKE PASSED f8ca58c
