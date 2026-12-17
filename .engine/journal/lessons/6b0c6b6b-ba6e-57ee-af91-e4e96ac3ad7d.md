@@ -17,3 +17,14 @@
 - 2026-12-04 | gate | розмову | done-claim .engine/done: the turn's message: «Добре, що застосунок відкрився: о 23:08 він працює.» claims done and names no slice, while model-leads wait for their external check — name the slice and  #2be2a043
 - 2026-12-04 | gate | розмову | done-claim .engine/done: the turn's message: «Сонько поставив налаштування, щоб сервер не засинав. Тепер один примірник застосунку завжди працює. Сервер відповів за 0,7 с замість 9.» claims done and n #b5cefaf9
 - 2026-12-04 | gate | розмову | done-claim .engine/done: the turn's message: «Код при цьому не мінявся: нова версія mamamemory-00078 — це лише нове налаштування, і зараз працює вона.» claims done and names no slice, while model-lead #ad10faf2
+- 2026-12-05 | parked | test-gap-a-committed-test-of-the-app-js-wiring-static-parse-or-headle-36384a0b | test-gap-a-committed-test-of-the-app-js-wiring-static-parse-or-headle-36384a0b: Брак тесту (overseer): A committed test of the app.js wiring (static parse or headless browser): clicking ＋ writes the p #11ac2cbe
+- 2026-12-05 | parked | test-gap-a-test-that-a-dismissed-picker-with-no-cancel-event-followed-1ccf65ca | test-gap-a-test-that-a-dismissed-picker-with-no-cancel-event-followed-1ccf65ca: Брак тесту (overseer): A test that a dismissed picker with no 'cancel' event, followed by a reload within 15 minutes, do #c7c88a85
+- 2026-12-05 | resolved:engine | Overseer flags the same gap again and again in mamamemory: app.js wiring (DOM events, listener order, render on load) has no committed client-level test — 4 of 5 candidates on 2026-12-05. A shared hea #11ac2cbe
+- 2026-12-05 | resolved:discard | discard #fac1bcae
+- 2026-12-05 | resolved:discard | discard #f79d4225
+- 2026-12-05 | resolved:discard | discard #8c90d3dc
+- 2026-12-05 | resolved:discard | discard #c7c88a85
+- 2026-12-05 | parked | test-gap-a-committed-test-static-css-check-or-headless-browser-at-360-35a264cc | test-gap-a-committed-test-static-css-check-or-headless-browser-at-360-35a264cc: Брак тесту (overseer): A committed test (static CSS check or headless browser at 360px width) that nothing in no.convers #b10578e1
+- 2026-12-05 | resolved:discard | discard #b10578e1
+- 2026-12-06 | gate | model-leads | done-claim .engine/done: the turn's message: «**Як працює додаток.** Мама говорить або пише на телефоні, і запит іде на сервер. Сервер передає фразу в «розмову». Там модель Gemini сама вирішує, що зро #17a6da1d
+- 2026-12-06 | gate | model-leads | done-claim .engine/done: the turn's message: «/ Перевірка на реальних фразах мами (працює окремо, не в додатку) / 1 850 /» claims done and names no slice, while model-leads wait for their external che #4e794341

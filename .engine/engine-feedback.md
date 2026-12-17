@@ -171,3 +171,9 @@ From: lesson #6a4da654 (gate, model-leads, 2026-12-04).
 The done-claim gate fires on status answers to the owner (server is up, a setting changed, nothing running, a stop reason) while a slice waits for its external check: 9 hits on 2026-12-04, none claimed a slice done. It should not treat a plain status sentence with no completion verb about work as a done-claim, or should accept a turn that names no unit and changed no code.
 
 From: lesson #6aece2e2 (gate, розмову, 2026-12-04).
+
+## 2026-12-05 — Overseer flags the same gap again and again in mamamemory: app.js wiring (DOM events, list
+
+Overseer flags the same gap again and again in mamamemory: app.js wiring (DOM events, listener order, render on load) has no committed client-level test — 4 of 5 candidates on 2026-12-05. A shared headless harness for web/app.js (Playwright over page.route, like /tmp/pk/run.cjs) would close the class instead of one gap per fix.
+
+From: lesson #11ac2cbe (parked, test-gap-a-committed-test-of-the-app-js-wiring-static-parse-or-headle-36384a0b, 2026-12-05).
