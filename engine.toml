@@ -1,0 +1,21 @@
+# Підключено до engine (/home/lao/clean-engine-live) командою board setup, 2026-12-18.
+[trello]
+board = "https://trello.com/b/m91w17Je/mamamemory"
+modules = []
+# appCreator.id, яким Trello позначає дії, зроблені ключем engine. Усе інше на дошці — дії власника.
+agent_app = "69c657235efabe0a1e3b15fa"
+
+[git]
+main  = "unattended/work"   # головна гілка: board done у неї не відправляє, лише board merge після відповіді власника
+small = "small"   # спільна гілка для карток без slice
+
+[run]
+wait = 60
+limit_wait = 900
+session_minutes = 90
+review_minutes = 7
+allow  = []   # команди проєкту, дозволені сесії runner-а: наприклад "uv run *", "npm test *"
+deny   = []   # заборони понад сталі
+fences = []   # файли-огорожі: налаштування linter-а, type checker-а
+
+# Перевірок [[check]] ще немає: board done відмовлятиме, доки перша картка проєкту їх не додасть.

@@ -1,7 +1,3 @@
-<!-- >>> engine: the engine's standing rules — this block is maintained by engine.py; write project text below the end marker -->
-@.claude/engine-rules.md
-<!-- <<< engine -->
-
 @AGENTS.md
 @.engine/rules.md
 
@@ -17,3 +13,8 @@
   generated code, vendored copies): add them to `.claude/hooks/protect-paths.sh`.
 - Anything domain-specific every session should know by default goes here, briefly.
   Detail that is rarely needed goes in `docs/` and is read on demand.
+
+- Задачі проєкту живуть на дошці Trello; посилання на неї — в `engine.toml`.
+- Команди — з кореня проєкту: `python3 -m board --help`.
+- Сесія з власником нічого не будує: кладе картки (`board add`) і править їх за його словами (`board edit`).
+- Тестів і вигаданих сервісів (fake, mock, stub) не пиши, навіть якщо картка просить: про такий пункт скажи при здачі в `--note`.
