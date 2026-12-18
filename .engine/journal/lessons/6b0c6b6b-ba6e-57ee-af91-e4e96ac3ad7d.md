@@ -28,3 +28,5 @@
 - 2026-12-05 | resolved:discard | discard #b10578e1
 - 2026-12-06 | gate | model-leads | done-claim .engine/done: the turn's message: «**Як працює додаток.** Мама говорить або пише на телефоні, і запит іде на сервер. Сервер передає фразу в «розмову». Там модель Gemini сама вирішує, що зро #17a6da1d
 - 2026-12-06 | gate | model-leads | done-claim .engine/done: the turn's message: «/ Перевірка на реальних фразах мами (працює окремо, не в додатку) / 1 850 /» claims done and names no slice, while model-leads wait for their external che #4e794341
+- 2026-12-17 | gate | model-leads | done-claim .engine/done: the turn's message: «- **Готові до запуску** два наступні workflow (архітектура; картки з потрійною перевіркою) і сценарій переходу на новий engine. Пробний прогін сценарію по #35960f25
+- 2026-12-18 | gate | model-leads | done-claim .engine/done: the turn's message: «- **Архітектура:** головний архітектор обірвався вчора на розділі 7 з 10 через ліміт використання. Я прочитав готові розділи — 13 модулів, кожен із «що ро #33c6f8cf
