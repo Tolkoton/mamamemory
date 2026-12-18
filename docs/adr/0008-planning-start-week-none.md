@@ -1,5 +1,7 @@
 # ADR-0008: `planning.start` бере `week: bool | None = None` (поправка до Seam add-or-plan)
 
+Superseded 2026-12-17: проєкт переписано з нуля, чинне — `docs/architecture.md`.
+
 Статус: прийнято 2026-11-07 (архітектор, двобічні двері; власникові — як інформація). Відступ від
 `.engine/slices/add-or-plan.md` § Seam і § Decisions (with WHY) Q2.
 
