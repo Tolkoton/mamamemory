@@ -15,7 +15,7 @@ limit_wait = 900
 session_minutes = 90
 review_minutes = 7
 allow  = []   # команди проєкту, дозволені сесії runner-а: наприклад "uv run *", "npm test *"
-deny   = []   # заборони понад сталі
+deny   = ["Read(./evals/**)", "Read(./samples/**)"]   # заборони понад сталі: справжні фрази (evals/) і файли власника (samples/) читає лише процес `uv run mm`, не сесія
 fences = []   # файли-огорожі: налаштування linter-а, type checker-а
 
 # Перевірок [[check]] ще немає: board done відмовлятиме, доки перша картка проєкту їх не додасть.
