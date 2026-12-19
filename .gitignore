@@ -31,4 +31,7 @@ playwright-report/
 
 # Eval dataset (F8 eval-cases): cases from real traces stay on this machine, out of git
 evals/local/
+
+# Files for real runs of reading photos and documents: the owner's own files from the working app, out of git
+samples/
 .cache/
