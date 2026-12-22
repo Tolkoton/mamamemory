@@ -10,34 +10,56 @@
 docs/journeys/interference.md; «Нехай буде скасувати, і якщо 10 хвилин не відповідає, то теж скасувати
 автоматично.» [власник, 2026-11-23]; «Ні має бути кнопкою» [власник, 2026-12-04]. Основа — `_on_plan` і `confirm`
 у `src/mamamemory/lead.py`, `normal` у `src/mamamemory/matching.py` гілки `backup/before-rewrite-2026-12-17`.
-Питання про папку для внесеного (`live` = `m:…`) і серії видалень — інші картки.
+Серії видалень — інша картка.
+
+Питання про папку для внесеного (`live` = `m:{id матеріалу}`, картка 18а): docs/architecture.md — 3.2 (абзац
+«Питання про папку для внесеного»: не гасне за 10 хвилин і від нової фрази, кнопки діють, доки `state=pending`),
+4.5 п. 5, 4.8 п. 1, 3, 9.3 Є-21 і Є-22; docs/essence.md — E-50, E-51, E-52; docs/journeys/J-3-pokazaty-dokument.md
+(кроки 10–11, S12–S14); «Ні має бути кнопкою… має бути ще можливість не додавати» [власник, 2026-12-04]; основа —
+`confirm_case`, `decline_case`, `leave_without_case` у `src/mamamemory/cases/__init__.py` гілки
+`backup/before-rewrite-2026-12-17`. «Так» → `apply.place`; кнопка «Ні», «Не треба» чи сказане «ні» під «У яку папку
+покласти?» → без папки, «Гаразд, лишив без папки.»; сказане «ні» під «Створити папку «…»?» → «У яку папку
+покласти?»; інша фраза йде моделі, питання лишається.
 """
 
+import dataclasses
 import re
 from datetime import UTC, datetime
 from typing import Any
 
 from mamamemory.base import texts
+from mamamemory.folders import notes
 from mamamemory.gate import apply
 from mamamemory.gate.questions import (
     ACTIONS,
+    CREATE,
     DECLINED,
     DONE,
     ENDED,
+    MATERIAL,
     NO,
     NOTE_DECLINED,
+    NOTE_MATERIAL,
     NOTE_NOT_YES,
     NOTE_PRESSED,
     NOTE_SAID_YES,
+    PENDING,
     QUESTIONS,
     REPLACED,
     SHOWN,
+    SKIP,
     TALKS,
+    WHICH,
     WRITING,
     YES,
+    close_talk,
     effective,
     end,
     item,
+    material,
+    material_item,
+    material_text,
+    remind,
     settle,
     step_text,
 )
@@ -73,16 +95,31 @@ def word(said: str) -> str | None:
 def live_question(account: Account, talk: str) -> str | None:
     """Id живого питання-документа розмови (`talks/{talk}.live`), якщо воно є."""
     live = (account.get(f"{TALKS}/{talk}") or {}).get("live")
-    if not isinstance(live, str) or not live or live.startswith("m:"):
+    if not isinstance(live, str) or not live or live.startswith(MATERIAL):
         return None
     return live
+
+
+def live_material(account: Account, talk: str) -> str | None:
+    """Id матеріалу, чиє питання про папку — живе питання розмови (`talks/{talk}.live` = `m:{id}`), якщо є."""
+    live = (account.get(f"{TALKS}/{talk}") or {}).get("live")
+    if not isinstance(live, str) or not live.startswith(MATERIAL) or len(live) == len(MATERIAL):
+        return None
+    return live[len(MATERIAL) :]
 
 
 def said(account: Account, talk: str, text: str, turn: str) -> dict[str, Any] | None:
     """Фраза `text` перед моделлю. Під живим питанням (`shown`, не старше 10 хвилин): слово згоди — як натиск
     `yes`, слово відмови — як `no`, перепитування — те саме питання ще раз з `shown_at` = зараз; тоді відповідь
     ходу `{items, live}`, моделі не кличуть. Будь-яка інша фраза — питання `replaced`, нічого не записано, None:
-    фраза йде моделі. Немає живого питання — None."""
+    фраза йде моделі. Немає живого питання — None. Живе питання про папку для внесеного (`m:…`) приймає ті самі
+    слова (`_on_material`), а іншої фрази не гасить — вона йде моделі."""
+    material_id = live_material(account, talk)
+    if material_id is not None:
+        kind = word(text)
+        if kind is None:
+            return None
+        return _on_material(account, talk, turn, material_id, kind, NOTE_SAID_YES, said=True)
     question_id = live_question(account, talk)
     if question_id is None:
         return None
@@ -104,7 +141,12 @@ def press(account: Account, talk: str, item_id: str, action: str, turn: str) -> 
     """Натиск `action` (`yes` чи `no`) на питання `item_id` розмови `talk` → відповідь ходу `{items, live}`.
     «Так» на питання в стані `shown` пише (`apply`); «Ні» на нього — `declined`, «Добре, нічого не змінюю.»; на
     вже `writing` чи `done` — той самий підсумок без запису; на `declined`, `replaced`, `expired` — «Питання вже
-    не діє.». Питання, старше 10 хвилин, спершу стає `expired`."""
+    не діє.». Питання, старше 10 хвилин, спершу стає `expired`. Питання `m:{id матеріалу}` приймає ще й `skip`
+    і не прив'язане до розмови: його показують і при відкритті нової (`_on_material`)."""
+    if item_id.startswith(MATERIAL):
+        if action not in (YES["id"], NO["id"], SKIP["id"]):
+            raise NotYet(action)
+        return _on_material(account, talk, turn, item_id[len(MATERIAL) :], action, NOTE_PRESSED, said=False)
     if action not in (YES["id"], NO["id"]):
         raise NotYet(action)
     question = account.get(f"{QUESTIONS}/{item_id}")
@@ -119,6 +161,40 @@ def press(account: Account, talk: str, item_id: str, action: str, turn: str) -> 
             return _answer(account, talk, [apply.apply(account, item_id, NOTE_PRESSED)])
         return _decline(account, talk, turn, item_id, question)
     return _answer(account, talk, [apply.summary(question, item_id)])
+
+
+def _on_material(
+    account: Account, talk: str, turn: str, material_id: str, act: str, note: str, *, said: bool
+) -> dict[str, Any]:
+    """Дія `act` (`yes`, `no`, `skip`, `repeat`) на питання про папку матеріалу `material_id`: «так» під
+    «Створити папку «…»?» — `apply.place`, «Поклав у «…».»; «так» під «У яку папку покласти?» чи «повтори» — те
+    саме питання; сказане «ні» під «Створити папку «…»?» — `asked=which` і «У яку папку покласти?» з «Не треба»;
+    кнопка «Ні», «Не треба» чи сказане «ні» під «У яку папку покласти?» — `unplaced`, «Гаразд, лишив без
+    папки.». Матеріал уже покладений — «так» дає той самий підсумок без запису; `unplaced`, `new` чи немає —
+    «Питання вже не діє.»."""
+    question_id = MATERIAL + material_id
+    found = material(account, material_id)
+    if found is None or found.state != PENDING:
+        shown = apply.place(account, talk, material_id, note) if found is not None and act == YES["id"] else None
+        return _answer(account, talk, [_text(turn, shown or texts.NOT_VALID.text)])
+    asked = material_item(found)
+    if act == "repeat" or (act == YES["id"] and found.asked == WHICH):
+        return _answer(account, talk, [asked])
+    if act == YES["id"]:
+        shown = apply.place(account, talk, material_id, note)
+        done = item(question_id, DONE, material_text(found), [])
+        return _answer(account, talk, [done, _text(turn, shown or texts.NOT_VALID.text)])
+    if act == NO["id"] and said and found.asked == CREATE:
+        if not notes.ask_which(account, material_id):
+            return _answer(account, talk, [_text(turn, texts.NOT_VALID.text)])
+        which = dataclasses.replace(found, asked=WHICH)
+        remind(account, talk, NOTE_MATERIAL.format(text=texts.ASK_WHICH.text, material=material_id))
+        return _answer(account, talk, [material_item(which)])
+    if not notes.unplace(account, material_id):
+        return _answer(account, talk, [_text(turn, texts.NOT_VALID.text)])
+    close_talk(account, talk, question_id, NOTE_DECLINED)
+    left = item(question_id, DECLINED, material_text(found), [])
+    return _answer(account, talk, [left, _text(turn, texts.LEFT_UNPLACED.text)])
 
 
 def _decline(account: Account, talk: str, turn: str, question_id: str, question: dict[str, Any]) -> dict[str, Any]:

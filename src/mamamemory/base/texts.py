@@ -106,6 +106,29 @@ FOLDER_CREATE = Text(
     "architecture 2.6, 4.5 («Де тримається згода»); essence E-50; «система питає, а потім створює сама» "
     "[власник, 2026-10-23]",
 )
+
+# Питання про папку для внесеного (E-50, E-51, E-52; architecture 3.2, 4.1 крок 3, 4.5 п. 5–6; картка 18а)
+_J3 = (
+    "docs/journeys/J-3-pokazaty-dokument.md кроки 10–11, {state}, «справа» → «папка»; architecture 4.5 п. 5, "
+    "9.3 Є-21 («723. Так.» [власник, 2026-11-07]); «Ні має бути кнопкою… має бути ще можливість не додавати» "
+    "[власник, 2026-12-04]; " + _TY
+)
+ASK_WHICH = Text("У яку папку покласти?", "essence E-51; " + _J3.format(state="S14"))
+SKIP = Text("Не треба", "essence E-51; " + _J3.format(state="S14"))
+PLACED = Text(
+    "Поклав у «{name}».",
+    "essence E-50 («Поклала в «<назва>».») у чоловічому роді; «система питає, а потім створює сама» "
+    "[власник, 2026-10-23]; " + _J3.format(state="S12, крок 10b"),
+)
+LEFT_UNPLACED = Text("Гаразд, лишив без папки.", "essence E-51; " + _J3.format(state="S13"))
+_WAITING = (
+    "essence E-52 («Ще N питань чекають.»), architecture 4.1 крок 3, 9.3 Є-22 («723. Так.» [власник, 2026-11-07]); "
+    "форма числа — `_waiting` у `src/mamamemory/assistant.py` гілки `backup/before-rewrite-2026-12-17`"
+)
+WAITING_ONE = Text("Ще {n} питання чекає.", _WAITING)
+WAITING_FEW = Text("Ще {n} питання чекають.", _WAITING)
+WAITING_MANY = Text("Ще {n} питань чекають.", _WAITING)
+
 YES = Text("Так", "essence E-17, E-20; architecture 2.6; «Ні має бути кнопкою» [власник, 2026-12-04]")
 NO = Text("Ні", "essence E-20; architecture 2.6; «Ні має бути кнопкою» [власник, 2026-12-04]")
 DECLINED = Text(

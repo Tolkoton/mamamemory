@@ -6,7 +6,9 @@
 «Журнал», «Час»), 2.11 (виклик моделі 15 с, хід 30 с), 3.2 (`talks/{talk}.zone`, поля ходу); docs/essence.md —
 E-13, уроки 2–4; основа — `_loop`, `_cut`, `_shown`, сталі `MAX_STEPS`, `TOOL_RESULT_CHARS` у
 `src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`. Інструмент, що повертає `question`, — питання
-Згоди через `gate/questions.py` (картка 16; абзац під таблицею slice 3, 2.6, 3.2 `talks/{talk}.live`). Примітки
+Згоди через `gate/questions.py` (картка 16; абзац під таблицею slice 3, 2.6, 3.2 `talks/{talk}.live`); `question`
+з `material` — питання про папку для внесеного, той самий конструктор (картка 18а; 3.2 абзац «Питання про папку
+для внесеного»). Примітки
 застосунку (`talks/{talk}.notes`) — перед фразою рядками `[примітка]`, як `turn` старого `lead.py` (картка 17; 2.7,
 3.2, 4.8 п. 6).
 
@@ -43,7 +45,7 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
     said = "".join(f"[{note}]\n" for note in take_notes(ctx.account, ctx.talk)) + said
     contents.append(types.Content(role="user", parts=[types.Part(text=said)]))
     record["contents"].append(history.said(said))
-    live: str | None = None
+    live = _kept(ctx.account, ctx.talk)
     for _ in range(MAX_STEPS):
         response = _step(ctx, contents, system, record)
         model = response.candidates[0].content if response.candidates else None
@@ -71,7 +73,8 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
             record["tools"].append(name)
             result = _run_tool(ctx, name, dict(call.args or {}))
             if isinstance(result.get("question"), dict):
-                result, live = _ask(ctx, result["question"])
+                result, asked = _ask(ctx, result["question"])
+                live = asked or live
             results.append(history.cut(result, TOOL_RESULT_CHARS))
         answer = gemini.answers(calls, results)
         contents.append(answer)
@@ -94,6 +97,12 @@ def take_notes(account: Account, talk: str) -> list[str]:
 
     account.change(f"{TALKS}/{talk}", take)
     return taken
+
+
+def _kept(account: Account, talk: str) -> str | None:
+    """Живе питання розмови, яке фраза моделі не гасить, — питання про папку для внесеного (`m:…`, 3.2)."""
+    live = (account.get(f"{TALKS}/{talk}") or {}).get("live")
+    return live if isinstance(live, str) and live.startswith(questions.MATERIAL) else None
 
 
 def _step(
@@ -135,10 +144,20 @@ def _run_tool(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
         return {"error": f"{type(error).__name__}: {error}"}
 
 
-def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str]:
-    """Опис питання від інструмента (поки — `folder_create`, картка 16) → питання Згоди: `build` пише його й
-    живе питання розмови, елемент іде в `items` ходу, моделі — лише що людині показано. Повертає й id питання —
-    `live` відповіді ходу."""
+def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Опис питання від інструмента → питання Згоди, елемент іде в `items` ходу, моделі — лише що людині
+    показано. `{"material": id}` (нотатка чи перекладання в нову назву, картка 18а) — `ask_material`: елемент
+    `m:{id}` з самого матеріалу, без документа `questions`, моделі — ще й id матеріалу; інакше (`folder_create`,
+    картка 16) — `build` пише документ питання. Повертає й id живого питання — `live` відповіді ходу (None —
+    живим питання не стало)."""
+    if "material" in question:
+        material_id = str(question.get("material") or "")
+        asked = questions.ask_material(ctx.account, ctx.talk, material_id)
+        if asked is None:
+            return {"error": "немає такого матеріалу"}, None
+        ctx.items.append(asked)
+        live = str(asked["id"]) if asked.get("state") == "live" else None
+        return {"shown_to_user": asked["text"], "material": material_id}, live
     title = str(question.get("title") or "")
     text = texts.FOLDER_CREATE.text.format(name=title)
     step = {

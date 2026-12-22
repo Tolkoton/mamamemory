@@ -7,7 +7,9 @@
 «3 не зберігати контекст» [власник, 2026-11-19] — одна розмова на одне відкриття; «А» [власник, 2026-12-04] — id
 ходу від телефона. Хід `press` (картка 16) — 2.6, 2.7 (натиск — теж хід), 3.2 (`kind` ходу `press`). Хід `say`
 перед моделлю питає Згоду (картка 17) — 2.7 («перед моделлю дивиться, чи фраза — точне слово згоди чи відмови під
-живим питанням»).
+живим питанням»). Хід `open` показує питання про папку для внесеного (картка 18а) — 4.1 (крок 3), 3.2 (абзац
+«Питання про папку для внесеного», `talks.live`), 9.3 Є-22; docs/essence.md — E-52; число — `_waiting` у
+`src/mamamemory/assistant.py` гілки `backup/before-rewrite-2026-12-17`; `press` приймає й id `m:…`.
 
 Не робить: моделі сам не кличе (її хід дає `talk/loop.py`), у Google не ходить, `zone` розмови не пише,
 `lead/…` не читає й не пише.
@@ -20,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from mamamemory.base import clock, config, log, texts
-from mamamemory.gate import consent
+from mamamemory.gate import consent, questions
 from mamamemory.store.account import Account
 
 TALKS = "talks"
@@ -145,23 +147,43 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
 
 
 def open_talk(account: Account, talk: str, turn: str) -> dict[str, Any]:
-    """Хід `open`: уперше — підказка (і запис `settings/guide_shown`), далі — порожня розмова; без моделі й
-    без Google."""
+    """Хід `open`: уперше — підказка (і запис `settings/guide_shown`); після неї — найновіше за `created`
+    питання про папку для внесеного (`m:…`, живе питання розмови), а якщо таких більше — у його тексті новим рядком
+    «Ще N питань чекають.» (N — решта); моделі — примітка з id матеріалу. Без моделі й без Google."""
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
         if account.get(GUIDE_SHOWN) is None:
             items.append(guide_item())
             account.set(GUIDE_SHOWN, {"shown": clock.utc_now()})
-        return {"items": items, "live": None}
+        live = None
+        pending = questions.waiting(account)
+        asked = questions.ask_material(account, talk, pending[0].material_id) if pending else None
+        if asked is not None and asked.get("state") == "live":
+            rest = len(pending) - 1
+            text = str(asked["text"]) + (f"\n{waiting_text(rest)}" if rest else "")
+            items.append({**asked, "text": text, "speech": text})
+            live = str(asked["id"])
+            note = questions.NOTE_MATERIAL.format(text=asked["text"], material=pending[0].material_id)
+            questions.remind(account, talk, note)
+        return {"items": items, "live": live}
 
     return run_turn(account, talk, turn, "open", work)
+
+
+def waiting_text(n: int) -> str:
+    """«Ще N питань чекають.» з формою числа (старий `_waiting`)."""
+    if n % 10 == 1 and n % 100 != 11:
+        return texts.WAITING_ONE.text.format(n=n)
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return texts.WAITING_FEW.text.format(n=n)
+    return texts.WAITING_MANY.text.format(n=n)
 
 
 def press(account: Account, talk: str, turn: str, item: str, action: str) -> dict[str, Any]:
     """Хід `press` (`{talk, turn, item, action}`, картка 16): натиск кнопки питання — до Згоди
     (`gate/consent.py`), без моделі; повтор з тим самим id ходу — збережена відповідь."""
-    check_id(item, "item")
+    check_id(item.removeprefix(questions.MATERIAL), "item")
     check_id(action, "action")
 
     def work(record: dict[str, Any]) -> dict[str, Any]:

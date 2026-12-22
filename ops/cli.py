@@ -562,8 +562,21 @@ def _open(args: argparse.Namespace) -> int:
     print(f"розмова: {talk}; хід: {turn_id}")
     items = answer.get("items") or []
     for item in items:
-        first = str(item.get("text", "")).split("\n", 1)[0]
-        print(f"елемент: kind {item.get('kind')}; state {item.get('state')}; перший рядок «{first}»")
+        lines = str(item.get("text", "")).split("\n")
+        item_id = str(item.get("id") or "")
+        if item_id.startswith(questions.MATERIAL):
+            # питання про папку для внесеного: назву папки друкує лише з міткою запуску (2.13 «Вивід `mm`»)
+            labeled = _unlabeled_material(account, item_id.removeprefix(questions.MATERIAL)) is None
+            shown = (
+                " / ".join(lines)
+                if labeled
+                else f"(папка без мітки запуску; {len(lines[0])} знаків) / " + (" / ".join(lines[1:]))
+            )
+            actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
+            print(f"елемент: id {item_id}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
+            print(f"  текст: {shown}")
+            continue
+        print(f"елемент: kind {item.get('kind')}; state {item.get('state')}; перший рядок «{lines[0]}»")
     if not items:
         print("елементів немає: порожня розмова")
     print(f"live: {answer.get('live')}")
@@ -587,8 +600,12 @@ def _say(args: argparse.Namespace) -> int:
         account = Account(found[0])
         phrase = " ".join(args.phrase)
         live = consent.live_question(account, talk) if turn.ID.fullmatch(talk) else None
-        if live is not None and consent.word(phrase) == questions.YES["id"]:
-            refused = _unlabeled(account.get(f"{questions.QUESTIONS}/{live}"))
+        live_material = consent.live_material(account, talk) if turn.ID.fullmatch(talk) else None
+        if (live is not None or live_material is not None) and consent.word(phrase) == questions.YES["id"]:
+            if live_material is not None:
+                refused = _unlabeled_material(account, live_material)
+            else:
+                refused = _unlabeled(account.get(f"{questions.QUESTIONS}/{live}"))
             if refused:
                 print(f"відмова: слово згоди під живим питанням, {refused}, нічого не надіслано")
                 return 1
@@ -657,6 +674,20 @@ def _unlabeled(question: Mapping[str, Any] | None) -> str | None:
     return None
 
 
+def _unlabeled_material(account: Account, material_id: str | None) -> str | None:
+    """Причина відмови «так» на питання `m:…`: матеріалу немає або назва папки, про яку він питає
+    (`pending_case`; для вже покладеного — назва його папки), не починається міткою запуску; None — з міткою."""
+    found = questions.material(account, material_id or "")
+    if found is None:
+        return "такого матеріалу немає"
+    name = found.pending_case
+    if name is None and found.case_id and "/" not in found.case_id:
+        name = str((account.get(f"cases/{found.case_id}") or {}).get("name") or "")
+    if not name or LABEL.match(name) is None:
+        return "назва папки без мітки запуску"
+    return None
+
+
 def _notes_given(account: Account, talk: str, turn_id: str) -> list[str]:
     """Примітки застосунку, які дістала модель у цьому ході: рядки `[…]` на початку збереженої фрази ходу
     (`talks/{talk}/turns/{turn}.contents[0]`, dev-акаунт власника)."""
@@ -710,7 +741,7 @@ def _press(args: argparse.Namespace) -> int:
     кожен рядок питання (назва в `steps[].ops[]`) починається міткою запуску, інакше відмова (код 1, нічого не
     надіслано). Друкує, скільки хвилин минуло від `shown_at` (картка 17), елементи відповіді, `live`, секунди й
     рядок журналу (без id акаунта)."""
-    talk = args.talk
+    talk = args.talk or _new_id("press")
     turn_id = args.turn or _new_id("press")
     print(f"розмова: {talk}; хід: {turn_id}; питання: {args.item}; дія: {args.action}")
     try:
@@ -719,9 +750,10 @@ def _press(args: argparse.Namespace) -> int:
             print(f"відмова: {found}")
             return 1
         account = Account(found[0])
+        material_id = args.item.removeprefix(questions.MATERIAL) if args.item.startswith(questions.MATERIAL) else None
         question = account.get(f"{questions.QUESTIONS}/{args.item}") if turn.ID.fullmatch(args.item) else None
         if args.action == "yes":
-            refused = _unlabeled(question)
+            refused = _unlabeled_material(account, material_id) if material_id else _unlabeled(question)
             if refused:
                 print(f"відмова: {refused}, нічого не надіслано")
                 return 1
@@ -746,7 +778,7 @@ def _press(args: argparse.Namespace) -> int:
         _print_log(logged)
         return 1
     except consent.NotYet:
-        print("відмова: цієї дії Згода не приймає (лише yes і no)")
+        print("відмова: цієї дії Згода не приймає (yes і no; для m:… — ще skip)")
         _print_log(logged)
         return 1
     except config.ConfigRefused as refused:
@@ -959,9 +991,13 @@ def main() -> None:
         help="хід press для акаунта власника в dev-базі: натиск кнопки питання; yes — лише коли кожен рядок питання "
         "з міткою запуску",
     )
-    press_command.add_argument("item", metavar="П", help="id питання з виводу mm say")
-    press_command.add_argument("action", metavar="ДІЯ", help="yes чи no")
-    press_command.add_argument("--talk", metavar="Т", required=True, help="id розмови, у якій показано питання")
+    press_command.add_argument("item", metavar="П", help="id питання з виводу mm say чи mm open (і m:…)")
+    press_command.add_argument("action", metavar="ДІЯ", help="yes чи no; для m:… — ще skip")
+    press_command.add_argument(
+        "--talk",
+        metavar="Т",
+        help="id розмови, у якій показано питання; без нього — нова розмова (питання m:… до розмови не прив'язане)",
+    )
     press_command.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
     press_command.set_defaults(run=_press)
     args = parser.parse_args()

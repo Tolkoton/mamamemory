@@ -12,6 +12,12 @@ docs/essence.md — E-18, E-19, уроки 14–16; «якщо 10 хвилин �
 [власник, 2026-11-23]. Тексти приміток — сталі `NOTE_NOT_YES`, `NOTE_DECLINED`, `NOTE_SAID_YES`, `NOTE_PRESSED` у
 `src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17` дослівно, лише «план» → «питання».
 
+Питання про папку для внесеного (картка 18а): docs/architecture.md — 3.2 (абзац «Питання про папку для
+внесеного»: окремого документа немає, стан у самому матеріалі — `state=pending`, `pending_case`, `asked`; елемент
+`m:{id матеріалу}`; `talks.live` — останнє показане питання будь-якого виду), 3.1 («Терпимість»: `asked=which` — «У
+яку папку покласти?» з «Не треба»), 4.5 п. 5–6, 9.3 Є-21; docs/essence.md — E-50, E-51; основа — `_question` у
+`src/mamamemory/cases/__init__.py` гілки `backup/before-rewrite-2026-12-17`.
+
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
 
@@ -21,7 +27,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from mamamemory.base import config, texts
-from mamamemory.store.account import Account
+from mamamemory.store.account import MATERIALS, Account, Material, read_material
 
 QUESTIONS = "questions"
 TALKS = "talks"
@@ -51,6 +57,19 @@ WRITING_VERB = "Записую…"
 YES: dict[str, Any] = {"id": "yes", "label": texts.YES.text, "verb": WRITING_VERB}
 NO: dict[str, Any] = {"id": "no", "label": texts.NO.text}
 ACTIONS: tuple[dict[str, Any], ...] = (YES, NO)
+SKIP: dict[str, Any] = {"id": "skip", "label": texts.SKIP.text}
+"""«Не треба» під «У яку папку покласти?» — вихід питання, як `no`, без дієслова."""
+
+MATERIAL = "m:"
+"""Префікс id питання про папку для внесеного: `m:{id матеріалу}` (3.2)."""
+PENDING = "pending"
+CREATE = "create"
+WHICH = "which"
+NOTE_MATERIAL = (
+    "Застосунок: людині показано питання «{text}» про матеріал {material}; назве папку — поклади матеріал туди "
+    "через material_move."
+)
+"""Примітка моделі, коли питання про внесене показала не вона (сказане «ні», відкриття): з id матеріалу."""
 
 
 class NoWayOut(ValueError):
@@ -72,7 +91,7 @@ def build(
     if not steps:
         raise ValueError("питання без кроків")
     before = (account.get(f"{TALKS}/{talk}") or {}).get("live")
-    if isinstance(before, str) and before and not before.startswith("m:") and settle(account, before) is not None:
+    if isinstance(before, str) and before and not before.startswith(MATERIAL) and settle(account, before) is not None:
         end(account, before, REPLACED, NOTE_NOT_YES)
     question_id = secrets.token_hex(16)
     now = datetime.now(UTC)
@@ -101,6 +120,72 @@ def build(
 def item(question_id: str, state: str, text: str, actions: list[dict[str, Any]]) -> dict[str, Any]:
     """Елемент питання у відповіді ходу (форма «Хід і відповідь»)."""
     return {"id": question_id, "kind": "question", "state": state, "text": text, "actions": actions, "speech": text}
+
+
+def material(account: Account, material_id: str) -> Material | None:
+    """Матеріал за id (None — немає чи id не сегмент шляху)."""
+    if not material_id or "/" in material_id:
+        return None
+    data = account.get(f"{MATERIALS}/{material_id}")
+    return read_material(material_id, data) if data is not None else None
+
+
+def material_text(found: Material) -> str:
+    """Текст питання матеріалу за `asked` (старий `_question`): `which` — «У яку папку покласти?», інакше —
+    «Створити папку «…»?» з `pending_case`."""
+    if found.asked == WHICH:
+        return texts.ASK_WHICH.text
+    return texts.FOLDER_CREATE.text.format(name=found.pending_case or "")
+
+
+def material_item(found: Material) -> dict[str, Any]:
+    """Елемент `m:{id}`: `pending` з `asked=create` — «Так» і «Ні», з `asked=which` — «Не треба»; матеріал не
+    `pending` — `state=done` без дій."""
+    question_id = MATERIAL + found.material_id
+    if found.state != PENDING:
+        return item(question_id, DONE, material_text(found), [])
+    actions = [dict(SKIP)] if found.asked == WHICH else [dict(action) for action in ACTIONS]
+    return item(question_id, "live", material_text(found), actions)
+
+
+def ask_material(account: Account, talk: str, material_id: str) -> dict[str, Any] | None:
+    """Показати питання про папку для внесеного: елемент `m:{id}` (`material_item`); матеріал `pending` — він
+    стає живим питанням розмови (`talks/{talk}.live`), а попереднє живе питання-документ — `replaced`. Документа
+    `questions` не пише. Матеріалу немає — None."""
+    found = material(account, material_id)
+    if found is None:
+        return None
+    shown = material_item(found)
+    if found.state != PENDING:
+        return shown
+    before = (account.get(f"{TALKS}/{talk}") or {}).get("live")
+    if isinstance(before, str) and before and not before.startswith(MATERIAL) and settle(account, before) is not None:
+        end(account, before, REPLACED, NOTE_NOT_YES)
+
+    def live(current: dict[str, Any] | None) -> dict[str, Any]:
+        return {**(current or {}), "live": shown["id"]}
+
+    account.change(f"{TALKS}/{talk}", live)
+    return shown
+
+
+def waiting(account: Account) -> list[Material]:
+    """Матеріали, що чекають відповіді про папку (`state=pending`), найновіші спершу (старий `pending`)."""
+    found = [read_material(material_id, data) for material_id, data in account.list(MATERIALS)]
+    return sorted((m for m in found if m.state == PENDING), key=lambda m: m.created, reverse=True)
+
+
+def remind(account: Account, talk: str, note: str) -> None:
+    """Дописати `note` у `talks/{talk}.notes`, не чіпаючи `live`: модель дістане її на початку свого ходу."""
+    if not talk:
+        return
+
+    def add(current: dict[str, Any] | None) -> dict[str, Any]:
+        current = dict(current or {})
+        current["notes"] = [*(current.get("notes") or []), note]
+        return current
+
+    account.change(f"{TALKS}/{talk}", add)
 
 
 def step_text(question: dict[str, Any]) -> str:

@@ -10,25 +10,34 @@
 `writing`, пише; питання вже `writing` чи `done` — той самий підсумок без запису. Поки що єдиний вид рядка —
 `folder_create` (картка 16); id папки — від id питання, тож повторне «так» після мертвого `writing` папки не
 двоїть.
+
+Питання про папку для внесеного (картка 18а; 3.2 абзац «Питання про папку для внесеного», 4.5 п. 5, старий
+`confirm_case`): «так» → `folders/create.py` у транзакції матеріалу кладе його в наявну чи нову папку
+`c-{id матеріалу}`, тоді опис папки (`folders/notes.py`) і «Поклав у «…».»; повторне «так» на вже покладений — той
+самий підсумок без запису.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from mamamemory.folders import create
+from mamamemory.base import config, texts
+from mamamemory.folders import create, notes
 from mamamemory.gate.questions import (
     DONE,
+    MATERIAL,
     QUESTIONS,
     SHOWN,
     WRITING,
     close_talk,
     effective,
     item,
+    material,
     step_text,
 )
 from mamamemory.store.account import Account
 
 FOLDER_CREATE = "folder_create"
+MATERIAL_PLACE = "material_place"
 
 
 def apply(account: Account, question_id: str, note: str) -> dict[str, Any]:
@@ -65,6 +74,23 @@ def apply(account: Account, question_id: str, note: str) -> dict[str, Any]:
     written = "; ".join(f"{op.get('op')} «{op.get('title')}»" for op in ops)
     close_talk(account, str(taken.get("talk") or ""), question_id, note.format(written))
     return summary(done, question_id)
+
+
+def place(account: Account, talk: str, material_id: str, note: str) -> str | None:
+    """«Так» на «Створити папку «…»?» матеріалу: «Поклав у «…».» (і той самий текст на вже покладений, без
+    запису); None — матеріал не `pending` з `asked=create` і не покладений. Лише виклик, що поклав, пише опис
+    папки (до `CALL_TIMEOUT_S`) і лишає моделі `note` (`NOTE_SAID_YES` чи `NOTE_PRESSED`), знявши живе питання."""
+    now = datetime.now(UTC)
+    case, took = create.place(account, material_id, now)
+    if case is None:
+        return None
+    if took:
+        placed = material(account, material_id)
+        if placed is not None:
+            deadline = now + timedelta(seconds=config.load().call_timeout_s)
+            notes.refresh(account, case, [placed], deadline)
+        close_talk(account, talk, MATERIAL + material_id, note.format(f"{MATERIAL_PLACE} «{case.name}»"))
+    return texts.PLACED.text.format(name=case.name)
 
 
 def summary(question: dict[str, Any], question_id: str) -> dict[str, Any]:
