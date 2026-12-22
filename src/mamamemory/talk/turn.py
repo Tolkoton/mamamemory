@@ -5,9 +5,11 @@
 `talk`», 3.1 (`settings/guide_shown`), 3.2 (таблиця нових колекцій, «Мертвий хід», абзац про зміст ходів), 4.1
 (крок 3), 4.9 (пункт 1); docs/essence.md — E-16, урок 2 (два ходи водночас), урок 26 (повтор того самого id);
 «3 не зберігати контекст» [власник, 2026-11-19] — одна розмова на одне відкриття; «А» [власник, 2026-12-04] — id
-ходу від телефона. Хід `press` (картка 16) — 2.6, 2.7 (натиск — теж хід), 3.2 (`kind` ходу `press`).
+ходу від телефона. Хід `press` (картка 16) — 2.6, 2.7 (натиск — теж хід), 3.2 (`kind` ходу `press`). Хід `say`
+перед моделлю питає Згоду (картка 17) — 2.7 («перед моделлю дивиться, чи фраза — точне слово згоди чи відмови під
+живим питанням»).
 
-Не робить: моделі не кличе (це цикл розмови пізніших карток), у Google не ходить, `zone` розмови не пише,
+Не робить: моделі сам не кличе (її хід дає `talk/loop.py`), у Google не ходить, `zone` розмови не пише,
 `lead/…` не читає й не пише.
 """
 
@@ -163,9 +165,22 @@ def press(account: Account, talk: str, turn: str, item: str, action: str) -> dic
     check_id(action, "action")
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
-        return consent.press(account, talk, item, action)
+        return consent.press(account, talk, item, action, turn)
 
     return run_turn(account, talk, turn, "press", work)
+
+
+def say(account: Account, talk: str, turn: str, text: str, model: Work) -> dict[str, Any]:
+    """Хід `say` (картки 13, 17): спершу Згода (`consent.said`) — точне слово згоди, відмови чи перепитування під
+    живим питанням цієї розмови стає ходом Згоди без моделі; інакше (живе питання тоді `replaced`) — `model`."""
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        answered = consent.said(account, talk, text, turn)
+        if answered is not None:
+            return answered
+        return model(record)
+
+    return run_turn(account, talk, turn, "say", work)
 
 
 def guide_item() -> dict[str, Any]:

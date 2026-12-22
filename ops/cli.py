@@ -7,7 +7,7 @@
 `mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»; `mm model ask` і `mm model read` — 2.4
 «Справжній запуск», картка 12; `mm open` і `--talk`, `--turn` у `mm call` — 2.7, 2.11 «Справжній запуск»,
 картка 09; `mm say` — 2.7 «Справжній запуск», картка 13; `mm press` — 2.6 «Справжній запуск», 2.13 «Запобіжник
-міток», картка 16).
+міток», картка 16; `no`, слово згоди в `mm say`, примітки моделі й хвилини від показу — картка 17).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -585,15 +585,23 @@ def _say(args: argparse.Namespace) -> int:
             print(f"відмова: {found}")
             return 1
         account = Account(found[0])
+        phrase = " ".join(args.phrase)
+        live = consent.live_question(account, talk) if turn.ID.fullmatch(talk) else None
+        if live is not None and consent.word(phrase) == questions.YES["id"]:
+            refused = _unlabeled(account.get(f"{questions.QUESTIONS}/{live}"))
+            if refused:
+                print(f"відмова: слово згоди під живим питанням, {refused}, нічого не надіслано")
+                return 1
         limits = app.deadlines(config.load())
         started = datetime.now(UTC)
         captured = io.StringIO()
         try:
             with contextlib.redirect_stdout(captured):
-                answer = loop.say(account, talk, turn_id, " ".join(args.phrase), limits.call_s, limits.turn_s)
+                answer = loop.say(account, talk, turn_id, phrase, limits.call_s, limits.turn_s)
         finally:
             seconds = (datetime.now(UTC) - started).total_seconds()
             logged = _parse_log(captured.getvalue())
+        notes = _notes_given(account, talk, turn_id)
     except turn.Busy:
         print("ще записую (busy)")
         return 1
@@ -614,7 +622,12 @@ def _say(args: argparse.Namespace) -> int:
     stored = any(line.get("event") == "turn" and line.get("stored") for line in logged)
     if stored:
         print("зі збереженої, моделі не кликали")
+    elif not any(line.get("event") == "turn" and line.get("calls") for line in logged):
+        print("моделі не кликали: хід Згоди")
     _print_turn(logged)
+    print(f"приміток, які дістала модель: {len(notes)}")
+    for note in notes:
+        print(f"  примітка: {note}")
     for item in answer.get("items") or []:
         text = str(item.get("text", "")).replace("\n", " / ")
         actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
@@ -627,12 +640,42 @@ def _say(args: argparse.Namespace) -> int:
 
 LABEL = re.compile(r"mm[0-9a-f]{6}")
 """Мітка запуску на початку назви — `mm` і 6 знаків hex (2.13 «Запобіжник міток», картка 24)."""
+NOTE_LINE = re.compile(r"\[(.*)\]")
+
+
+def _unlabeled(question: Mapping[str, Any] | None) -> str | None:
+    """Причина відмови «так»: питання немає або хоч один його рядок (назва в `steps[].ops[]`) не починається
+    міткою запуску; None — кожен рядок з міткою."""
+    if question is None:
+        return "такого питання немає"
+    titles = [str(op.get("title") or "") for step in question.get("steps") or [] for op in step.get("ops") or []]
+    unlabeled = sum(1 for title in titles if LABEL.match(title) is None)
+    if not titles or unlabeled:
+        return f"рядків без мітки запуску {unlabeled} з {len(titles)}"
+    return None
+
+
+def _notes_given(account: Account, talk: str, turn_id: str) -> list[str]:
+    """Примітки застосунку, які дістала модель у цьому ході: рядки `[…]` на початку збереженої фрази ходу
+    (`talks/{talk}/turns/{turn}.contents[0]`, dev-акаунт власника)."""
+    record = account.get(f"{turn.TALKS}/{talk}/{turn.TURNS}/{turn_id}") or {}
+    contents = record.get("contents") or []
+    parts = (contents[0].get("parts") or []) if contents and isinstance(contents[0], dict) else []
+    text = str(parts[0].get("text") or "") if parts and isinstance(parts[0], dict) else ""
+    notes = []
+    for line in text.split("\n")[:-1]:
+        matched = NOTE_LINE.fullmatch(line)
+        if matched is None:
+            break
+        notes.append(matched.group(1))
+    return notes
 
 
 def _press(args: argparse.Namespace) -> int:
     """Хід `press` для акаунта власника в dev-базі — та сама функція, що в `POST /api/press`. `yes` — лише коли
     кожен рядок питання (назва в `steps[].ops[]`) починається міткою запуску, інакше відмова (код 1, нічого не
-    надіслано). Друкує елементи відповіді, `live`, секунди й рядок журналу (без id акаунта)."""
+    надіслано). Друкує, скільки хвилин минуло від `shown_at` (картка 17), елементи відповіді, `live`, секунди й
+    рядок журналу (без id акаунта)."""
     talk = args.talk
     turn_id = args.turn or _new_id("press")
     print(f"розмова: {talk}; хід: {turn_id}; питання: {args.item}; дія: {args.action}")
@@ -642,18 +685,14 @@ def _press(args: argparse.Namespace) -> int:
             print(f"відмова: {found}")
             return 1
         account = Account(found[0])
+        question = account.get(f"{questions.QUESTIONS}/{args.item}") if turn.ID.fullmatch(args.item) else None
         if args.action == "yes":
-            question = account.get(f"{questions.QUESTIONS}/{args.item}") if turn.ID.fullmatch(args.item) else None
-            if question is None:
-                print("відмова: такого питання немає, нічого не надіслано")
+            refused = _unlabeled(question)
+            if refused:
+                print(f"відмова: {refused}, нічого не надіслано")
                 return 1
-            titles = [
-                str(op.get("title") or "") for step in question.get("steps") or [] for op in step.get("ops") or []
-            ]
-            unlabeled = sum(1 for title in titles if LABEL.match(title) is None)
-            if not titles or unlabeled:
-                print(f"відмова: рядків без мітки запуску {unlabeled} з {len(titles)}, нічого не надіслано")
-                return 1
+        minutes = questions.minutes_since_shown(question, datetime.now(UTC)) if question else None
+        print("хвилин від shown_at: " + ("—" if minutes is None else f"{minutes:.1f}"))
         started = datetime.now(UTC)
         captured = io.StringIO()
         try:
@@ -673,7 +712,7 @@ def _press(args: argparse.Namespace) -> int:
         _print_log(logged)
         return 1
     except consent.NotYet:
-        print("відмова: цієї дії Згода ще не приймає")
+        print("відмова: цієї дії Згода не приймає (лише yes і no)")
         _print_log(logged)
         return 1
     except config.ConfigRefused as refused:
@@ -887,7 +926,7 @@ def main() -> None:
         "з міткою запуску",
     )
     press_command.add_argument("item", metavar="П", help="id питання з виводу mm say")
-    press_command.add_argument("action", metavar="ДІЯ", help="yes")
+    press_command.add_argument("action", metavar="ДІЯ", help="yes чи no")
     press_command.add_argument("--talk", metavar="Т", required=True, help="id розмови, у якій показано питання")
     press_command.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
     press_command.set_defaults(run=_press)

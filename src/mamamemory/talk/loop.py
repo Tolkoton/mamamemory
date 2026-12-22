@@ -6,7 +6,9 @@
 «Журнал», «Час»), 2.11 (виклик моделі 15 с, хід 30 с), 3.2 (`talks/{talk}.zone`, поля ходу); docs/essence.md —
 E-13, уроки 2–4; основа — `_loop`, `_cut`, `_shown`, сталі `MAX_STEPS`, `TOOL_RESULT_CHARS` у
 `src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`. Інструмент, що повертає `question`, — питання
-Згоди через `gate/questions.py` (картка 16; абзац під таблицею slice 3, 2.6, 3.2 `talks/{talk}.live`).
+Згоди через `gate/questions.py` (картка 16; абзац під таблицею slice 3, 2.6, 3.2 `talks/{talk}.live`). Примітки
+застосунку (`talks/{talk}.notes`) — перед фразою рядками `[примітка]`, як `turn` старого `lead.py` (картка 17; 2.7,
+3.2, 4.8 п. 6).
 
 Виклики кроку виконуються по одному (паралельних викликів моделі немає — урок 2), відповіді йдуть одним `Content`
 (урок 4). Виняток інструмента чи невідома назва — `{"error": "…"}` моделі; збій для мами (`errors.Failure`)
@@ -26,7 +28,8 @@ from mamamemory.models import gemini
 from mamamemory.models.gemini import Ctx
 from mamamemory.store.account import Account
 from mamamemory.talk import history, instruction, tools
-from mamamemory.talk.turn import TALKS, run_turn
+from mamamemory.talk.turn import TALKS
+from mamamemory.talk.turn import say as turn_say
 
 MAX_STEPS = 8
 TOOL_RESULT_CHARS = 20_000
@@ -37,6 +40,7 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
     моделі, назви викликаних у ньому інструментів) і `tools`."""
     system = instruction.build(ctx)
     contents = history.history(ctx.account, ctx.talk)
+    said = "".join(f"[{note}]\n" for note in take_notes(ctx.account, ctx.talk)) + said
     contents.append(types.Content(role="user", parts=[types.Part(text=said)]))
     record["contents"].append(history.said(said))
     live: str | None = None
@@ -73,6 +77,23 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
         contents.append(answer)
         record["contents"].append(history.answered(answer))
     raise ModelFailed(f"{MAX_STEPS} кроків без тексту")
+
+
+def take_notes(account: Account, talk: str) -> list[str]:
+    """Примітки застосунку, що чекають наступного ходу моделі (`talks/{talk}.notes`): забирає й чистить однією
+    транзакцією (2.7, 3.2, 4.8 п. 6)."""
+    taken: list[str] = []
+
+    def take(current: dict[str, Any] | None) -> dict[str, Any] | None:
+        taken.clear()
+        notes = (current or {}).get("notes") or []
+        if current is None or not notes:
+            return None
+        taken.extend(str(note) for note in notes)
+        return {**current, "notes": []}
+
+    account.change(f"{TALKS}/{talk}", take)
+    return taken
 
 
 def _step(
@@ -132,8 +153,8 @@ def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str]:
 
 
 def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: int) -> dict[str, Any]:
-    """Хід `say`: `run_turn(…, "say", …)`; пояс — `talks/{talk}.zone`, якщо є, інакше `clock.DEFAULT_ZONE`;
-    `call_s` і `turn_s` — дедлайни виклику моделі й ходу від Сервера."""
+    """Хід `say`: `turn.say` — спершу Згода, тоді, якщо фраза не її, модель; пояс — `talks/{talk}.zone`, якщо
+    є, інакше `clock.DEFAULT_ZONE`; `call_s` і `turn_s` — дедлайни виклику моделі й ходу від Сервера."""
     turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
@@ -149,4 +170,4 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
         )
         return run(ctx, text, record)
 
-    return run_turn(account, talk, turn, "say", work)
+    return turn_say(account, talk, turn, text, work)
