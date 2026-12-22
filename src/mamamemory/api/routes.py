@@ -1,5 +1,6 @@
 """Запити сторінок: `GET /`, `/manifest.webmanifest`, `/static/{name}`, `/privacy`; вхід і вихід —
-`GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`.
+`GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`; хід відкриття — `GET /api/open`
+(картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -16,12 +17,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 from mamamemory.base import log
 from mamamemory.base.config import Settings
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
+from mamamemory.talk import turn
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 WEB_STATIC = WEB / "static"
@@ -118,6 +120,22 @@ def logout(request: Request) -> Response:
 @router.get("/auth/signed-out")
 def signed_out() -> Response:
     return HTMLResponse(pages.signed_out_page(), headers=pages.HEADERS)
+
+
+@router.get("/api/open")
+def open_talk(request: Request) -> Response:
+    """Хід `open` для акаунта сесії: `{items, live}`; інший хід цієї розмови ще йде — 409 і `{"busy": true}`;
+    id розмови чи ходу не той — 400 без тіла."""
+    claims: session.SessionClaims = request.state.session
+    params = request.query_params
+    try:
+        answer = turn.open_talk(Account(claims.sub), params.get("talk") or "", params.get("turn") or "")
+    except turn.BadId as bad:
+        log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
+        return Response(status_code=400)
+    except turn.Busy:
+        return JSONResponse({"busy": True}, status_code=409)
+    return JSONResponse(answer)
 
 
 @router.get("/manifest.webmanifest")

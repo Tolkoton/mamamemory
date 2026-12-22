@@ -5,7 +5,8 @@
 «Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01–08
 (`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»; `mm signin probe` і
 `mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»; `mm model ask` і `mm model read` — 2.4
-«Справжній запуск», картка 12).
+«Справжній запуск», картка 12; `mm open` і `--talk`, `--turn` у `mm call` — 2.7, 2.11 «Справжній запуск»,
+картка 09).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -38,6 +39,7 @@ from mamamemory.base import clock, config, errors, texts
 from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
+from mamamemory.talk import turn
 from ops import probes, smoke
 from ops.inspect import inspect
 
@@ -377,15 +379,20 @@ def _with_server_log(call: Callable[[], smoke.Answer]) -> tuple[smoke.Answer, li
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured):
         answer = call()
+    return answer, _parse_log(captured.getvalue())
+
+
+def _parse_log(text: str) -> list[dict[str, Any]]:
+    """Рядки журналу (JSON-об'єкти) з перехопленого stdout."""
     lines: list[dict[str, Any]] = []
-    for raw in captured.getvalue().splitlines():
+    for raw in text.splitlines():
         try:
             record = json.loads(raw)
         except ValueError:
             continue
         if isinstance(record, dict):
             lines.append(record)
-    return answer, lines
+    return lines
 
 
 def _set_cookie_value(answer: smoke.Answer, name: str) -> str | None:
@@ -508,17 +515,94 @@ def _email(google: Mapping[str, Any]) -> str | None:
     return email if isinstance(email, str) and email else None
 
 
+def _new_id(prefix: str) -> str:
+    """Новий випадковий id розмови чи ходу (`[A-Za-z0-9_-]{1,64}`)."""
+    return f"{prefix}-{secrets.token_urlsafe(12)}"
+
+
+def _print_log(lines: list[dict[str, Any]]) -> None:
+    """Рядки журналу сервера без id акаунта (2.13 «Вивід `mm`»)."""
+    for line in lines:
+        shown = {key: ("…" if key == "account" else value) for key, value in line.items()}
+        print("журнал: " + json.dumps(shown, ensure_ascii=False, default=str))
+
+
+def _open(args: argparse.Namespace) -> int:
+    """Хід `open` нової розмови для акаунта власника в dev-базі — та сама функція, що в `GET /api/open`; друкує
+    вид, стан і перший рядок кожного елемента, `live`, секунди й рядок журналу `turn` (без id акаунта)."""
+    talk, turn_id = _new_id("open"), _new_id("open")
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        account = Account(found[0])
+        started = datetime.now(UTC)
+        captured = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(captured):
+                answer = turn.open_talk(account, talk, turn_id)
+        finally:
+            seconds = (datetime.now(UTC) - started).total_seconds()
+            logged = _parse_log(captured.getvalue())
+    except turn.Busy:
+        print("ще записую (busy)")
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    print(f"розмова: {talk}; хід: {turn_id}")
+    items = answer.get("items") or []
+    for item in items:
+        first = str(item.get("text", "")).split("\n", 1)[0]
+        print(f"елемент: kind {item.get('kind')}; state {item.get('state')}; перший рядок «{first}»")
+    if not items:
+        print("елементів немає: порожня розмова")
+    print(f"live: {answer.get('live')}")
+    print(f"секунди: {seconds:.2f}")
+    _print_log(logged)
+    return 0
+
+
+def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str, Any]:
+    """Id розмови й ходу (`--talk`, `--turn`, без них — нові випадкові): у GET — параметрами запиту, у POST —
+    полями тіла (якщо тіло — JSON-об'єкт або його немає)."""
+    talk = args.talk or _new_id("call")
+    turn_id = args.turn or _new_id("call")
+    print(f"розмова: {talk}; хід: {turn_id}")
+    if args.method.upper() == "GET":
+        parts = urllib.parse.urlsplit(path)
+        query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+        query = [(key, value) for key, value in query if key not in ("talk", "turn")]
+        query += [("talk", talk), ("turn", turn_id)]
+        return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query))), body
+    if body is None:
+        body = {}
+    if isinstance(body, dict):
+        body = {**body, "talk": talk, "turn": turn_id}
+    return path, body
+
+
 def _call(args: argparse.Namespace) -> int:
     """Справжній сервер у цьому процесі й один справжній HTTP-запит без переходу за 302; з `--signed` — з cookie
-    акаунта власника. Код 0 — сервер відповів будь-яким кодом."""
-    body = None
+    акаунта власника. Id розмови й ходу — з `--talk` і `--turn` або нові. Код 0 — сервер відповів будь-яким
+    кодом. Рядки журналу сервера друкуються без id акаунта."""
+    parsed: Any = None
     if args.body is not None:
         try:
-            json.loads(args.body)
+            parsed = json.loads(args.body)
         except ValueError:
             print("ТІЛО не JSON")
             return 1
-        body = args.body.encode("utf-8")
+    path, parsed = _with_turn_ids(args, args.path, parsed)
+    body = None if parsed is None else json.dumps(parsed, ensure_ascii=False).encode("utf-8")
     cookie = None
     try:
         if args.signed:
@@ -530,7 +614,8 @@ def _call(args: argparse.Namespace) -> int:
             cookie = session.issue_session(sub, email, datetime.now(UTC))
             print("cookie: акаунт власника в dev-базі (значення не друкується)")
         with smoke.local_server() as base_url:
-            answer = smoke.fetch(base_url, args.method.upper(), args.path, body=body, cookie=cookie)
+            request = functools.partial(smoke.fetch, base_url, args.method.upper(), path, body=body, cookie=cookie)
+            answer, logged = _with_server_log(request)
     except config.ConfigRefused as refused:
         print(f"відмова: {refused}")
         return 1
@@ -553,6 +638,7 @@ def _call(args: argparse.Namespace) -> int:
         print(f"Set-Cookie: {name.strip()}; {'; '.join(attributes)}")
     print("тіло:")
     print(answer.body.decode("utf-8", errors="replace"))
+    _print_log(logged)
     return 0
 
 
@@ -629,7 +715,14 @@ def main() -> None:
     call.add_argument("path", metavar="ШЛЯХ")
     call.add_argument("body", metavar="ТІЛО", nargs="?", help="JSON")
     call.add_argument("--signed", action="store_true", help="з cookie акаунта власника в dev-базі")
+    call.add_argument("--talk", metavar="Т", help="id розмови; без нього — новий випадковий")
+    call.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
     call.set_defaults(run=_call)
+    open_command = commands.add_parser(
+        "open",
+        help="хід open нової розмови для акаунта власника в dev-базі: вид, стан, перший рядок, live, секунди",
+    )
+    open_command.set_defaults(run=_open)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

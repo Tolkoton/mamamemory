@@ -22,6 +22,11 @@ DEFAULT_MODEL_TALK = "gemini-4-hydrogen"
 DEFAULT_MODEL_HEAR = "gemini-3.8-flash"
 DEFAULT_MODEL_READ = "gemini-3.5-flash-lite"
 DEFAULT_VOICE = "Charon"
+TALK_KEEP_DAYS = 30
+"""Скільки днів після ходу лежать розмова й хід (`expire_at` під TTL): число агента — власник днів не називав
+(docs/architecture.md 3.2, 9.3 Є-6); легко змінити."""
+LOCAL_REVISION = "local"
+"""Ревізія поза Cloud Run: `K_REVISION` ставить лише Cloud Run."""
 
 _REQUIRED = (
     "GCP_PROJECT",
@@ -60,6 +65,7 @@ class Settings:
     model_hear: str
     model_read: str
     voice: str
+    revision: str
 
 
 def prod_bucket(gcp_project: str) -> str:
@@ -91,6 +97,7 @@ def load(environ: Mapping[str, str] = os.environ) -> Settings:
         model_hear=environ.get("MODEL_HEAR") or DEFAULT_MODEL_HEAR,
         model_read=environ.get("MODEL_READ") or DEFAULT_MODEL_READ,
         voice=environ.get("VOICE") or DEFAULT_VOICE,
+        revision=environ.get("K_REVISION") or LOCAL_REVISION,
     )
     _check(settings, environ.get("K_SERVICE", ""))
     return settings

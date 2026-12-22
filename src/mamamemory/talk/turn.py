@@ -1,0 +1,199 @@
+"""Хід з id від телефона: перший запит виконує, повтор з тим самим id віддає збережену відповідь; два ходи однієї
+розмови водночас не йдуть; відкриття розмови — хід `open` без моделі й без Google.
+
+Джерело: docs/architecture.md — «Спільні домовленості» («Хід і відповідь», «Журнал», «Час»), 2.7 «Розмова —
+`talk`», 3.1 (`settings/guide_shown`), 3.2 (таблиця нових колекцій, «Мертвий хід», абзац про зміст ходів), 4.1
+(крок 3), 4.9 (пункт 1); docs/essence.md — E-16, урок 2 (два ходи водночас), урок 26 (повтор того самого id);
+«3 не зберігати контекст» [власник, 2026-11-19] — одна розмова на одне відкриття; «А» [власник, 2026-12-04] — id
+ходу від телефона.
+
+Не робить: моделі не кличе (це цикл розмови пізніших карток), у Google не ходить, `zone` розмови не пише,
+`lead/…` не читає й не пише.
+"""
+
+import re
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from mamamemory.base import clock, config, log, texts
+from mamamemory.store.account import Account
+
+TALKS = "talks"
+TURNS = "turns"
+GUIDE_SHOWN = "settings/guide_shown"
+ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+DEAD_AFTER_EXTRA_S = 5
+"""`busy` і `running`, старші за `REQUEST_TIMEOUT_S` + 5 с, — мертвий хід (3.2)."""
+
+RUNNING = "running"
+DONE = "done"
+FAILED = "failed"
+
+Work = Callable[[], dict[str, Any]]
+"""Складає відповідь ходу `{items, live}`."""
+
+
+class BadId(ValueError):
+    """Id розмови чи ходу не `[A-Za-z0-9_-]{1,64}`."""
+
+
+class Busy(Exception):
+    """Іде інший хід цієї розмови, молодший за `REQUEST_TIMEOUT_S` + 5 с: «ще записую» — HTTP 409 і
+    `{"busy": true}`."""
+
+
+def check_id(value: str | None, what: str) -> str:
+    if value is None or ID.fullmatch(value) is None:
+        raise BadId(what)
+    return value
+
+
+def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> dict[str, Any]:
+    """Хід `talks/{talk}/turns/{turn}`: `done` → збережена `response` без нового виконання; інакше — позначка
+    зайнятості транзакцією на `talks/{talk}`, `work`, збереження відповіді й зняття позначки. Збій — хід `failed`
+    з видом помилки, позначку знято, помилка йде вгору."""
+    check_id(talk, "talk")
+    check_id(turn, "turn")
+    settings = config.load()
+    talk_path = f"{TALKS}/{talk}"
+    turn_path = f"{talk_path}/{TURNS}/{turn}"
+    base = {"account": account.sub, "talk": talk, "turn": turn, "kind": kind}
+
+    stored = account.get(turn_path)
+    if stored is not None and stored.get("state") == DONE:
+        return _replay(base, stored)
+
+    started = time.monotonic()
+    now = datetime.now(UTC)
+    at = now.isoformat()
+    dead_after = timedelta(seconds=settings.request_timeout_s + DEAD_AFTER_EXTRA_S)
+    expire_at = now + timedelta(days=config.TALK_KEEP_DAYS)
+    refused: list[bool] = []
+
+    def take(current: dict[str, Any] | None) -> dict[str, Any] | None:
+        refused.clear()
+        if current is None:
+            current = {"opened_at": at, "live": None, "busy": None, "notes": []}
+        busy = current.get("busy")
+        if isinstance(busy, dict) and _young(busy.get("at"), now, dead_after):
+            refused.append(True)
+            return None
+        return {**current, "busy": {"turn": turn, "at": at}, "expire_at": expire_at}
+
+    account.change(talk_path, take)
+    if refused:
+        log.event("turn", **base, revision=settings.revision, busy=True)
+        raise Busy(talk)
+
+    # Попередній запит цього ходу міг закінчитись між першим читанням і позначкою: тоді він уже `done`.
+    stored = account.get(turn_path)
+    if stored is not None and stored.get("state") == DONE:
+        _release(account, talk_path, turn, at)
+        return _replay(base, stored)
+
+    record: dict[str, Any] = {
+        "kind": kind,
+        "state": RUNNING,
+        "at": at,
+        "contents": [],
+        "response": None,
+        "calls": [],
+        "tools": [],
+        "seconds": None,
+        "error": None,
+        "revision": settings.revision,
+        "expire_at": expire_at,
+    }
+    account.set(turn_path, record)
+    try:
+        response = work()
+    except Exception as error:
+        seconds = round(time.monotonic() - started, 3)
+        account.set(turn_path, {**record, "state": FAILED, "seconds": seconds, "error": type(error).__name__})
+        _release(account, talk_path, turn, at)
+        log.event(
+            "turn",
+            **base,
+            revision=settings.revision,
+            seconds=seconds,
+            calls=[],
+            tools=[],
+            items=[],
+            error=type(error).__name__,
+        )
+        raise
+    seconds = round(time.monotonic() - started, 3)
+    # спершу `done`, тоді зняти позначку: хто візьме позначку після, побачить збережену відповідь
+    account.set(turn_path, {**record, "state": DONE, "response": response, "seconds": seconds})
+    _release(account, talk_path, turn, at)
+    log.event(
+        "turn",
+        **base,
+        revision=settings.revision,
+        seconds=seconds,
+        calls=record["calls"],
+        tools=record["tools"],
+        items=_kinds(response),
+        error=None,
+    )
+    return response
+
+
+def open_talk(account: Account, talk: str, turn: str) -> dict[str, Any]:
+    """Хід `open`: уперше — підказка (і запис `settings/guide_shown`), далі — порожня розмова; без моделі й
+    без Google."""
+
+    def work() -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        if account.get(GUIDE_SHOWN) is None:
+            guide = texts.GUIDE.text
+            items.append(
+                {"id": "guide", "kind": "guide", "state": "live", "text": guide, "actions": [], "speech": guide}
+            )
+            account.set(GUIDE_SHOWN, {"shown": clock.utc_now()})
+        return {"items": items, "live": None}
+
+    return run_turn(account, talk, turn, "open", work)
+
+
+def _replay(base: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
+    response: dict[str, Any] = stored.get("response") or {}
+    log.event(
+        "turn",
+        **base,
+        revision=stored.get("revision"),
+        seconds=stored.get("seconds"),
+        calls=stored.get("calls") or [],
+        tools=stored.get("tools") or [],
+        items=_kinds(response),
+        error=stored.get("error"),
+        stored=True,
+    )
+    return response
+
+
+def _release(account: Account, talk_path: str, turn: str, at: str) -> None:
+    """Знімає позначку зайнятості, лише якщо вона досі цього запиту."""
+
+    def release(current: dict[str, Any] | None) -> dict[str, Any] | None:
+        if current is None or current.get("busy") != {"turn": turn, "at": at}:
+            return None
+        return {**current, "busy": None}
+
+    account.change(talk_path, release)
+
+
+def _young(value: Any, now: datetime, dead_after: timedelta) -> bool:
+    try:
+        since = datetime.fromisoformat(str(value))
+    except ValueError:
+        return False
+    if since.tzinfo is None:
+        since = since.replace(tzinfo=UTC)
+    return now - since < dead_after
+
+
+def _kinds(response: dict[str, Any]) -> list[str]:
+    return [str(item.get("kind")) for item in response.get("items") or [] if isinstance(item, dict)]
