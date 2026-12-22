@@ -660,7 +660,11 @@ def _say(args: argparse.Namespace) -> int:
     for line in _tool_answers(account, talk, turn_id):
         print(line)
     used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
-    _print_items(answer.get("items") or [], model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)))
+    _print_items(
+        answer.get("items") or [],
+        model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)),
+        quotes_masked="propose_changes" in used,
+    )
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
     return 0
@@ -888,10 +892,20 @@ def _document_shown(text: str) -> str:
     return f"{_folder_shown(folder)} · {day}" if folder else _folder_shown(text)
 
 
-def _print_items(items: list[Any], model_text_hidden: bool) -> None:
+QUOTED = re.compile(r"«([^«»]*)»")
+
+
+def _quotes_shown(text: str) -> str:
+    """Назви в лапках «…»: з міткою запуску — як є, інша — «(назва без мітки)». Так рядок «У цей час уже є «…».»
+    пропозиції (і текст моделі після неї) не несе назв записів власника без мітки (картка 26, «Вивід `mm`»)."""
+    return QUOTED.sub(lambda found: found.group(0) if LABEL.match(found.group(1)) else "«(назва без мітки)»", text)
+
+
+def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool = False) -> None:
     """Елементи відповіді: id, вид, стан, дії й текст; рядки картки чи вибору — `_row_shown` (з відбитком рядків, щоб
     звірити ту саму картку з різних запусків), документ — `_document_shown`, адреса й тип; текст моделі після
-    `FILE_TOOLS` — лише довжиною."""
+    `FILE_TOOLS` — лише довжиною; у тексті питання і, після `propose_changes` (`quotes_masked`), у тексті моделі
+    назви в лапках — `_quotes_shown`."""
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -903,6 +917,8 @@ def _print_items(items: list[Any], model_text_hidden: bool) -> None:
             print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
         elif kind == "text" and model_text_hidden and not _app_item(str(item.get("id"))):
             print(f"  довжина тексту моделі: {len(text)}")
+        elif kind == "question" or (kind == "text" and quotes_masked and not _app_item(str(item.get("id")))):
+            print(f"  текст: {_quotes_shown(text).replace(chr(10), ' / ')}")
         else:
             print(f"  текст: {text.replace(chr(10), ' / ')}")
         rows = [row for row in item.get("rows") or [] if isinstance(row, dict)]

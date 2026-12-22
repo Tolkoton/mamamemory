@@ -73,10 +73,15 @@ def run(ctx: Ctx, said: str, record: dict[str, Any], file: tuple[str, str] | Non
             ctx.call += 1
             name = str(call.name or "")
             record["tools"].append(name)
+            before = len(ctx.items)
             result = _run_tool(ctx, name, dict(call.args or {}))
             if isinstance(result.get("question"), dict):
                 result, asked = _ask(ctx, result["question"])
                 live = asked or live
+            # питання, яке Згода поставила сама (`propose_changes`, картка 26), — теж живе питання ходу
+            for added in ctx.items[before:]:
+                if added.get("kind") == "question" and added.get("state") == "live":
+                    live = str(added["id"])
             results.append(history.cut(result, TOOL_RESULT_CHARS))
         answer = gemini.answers(calls, results)
         contents.append(answer)

@@ -32,7 +32,7 @@ from mamamemory.gate.questions import (
     effective,
     item,
     material,
-    step_text,
+    shown_text,
 )
 from mamamemory.store.account import Account
 
@@ -94,6 +94,7 @@ def place(account: Account, talk: str, material_id: str, note: str) -> str | Non
 
 
 def summary(question: dict[str, Any], question_id: str) -> dict[str, Any]:
-    """Елемент питання в його нинішньому стані, без дій: текст поточного кроку."""
+    """Елемент питання в його нинішньому стані, без дій: текст поточного кроку; пропозиція `expired` — з рядком
+    «Не записано.» під ним (`shown_text`, картка 26)."""
     state = str(question.get("state") or "")
-    return item(question_id, DONE if state in (WRITING, DONE) else state, step_text(question), [])
+    return item(question_id, DONE if state in (WRITING, DONE) else state, shown_text(question, state), [])

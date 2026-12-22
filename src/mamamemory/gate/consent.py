@@ -20,6 +20,10 @@ docs/journeys/interference.md; «Нехай буде скасувати, і як
 `backup/before-rewrite-2026-12-17`. «Так» → `apply.place`; кнопка «Ні», «Не треба» чи сказане «ні» під «У яку папку
 покласти?» → без папки, «Гаразд, лишив без папки.»; сказане «ні» під «Створити папку «…»?» → «У яку папку
 покласти?»; інша фраза йде моделі, питання лишається.
+
+Пропозиція «Записати?» з додаванням (картка 26): «Ні» кнопкою чи словом відмови — «Добре, нічого не записую.»,
+питання `declined` (J-5 S6, крок 3g, AC-7; architecture 4.8 п. 1); сіра пропозиція `expired` — з рядком «Не
+записано.» (`questions.shown_text`; J-5 S3, AC-12; architecture 4.8 п. 4). Решта — як у картці 17.
 """
 
 import dataclasses
@@ -59,6 +63,7 @@ from mamamemory.gate.questions import (
     material,
     material_item,
     material_text,
+    proposal,
     remind,
     settle,
     step_text,
@@ -198,10 +203,12 @@ def _on_material(
 
 
 def _decline(account: Account, talk: str, turn: str, question_id: str, question: dict[str, Any]) -> dict[str, Any]:
-    """`shown → declined`: живе питання знято, примітка `NOTE_DECLINED`, «Добре, нічого не змінюю.»."""
+    """`shown → declined`: живе питання знято, примітка `NOTE_DECLINED`, «Добре, нічого не змінюю.»; на
+    пропозицію з додаванням — «Добре, нічого не записую.» (J-5 S6, картка 26)."""
     if end(account, question_id, DECLINED, NOTE_DECLINED):
         done = {**question, "state": DECLINED}
-        return _answer(account, talk, [apply.summary(done, question_id), _text(turn, texts.DECLINED.text)])
+        said = texts.DECLINED_WRITE.text if proposal(question) else texts.DECLINED.text
+        return _answer(account, talk, [apply.summary(done, question_id), _text(turn, said)])
     current = account.get(f"{QUESTIONS}/{question_id}") or question
     if current.get("state") in (WRITING, DONE):
         return _answer(account, talk, [apply.summary(current, question_id)])

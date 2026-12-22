@@ -9,6 +9,13 @@
 `of="documents"` — рядки-кнопки «Який показати?»; тексти рядків бере `folders/listing.py` за id; натиск на рядок —
 хід `press` з дією `show` (`talk/turn.py`), без моделі. Опис — з `document_find` і `_found_reply` старого коду
 («Знайшла кілька. Який показати?», вибір натиском чи словами), українською.
+
+`propose_changes(changes[])` (картка 26; 2.7 рядок `propose_changes`, «Речення інструкції, а не код», 4.2 кроки
+3–4, 4.3 крок 1, 9.3 Є-14; essence E-28, E-30, E-32, E-70; J-5 крок 1a, J-6): поки операції `calendar_add` і
+`task_add`; параметри — `CHANGE` старого `lead.py`, опис — з `OWN` (`propose_changes`) і `SYSTEM` старого `lead.py`
+(«Подія — коли є час; без часу — задача», «до «так» нічого не записано… кажи «пропоную»», «рядки плану й питання
+«Записати?» застосунок додасть сам»), доповнено за карткою 26. Сам нічого не пише: перевіряє, показує й зберігає
+питання `gate/questions.py` (`propose`).
 """
 
 from typing import Any
@@ -16,6 +23,7 @@ from typing import Any
 from mamamemory.base import texts
 from mamamemory.folders import listing
 from mamamemory.folders import tools as folder_tools
+from mamamemory.gate import questions
 from mamamemory.models.gemini import Ctx, Tool
 from mamamemory.plans import tools as plans_tools
 from mamamemory.talk.turn import guide_item
@@ -85,7 +93,53 @@ offer_choice = Tool(
     _choice,
 )
 
-OWN: list[Tool] = [guide, offer_choice]
+OPS = (questions.CALENDAR_ADD, questions.TASK_ADD)
+"""Операції `propose_changes`, поки лише додавання (картка 26; решта `OPS` старого `lead.py` — картка 26а)."""
+CHANGE: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "op": {"type": "string", "enum": list(OPS)},
+        "id": {"type": "string", "description": "id події чи задачі зі списку (для змін; для додавання не треба)"},
+        "title": {"type": "string", "description": "назва — словами людини"},
+        "start": {
+            "type": "string",
+            "description": "подія: місцевий час YYYY-MM-DDTHH:MM; день без години після другого питання — YYYY-MM-DD",
+        },
+        "end": {"type": "string", "description": "подія: місцевий час YYYY-MM-DDTHH:MM, якщо кінець названо"},
+        "due": {"type": "string", "description": "задача: день YYYY-MM-DD, якщо названо"},
+    },
+    "required": ["op", "title"],
+}
+"""Параметри однієї зміни — `CHANGE` старого `lead.py`."""
+
+
+def _propose(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    """Пропозицію перевіряє, показує й зберігає Згода (`gate/questions.py`, `propose`); моделі — її відповідь."""
+    changes = args.get("changes")
+    return questions.propose(ctx, list(changes) if isinstance(changes, list) else [])
+
+
+propose_changes = Tool(
+    "propose_changes",
+    "Запропонувати людині нові події в календарі й задачі в списку задач; запишуться лише після її «так». "
+    "Єдиний спосіб щось записати в календар чи список задач. Сам нічого не пише: застосунок покаже "
+    "«Пропоную: … Записати?» з «Так» і «Ні». Для «додай …», «треба ще …», «нагадай …». Є день і година — подія calendar_add (start; end — лише якщо кінець названо, "
+    "інакше застосунок поставить годину). День є, а години немає (чи лише «зранку», «ввечері») — години не "
+    "вигадуй: раз спитай «О котрій годині «…»?»; години знову немає — calendar_add зі start лише днем "
+    "YYYY-MM-DD, і застосунок спитає, чи записати в список задач. Дня немає — задача task_add (due — якщо "
+    "названо день). Після кнопки «Задачу» — одразу task_add. «Нагадай …» — подія в календарі; не обіцяй, що "
+    "застосунок нагадає сам. Кілька справ в одній фразі — усі одним викликом, одним списком changes. Година вже минула — застосунок поверне помилку, "
+    "тоді спитай «На коли «…»?». До «так» нічого не записано: не кажи «записав» чи «додав», а «пропоную». Рядки "
+    "й «Записати?» застосунок покаже сам; сам їх не повторюй.",
+    {
+        "type": "object",
+        "properties": {"changes": {"type": "array", "items": CHANGE}},
+        "required": ["changes"],
+    },
+    _propose,
+)
+
+OWN: list[Tool] = [guide, offer_choice, propose_changes]
 TOOLS: list[Tool] = [*OWN, *plans_tools.TOOLS, *work_tools.TOOLS, *folder_tools.TOOLS]
 """Усі інструменти моделі розмови: свої й `TOOLS` модулів (картки модулів дописують сюди свої списки)."""
 BY_NAME: dict[str, Tool] = {tool.name: tool for tool in TOOLS}
