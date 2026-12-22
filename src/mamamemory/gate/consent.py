@@ -10,7 +10,7 @@
 docs/journeys/interference.md; «Нехай буде скасувати, і якщо 10 хвилин не відповідає, то теж скасувати
 автоматично.» [власник, 2026-11-23]; «Ні має бути кнопкою» [власник, 2026-12-04]. Основа — `_on_plan` і `confirm`
 у `src/mamamemory/lead.py`, `normal` у `src/mamamemory/matching.py` гілки `backup/before-rewrite-2026-12-17`.
-Серії видалень — інша картка.
+Серії видалень — нижче (картка 28).
 
 Питання про папку для внесеного (`live` = `m:{id матеріалу}`, картка 18а): docs/architecture.md — 3.2 (абзац
 «Питання про папку для внесеного»: не гасне за 10 хвилин і від нової фрази, кнопки діють, доки `state=pending`),
@@ -29,7 +29,16 @@ docs/journeys/interference.md; «Нехай буде скасувати, і як
 (`apply.apply`); «так» на питання вже `done` нічого не пише й віддає той самий підсумок (`apply.answer`).
 
 Кроки видалень і «виконано» (картка 26а): «Ні» на такий крок — «Добре, «X» лишаю.» (essence E-38; J-2 S8; architecture
-4.4 п. 4, 4.8 п. 1), на крок змін — «Добре, нічого не змінюю.»; питання `declined`. Наступний крок серії — картка 28.
+4.4 п. 4, 4.8 п. 1), на крок змін — «Добре, нічого не змінюю.»; питання `declined`.
+
+Серія кроків (картка 28): docs/architecture.md — 2.6 («Ні» пропускає один рядок, сказане «стоп» закінчує серію»),
+3.2 (таблиця станів: рядок «кнопка «Ні» чи слово відмови» — «у серії видалень лише цей рядок пропущено й показано
+наступний (`shown`); сказане «стоп» закінчує серію цілком»), 4.4 п. 4, 4.8 п. 1; docs/essence.md — E-38;
+docs/journeys/J-2-zminyty-chy-vydalyty.md S6, S8, AC-24; «треба спитати, підтвердити видалення кожне, це точно»
+[власник, 2026-11-15]. «Ні» на крок, за яким є ще крок, — крок `declined`, `cursor` + 1, питання знову `shown` з
+`shown_at` = зараз, відповідь — «Добре, «…» лишаю.» і питання наступного кроку тим самим id; на останньому кроці —
+питання `declined`, як раніше. Сказане точне «стоп» під живим кроком серії — питання `declined`, решта кроків не
+чіпається, «Добре, нічого не змінюю.», примітка `NOTE_DECLINED`.
 """
 
 import dataclasses
@@ -76,6 +85,10 @@ from mamamemory.gate.questions import (
     step_text,
 )
 from mamamemory.store.account import Account
+
+STOP = "стоп"
+"""Сказане «стоп» під кроком серії закінчує серію цілком (architecture 2.6, 3.2, 4.4 п. 4); це слово стоїть і в
+`texts.REFUSAL_WORDS`, тож поза серією воно — звичайна відмова."""
 
 
 class NotHere(LookupError):
@@ -138,6 +151,8 @@ def said(account: Account, talk: str, text: str, turn: str) -> dict[str, Any] | 
     question = settle(account, question_id)
     if question is None or question.get("talk") != talk or effective(question, _now()) != SHOWN:
         return None
+    if normal(text) == STOP and len(question.get("steps") or []) > 1:
+        return _stop(account, talk, turn, question_id, question)
     kind = word(text)
     if kind == YES["id"]:
         return _answer(account, talk, _written(turn, *apply.apply(account, question_id, NOTE_SAID_YES)))
@@ -214,18 +229,59 @@ def _on_material(
 def _decline(account: Account, talk: str, turn: str, question_id: str, question: dict[str, Any]) -> dict[str, Any]:
     """`shown → declined`: живе питання знято, примітка `NOTE_DECLINED`, «Добре, нічого не змінюю.»; на
     пропозицію з додаванням — «Добре, нічого не записую.» (J-5 S6, картка 26); на крок видалення чи «виконано» —
-    «Добре, «X» лишаю.» (J-2 S8, картка 26а)."""
+    «Добре, «X» лишаю.» (J-2 S8, картка 26а). За кроком є ще крок — лише цей крок пропущено (`_skip`, картка 28)."""
+    name = kept(question)
+    if name is not None:
+        said = texts.KEPT.text.format(title=name)
+    else:
+        said = texts.DECLINED_WRITE.text if proposal(question) else texts.DECLINED.text
+    skipped = _skip(account, question_id)
+    if skipped is not None:
+        shown = item(question_id, "live", f"{said}\n{step_text(skipped)}", step_actions(skipped))
+        return _answer(account, talk, [shown])
     if end(account, question_id, DECLINED, NOTE_DECLINED):
         done = {**question, "state": DECLINED}
-        name = kept(question)
-        if name is not None:
-            said = texts.KEPT.text.format(title=name)
-        else:
-            said = texts.DECLINED_WRITE.text if proposal(question) else texts.DECLINED.text
         return _answer(account, talk, [apply.summary(done, question_id), _text(turn, said)])
     current = account.get(f"{QUESTIONS}/{question_id}") or question
     if current.get("state") in (WRITING, DONE):
         return _answer(account, talk, [apply.summary(current, question_id)])
+    return _answer(account, talk, [apply.summary(current, question_id), _text(turn, texts.NOT_VALID.text)])
+
+
+def _skip(account: Account, question_id: str) -> dict[str, Any] | None:
+    """«Ні» на крок, за яким є ще крок (3.2: «у серії видалень лише цей рядок пропущено й показано наступний»): у
+    транзакції крок `declined`, `cursor` + 1, наступний крок і питання `shown`, `shown_at` = зараз (10 хвилин
+    наново). None — питання вже не `shown` чи крок останній, нічого не змінено."""
+    now = _now()
+
+    def move(current: dict[str, Any] | None) -> dict[str, Any] | None:
+        if current is None or effective(current, now) != SHOWN:
+            return None
+        steps = [dict(step) for step in current.get("steps") or []]
+        cursor = int(current.get("cursor") or 0)
+        if not 0 <= cursor < len(steps) - 1:
+            return None
+        steps[cursor] = {**steps[cursor], "state": DECLINED}
+        steps[cursor + 1] = {**steps[cursor + 1], "state": SHOWN}
+        return {
+            **current,
+            "steps": steps,
+            "cursor": cursor + 1,
+            "state": SHOWN,
+            "shown_at": now.isoformat(),
+            "writing_at": None,
+        }
+
+    return account.change(f"{QUESTIONS}/{question_id}", move)
+
+
+def _stop(account: Account, talk: str, turn: str, question_id: str, question: dict[str, Any]) -> dict[str, Any]:
+    """Сказане «стоп» під живим кроком серії (2.6, 4.4 п. 4): питання `declined`, решта кроків не чіпається, живе
+    питання знято, примітка `NOTE_DECLINED`, «Добре, нічого не змінюю.»."""
+    if end(account, question_id, DECLINED, NOTE_DECLINED):
+        done = {**question, "state": DECLINED}
+        return _answer(account, talk, [apply.summary(done, question_id), _text(turn, texts.DECLINED.text)])
+    current = account.get(f"{QUESTIONS}/{question_id}") or question
     return _answer(account, talk, [apply.summary(current, question_id), _text(turn, texts.NOT_VALID.text)])
 
 

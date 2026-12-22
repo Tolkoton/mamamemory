@@ -25,6 +25,18 @@ docs/journeys/J-5-dodaty-podiiu-chy-zadachu.md S4 і S7. Рядки `calendar_ad
 `confirm_case`): «так» → `folders/create.py` у транзакції матеріалу кладе його в наявну чи нову папку
 `c-{id матеріалу}`, тоді опис папки (`folders/notes.py`) і «Поклав у «…».»; повторне «так» на вже покладений — той
 самий підсумок без запису.
+
+Зміна й видалення подій, серія кроків (картка 28): docs/architecture.md — «Спільні домовленості» («Запис у Google»,
+«Хто що каже мамі»), 2.5 (химери Google: `reminders` не чіпати, 404 і 410 = «вже немає», підсумок з перечитаного з
+накладеними власними записами), 2.6, 3.2 (`steps`, `cursor`; таблиця станів: рядок «крок записано, є наступний»),
+4.4 кроки 4–6, 4.9 п. 3, 9.2 П6, 9.3 Є-12; docs/essence.md — E-06, E-21, E-36, E-38, E-41, E-43, уроки 20–22;
+docs/journeys/J-2-zminyty-chy-vydalyty.md S4, S6; docs/facts.md П6 (входження серії — свій id з `recurringEventId`,
+`PATCH` і `DELETE` за ним чіпають лише його; GET видаленої — `cancelled`). `calendar_update`: `read_event`, немає чи
+`cancelled` — «Вже немає «…».»; інакше `update_event` лише з новою назвою і (чи) новим часом у поясі розмови, без
+кінця — новий початок + стара тривалість (гілка `calendar_update` функції `_apply` старого `lead.py`).
+`calendar_delete`: `delete_event`, `GONE` — «Вже немає «…».». Крок записано, а за ним ще крок — `cursor` + 1, питання
+знову `shown` з `shown_at` = зараз, відповідь — підсумок кроку й питання наступного кроку тим самим id. Збій Google —
+«Не вдалося змінити, спробуй ще раз.» і те саме питання; 401 — `SignInAgain("змінити")`.
 """
 
 import time
@@ -37,10 +49,14 @@ from mamamemory.folders import create, notes
 from mamamemory.gate.questions import (
     ADD_OPS,
     CALENDAR_ADD,
+    CALENDAR_DELETE,
+    CALENDAR_UPDATE,
     DONE,
+    EVENT_OPS,
     MATERIAL,
     QUESTIONS,
     SHOWN,
+    SIGN_IN_CHANGE,
     SIGN_IN_WRITE,
     TALKS,
     TASK_ADD,
@@ -59,9 +75,14 @@ from mamamemory.store.account import Account
 
 FOLDER_CREATE = "folder_create"
 MATERIAL_PLACE = "material_place"
-KNOWN_OPS = (FOLDER_CREATE, *ADD_OPS)
-"""Рядки, які пише ця картка: папка (16) і додавання в календар та задачі (27). Зміни, видалення й «виконано» —
-картки 28 і 28а."""
+PLAN_OPS = (*ADD_OPS, *EVENT_OPS)
+"""Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28)."""
+KNOWN_OPS = (FOLDER_CREATE, *PLAN_OPS)
+"""Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28). Зміни задач і «виконано» —
+картка 28а."""
+GONE_RESULT = "gone"
+"""`result` рядка зміни чи видалення, коли запису вже немає (урок 22): id події в Calendar — від 5 знаків, тож
+з id не сплутати."""
 
 
 def apply(account: Account, question_id: str, note: str) -> tuple[dict[str, Any], str | None]:
@@ -95,15 +116,15 @@ def apply(account: Account, question_id: str, note: str) -> tuple[dict[str, Any]
         raise ValueError(f"невідомий рядок питання: {unknown[0]!r}")
     if not took or taken is None:
         return answer(account, account.get(path) or {}, question_id)
-    if not any(op.get("op") in ADD_OPS for op in _ops(taken)):
+    if not any(op.get("op") in PLAN_OPS for op in _ops(taken)):
         return _folders(account, taken, question_id, note, now), None
     return _plans(account, taken, question_id, note, retry=bool(again))
 
 
 def answer(account: Account, question: dict[str, Any], question_id: str) -> tuple[dict[str, Any], str | None]:
-    """Без запису: елемент питання в нинішньому стані (`summary`) і, для питання з додаванням у календар і задачі в
-    стані `done`, підсумок з перечитаного (картка 27); інакше текст None."""
-    if question.get("state") == DONE and any(op.get("op") in ADD_OPS for op in _ops(question)):
+    """Без запису: елемент питання в нинішньому стані (`summary`) і, для питання з календарем і задачами в стані
+    `done`, підсумок останнього кроку з перечитаного (картки 27, 28); інакше текст None."""
+    if question.get("state") == DONE and any(op.get("op") in PLAN_OPS for op in _ops(question)):
         return summary(question, question_id), _summary_text(account, question, failed=False)
     return summary(question, question_id), None
 
@@ -128,9 +149,11 @@ def _folders(account: Account, taken: dict[str, Any], question_id: str, note: st
 
 def _plans(
     account: Account, taken: dict[str, Any], question_id: str, note: str, *, retry: bool
-) -> tuple[dict[str, Any], str]:
-    """Рядки `calendar_add` і `task_add` поточного кроку — по одному, лише рядки без `result`; `retry` — до цього
-    переходу `writing_at` уже стояв (повтор після обриву чи збою), тоді задача спершу шукається в списку."""
+) -> tuple[dict[str, Any], str | None]:
+    """Рядки календаря й задач поточного кроку — по одному, лише рядки без `result`; `retry` — до цього переходу
+    `writing_at` уже стояв (повтор після обриву чи збою), тоді задача спершу шукається в списку. Крок записано, а за
+    ним ще крок — елемент питання наступного кроку, чий текст починається підсумком цього (J-2 S6), без окремого
+    тексту."""
     talk = str(taken.get("talk") or "")
     zone = _zone(account, talk)
     cursor = int(taken.get("cursor") or 0)
@@ -138,18 +161,24 @@ def _plans(
     open_tasks: list[read.Task] | None = None
     wrote = False
     signed_out: errors.SignInAgain | None = None
+    signed_out_on_change = False
     for index, op in enumerate(ops):
-        if op.get("result") is not None or op.get("op") not in ADD_OPS:
+        if op.get("result") is not None or op.get("op") not in PLAN_OPS:
             continue
         try:
             if op.get("op") == CALENDAR_ADD:
                 result = _add_event(account, op, f"{question_id}:{cursor}:{index}", zone)
+            elif op.get("op") == CALENDAR_UPDATE:
+                result = _update_event(account, op, zone)
+            elif op.get("op") == CALENDAR_DELETE:
+                result = _delete_event(account, op)
             else:
                 if retry and open_tasks is None:
                     open_tasks = read.read_tasks(account, _deadline())
                 result = _add_task(account, op, open_tasks if retry else None)
         except errors.SignInAgain as error:
             signed_out = error
+            signed_out_on_change = op.get("op") in EVENT_OPS
             break
         except errors.GoogleFailed:
             continue
@@ -160,18 +189,55 @@ def _plans(
         _keep_result(account, question_id, cursor, index, result)
     finished = _finish(account, question_id, cursor, ops)
     left = [op for op in ops if op.get("result") is None]
-    text = _summary_text(account, finished, failed=bool(left))
+    text = _summary_text(account, _at_step(finished, cursor), failed=bool(left))
+    advanced = int(finished.get("cursor") or 0) > cursor
     if wrote:
-        if left:
+        if left or advanced:
             remind(account, talk, note.format(text))
         else:
             close_talk(account, talk, question_id, note.format(text))
     if signed_out is not None:
-        raise errors.SignInAgain(SIGN_IN_WRITE) from signed_out
+        action = SIGN_IN_CHANGE if signed_out_on_change else SIGN_IN_WRITE
+        raise errors.SignInAgain(action) from signed_out
+    if advanced:
+        said = f"{text}\n{step_text(finished)}"
+        return item(question_id, "live", said, step_actions(finished)), None
     if left:
         shown = item(question_id, "live", step_text(finished), step_actions(finished))
         return shown, text
     return summary(finished, question_id), text
+
+
+def _update_event(account: Account, op: dict[str, Any], zone: str) -> str | None:
+    """`calendar_update`: перечитати подію за id; немає чи `cancelled` — `GONE_RESULT`. Інакше `update_event` у поясі
+    `zone`: нова назва — лише поле назви (коли `title` відрізняється від `was`); новий початок — з кінцем рядка, а
+    без нього — новий початок + стара тривалість; `reminders` не чіпаються (2.5). Входження серії має свій id —
+    міняється лише воно (П6). Id події чи None (Google не дав відповіді-об'єкта)."""
+    event_id = str(op.get("id") or "")
+    found = read.read_event(account, event_id, _deadline())
+    current = read.event_of(found, zone) if found is not None else None
+    if found is None or current is None or found.get("status") == "cancelled":
+        return GONE_RESULT
+    title = str(op.get("title") or "")
+    rename = title if title and title != str(op.get("was") or "") else None
+    tz = ZoneInfo(zone)
+    start = _moment(op.get("start")).astimezone(tz) if op.get("start") else None
+    end: datetime | None = None
+    if start is not None:
+        end = _moment(op.get("end")).astimezone(tz) if op.get("end") else start + (current.end - current.start)
+    if rename is None and start is None:
+        return event_id
+    changed = write.update_event(account, event_id, title=rename, start=start, end=end, zone=zone)
+    if changed is write.GONE:
+        return GONE_RESULT
+    return str(changed.get("id") or event_id)
+
+
+def _delete_event(account: Account, op: dict[str, Any]) -> str:
+    """`calendar_delete`: `delete_event` за id (входження серії — лише воно, П6); 404 і 410 — `GONE_RESULT`."""
+    event_id = str(op.get("id") or "")
+    deleted = write.delete_event(account, event_id)
+    return GONE_RESULT if deleted is write.GONE else event_id
 
 
 def _add_event(account: Account, op: dict[str, Any], seed: str, zone: str) -> str | None:
@@ -223,9 +289,10 @@ def _keep_result(account: Account, question_id: str, cursor: int, index: int, re
 
 
 def _finish(account: Account, question_id: str, cursor: int, ops: list[dict[str, Any]]) -> dict[str, Any]:
-    """Кінець кроку за таблицею станів (3.2): усі рядки з `result` — питання й крок `done`; частина без `result` —
-    `shown`, `shown_at` = зараз, текст кроку — лише рядки без `result` (J-5 S7: «у пропозиції лишається тільки
-    решта»)."""
+    """Кінець кроку за таблицею станів (3.2): усі рядки з `result` і кроків більше немає — питання й крок `done`;
+    усі з `result`, а за кроком ще крок — крок `done`, `cursor` + 1, наступний крок і питання `shown`, `shown_at` =
+    зараз (10 хвилин наново); частина без `result` — `shown`, `shown_at` = зараз, текст кроку — лише рядки без
+    `result` (J-5 S7: «у пропозиції лишається тільки решта»), а крок з одним рядком — той самий текст і лічба."""
     now = datetime.now(UTC)
     left = [op for op in ops if op.get("result") is None]
 
@@ -237,6 +304,17 @@ def _finish(account: Account, question_id: str, cursor: int, ops: list[dict[str,
         merged = [
             {**op, "result": kept.get(i, op.get("result"))} for i, op in enumerate(steps[cursor].get("ops") or [])
         ]
+        if not left and cursor + 1 < len(steps):
+            steps[cursor] = {**steps[cursor], "ops": merged, "state": DONE}
+            steps[cursor + 1] = {**steps[cursor + 1], "state": SHOWN}
+            return {
+                **current,
+                "steps": steps,
+                "cursor": cursor + 1,
+                "state": SHOWN,
+                "shown_at": now.isoformat(),
+                "writing_at": None,
+            }
         if not left:
             steps[cursor] = {**steps[cursor], "ops": merged, "state": DONE}
             return {**current, "steps": steps, "state": DONE}
@@ -245,6 +323,11 @@ def _finish(account: Account, question_id: str, cursor: int, ops: list[dict[str,
         return {**current, "steps": steps, "state": SHOWN, "shown_at": now.isoformat()}
 
     return account.change(f"{QUESTIONS}/{question_id}", end) or {}
+
+
+def _at_step(question: dict[str, Any], cursor: int) -> dict[str, Any]:
+    """Питання, у якому поточний — крок `cursor` (для підсумку щойно записаного кроку після `cursor` + 1)."""
+    return {**question, "cursor": cursor}
 
 
 def _rest_text(left: list[dict[str, Any]]) -> str:
@@ -257,11 +340,16 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
     `plans/read.py`; свій рядок — з прочитаного за id, а якщо Google ще віддає старе (чи не відповів) — із
     записаного. «Записав у календар: …», «Задачі без часу — у списку задач: …»; частина не записалась —
     записане й «Решту записати не вдалося — натисни «так» ще раз.»; нічого — «Не вдалося записати, спробуй ще
-    раз.»."""
+    раз.»; у кроці зміни чи видалення — «Не вдалося змінити, спробуй ще раз.». Зміни й видалення подій — рядком
+    кожна після додавань (`_change_lines`)."""
     zone = _zone(account, str(question.get("talk") or ""))
     tz = ZoneInfo(zone)
-    written = [op for op in _ops(question) if op.get("op") in ADD_OPS and op.get("result") is not None]
-    if not written:
+    step = _ops(question)
+    written = [op for op in step if op.get("op") in ADD_OPS and op.get("result") is not None]
+    changed = [op for op in step if op.get("op") in EVENT_OPS and op.get("result") is not None]
+    if not written and not changed:
+        if any(op.get("op") in EVENT_OPS for op in step):
+            return texts.CHANGE_FAILED.text
         return texts.WRITE_FAILED.text
     events = [op for op in written if op.get("op") == CALENDAR_ADD]
     tasks = [op for op in written if op.get("op") == TASK_ADD]
@@ -304,9 +392,63 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
             task = seen_tasks.get(str(op.get("result")))
             titles.append(task.title if task is not None else str(op.get("title") or ""))
         lines.append(texts.WRITTEN_TASKS.text.format(titles=", ".join(titles)))
+    lines.extend(_change_lines(account, changed, zone))
     if failed:
         lines.append(texts.WRITE_REST_FAILED.text)
     return " ".join(lines)
+
+
+def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) -> list[str]:
+    """Рядки підсумку записаних змін і видалень подій (J-2 S4, S6): запису вже не було — «Вже немає «…».»; інакше
+    подія перечитується за id (2.5): входження серії (`recurringEventId`) — «лише цього разу (<день>, <ГГ:ХХ>)» з
+    `originalStartTime`; назва й час — з перечитаного з накладеним записаним (Google кілька секунд віддає старе), не
+    відповів — із записаного. Перенесено — «Переніс «<назва до зміни>» на <день тижня>, <дата>, <ГГ:ХХ>.»;
+    перейменовано — «Змінив назву: «<нова назва>».»; видалено — «Видалив «<назва>».»."""
+    tz = ZoneInfo(zone)
+    lines: list[str] = []
+    for op in changed:
+        was = str(op.get("was") or op.get("title") or "")
+        if op.get("result") == GONE_RESULT:
+            lines.append(texts.ALREADY_GONE.text.format(title=was))
+            continue
+        try:
+            found = read.read_event(account, str(op.get("result")), _deadline())
+        except (errors.GoogleFailed, errors.SignInAgain):
+            found = None
+        event = read.event_of(found, zone) if found is not None else None
+        once = _occurrence(found, tz)
+        day, time = (clock.day_words(once, zone).split(", ", 1)[0], f"{once:%H:%M}") if once else ("", "")
+        if op.get("op") == CALENDAR_DELETE:
+            deleted = texts.EVENT_DELETED_ONCE if once else texts.EVENT_DELETED
+            lines.append(deleted.text.format(title=was, day=day, time=time))
+            continue
+        title = str(op.get("title") or "")
+        renamed = bool(title) and title != was
+        if op.get("start"):
+            start = _moment(op.get("start")).astimezone(tz)
+            to = f"{clock.day_words(start, zone)}, {start:%H:%M}"
+            moved = texts.EVENT_MOVED_ONCE if once else texts.EVENT_MOVED
+            lines.append(moved.text.format(title=was, to=to, day=day, time=time))
+        if renamed:
+            name = title if event is None or event.title == was else event.title
+            named = texts.EVENT_RENAMED_ONCE if once else texts.EVENT_RENAMED
+            lines.append(named.text.format(title=name, day=day, time=time))
+    return lines
+
+
+def _occurrence(found: dict[str, Any] | None, tz: ZoneInfo) -> datetime | None:
+    """Початок входження серії за `originalStartTime` (у поясі `tz`), якщо перечитана подія — входження
+    (`recurringEventId`, П6); інакше None."""
+    if not found or not found.get("recurringEventId"):
+        return None
+    original = found.get("originalStartTime") or {}
+    raw = original.get("dateTime") if isinstance(original, dict) else None
+    if not raw:
+        return None
+    try:
+        return _moment(raw).astimezone(tz)
+    except ValueError:
+        return None
 
 
 def _ops(question: dict[str, Any]) -> list[dict[str, Any]]:

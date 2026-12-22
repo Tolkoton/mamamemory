@@ -363,6 +363,34 @@ KEPT = Text(
     "Добре, «{title}» лишаю.",
     "essence E-38; architecture 4.4 п. 4, 4.8 п. 1; " + _J2.format(state="S8") + " («Все так» [власник, 2026-11-19])",
 )
+
+# Підсумок зміни й видалення події після «так» — з перечитаного з Google (E-36, E-38, E-41, E-43; architecture 4.4
+# п. 4–6, 2.5; J-2 S4, S6; урок 22; картка 28). J-2 у жіночому роді («Перенесла», «Змінила назву», «Видалила») — тут
+# чоловічий рід
+EVENT_MOVED = Text(
+    "Переніс «{title}» на {to}.",
+    "essence E-41; architecture 4.4 п. 5; " + _J2.format(state="S4 («Перенесла «…» на …»)") + "; " + _TY,
+)
+EVENT_MOVED_ONCE = Text("Переніс лише цього разу ({day}, {time}): «{title}» на {to}.", f"{EVENT_MOVED.source}; {_ONCE}")
+EVENT_RENAMED = Text(
+    "Змінив назву: «{title}».",
+    "essence E-43 («Добре, я погоджуюсь з твоїми правками» [власник, 2026-12-01]); architecture 4.4 п. 5; "
+    + _J2.format(state="S4, крок 19 («Змінила назву: «…».»)")
+    + "; "
+    + _TY,
+)
+EVENT_RENAMED_ONCE = Text(
+    "Змінив назву лише цього разу ({day}, {time}): «{title}».", f"{EVENT_RENAMED.source}; {_ONCE}"
+)
+EVENT_DELETED = Text(
+    "Видалив «{title}».",
+    f"essence E-36, E-38; architecture 4.4 п. 4; {_J2.format(state='S4, S6 («Видалила «aSXSA».»)')}; {_EACH}; {_TY}",
+)
+EVENT_DELETED_ONCE = Text("Видалив лише цього разу ({day}, {time}): «{title}».", f"{EVENT_DELETED.source}; {_ONCE}")
+ALREADY_GONE = Text(
+    "Вже немає «{title}».",
+    "essence урок 22; architecture 4.4 п. 6; " + _J2.format(state="S2, S6, AC-37 («Вже немає «aSXSA».»)"),
+)
 WHICH_EVENT = Text(
     "Котрий «{title}»?",
     "essence E-41 («Котрий «Лікар»: …?» з кнопками; «Всі, що в майбутньому показати.» [власник, 2026-11-15]); "
