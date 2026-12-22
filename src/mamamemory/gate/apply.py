@@ -37,6 +37,18 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S4, S6; docs/facts.md П6 (входж�
 `calendar_delete`: `delete_event`, `GONE` — «Вже немає «…».». Крок записано, а за ним ще крок — `cursor` + 1, питання
 знову `shown` з `shown_at` = зараз, відповідь — підсумок кроку й питання наступного кроку тим самим id. Збій Google —
 «Не вдалося змінити, спробуй ще раз.» і те саме питання; 401 — `SignInAgain("змінити")`.
+
+Зміна, «виконано», видалення задачі й задача на годину (картка 28а): docs/architecture.md — «Спільні домовленості»
+(«Запис у Google», «Хто що каже мамі»), 2.5 (задача на годину — подія на 60 хв і задача позначена виконаною, не
+видалена; `due` — лише дата; повторювана задача повертається одразу), 2.13, 3.2, 4.4 кроки 4–6, 4.9 п. 3, 9.2 П7,
+9.3 Є-12; docs/essence.md — E-37, E-42, E-44, уроки 21, 22; docs/journeys/J-2-zminyty-chy-vydalyty.md S4, S6, 3b;
+docs/facts.md П7 (GET видаленої задачі — 200 з `deleted: true`, не 404; виконана — `status: completed`); «2б так»
+[власник, 2026-11-22]; «підтвердити видалення кожне, це точно» [власник, 2026-11-15]. Перед записом — `read_task`:
+немає чи `deleted` — «Вже немає «…».»; уже виконана — «Вже виконано «…».», рядок не пишеться. `task_to_event` —
+подія з власним id (як `calendar_add`) на 60 хв, тоді `complete_task`; повтор після часткового збою не створює
+події вдруге й не позначає задачу вдруге. Повторювана задача — логіка `_next_one` у `src/mamamemory/actions.py` гілки
+`backup/before-rewrite-2026-12-17`: після видалення чи «виконано» задачі з терміном — відкрита з тією самою назвою без
+різниці регістру, пізнішим терміном, не з рядків цього питання.
 """
 
 import time
@@ -52,6 +64,7 @@ from mamamemory.gate.questions import (
     CALENDAR_DELETE,
     CALENDAR_UPDATE,
     DONE,
+    EVENT_LENGTH,
     EVENT_OPS,
     MATERIAL,
     QUESTIONS,
@@ -60,6 +73,11 @@ from mamamemory.gate.questions import (
     SIGN_IN_WRITE,
     TALKS,
     TASK_ADD,
+    TASK_COMPLETE,
+    TASK_DELETE,
+    TASK_OPS,
+    TASK_TO_EVENT,
+    TASK_UPDATE,
     WRITING,
     close_talk,
     effective,
@@ -75,14 +93,18 @@ from mamamemory.store.account import Account
 
 FOLDER_CREATE = "folder_create"
 MATERIAL_PLACE = "material_place"
-PLAN_OPS = (*ADD_OPS, *EVENT_OPS)
-"""Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28)."""
+CHANGE_OPS = (*EVENT_OPS, *TASK_OPS)
+"""Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а)."""
+PLAN_OPS = (*ADD_OPS, *CHANGE_OPS)
+"""Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28), зміна,
+«виконано», видалення задачі й задача на годину (картка 28а)."""
 KNOWN_OPS = (FOLDER_CREATE, *PLAN_OPS)
-"""Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28). Зміни задач і «виконано» —
-картка 28а."""
+"""Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28), задачі (28а)."""
 GONE_RESULT = "gone"
 """`result` рядка зміни чи видалення, коли запису вже немає (урок 22): id події в Calendar — від 5 знаків, тож
 з id не сплутати."""
+DONE_RESULT = "completed"
+"""`result` рядка задачі, яку вже було виконано до запису (урок 22): «Вже виконано «…».», рядок не писано."""
 
 
 def apply(account: Account, question_id: str, note: str) -> tuple[dict[str, Any], str | None]:
@@ -162,31 +184,39 @@ def _plans(
     wrote = False
     signed_out: errors.SignInAgain | None = None
     signed_out_on_change = False
+    others = _record_ids(taken)
     for index, op in enumerate(ops):
         if op.get("result") is not None or op.get("op") not in PLAN_OPS:
             continue
+        seed = f"{question_id}:{cursor}:{index}"
+        extra: dict[str, Any] = {}
         try:
             if op.get("op") == CALENDAR_ADD:
-                result = _add_event(account, op, f"{question_id}:{cursor}:{index}", zone)
+                result = _add_event(account, op, seed, zone)
             elif op.get("op") == CALENDAR_UPDATE:
                 result = _update_event(account, op, zone)
             elif op.get("op") == CALENDAR_DELETE:
                 result = _delete_event(account, op)
+            elif op.get("op") == TASK_TO_EVENT:
+                result = _task_to_event(account, op, seed, zone)
+            elif op.get("op") in TASK_OPS:
+                result = _change_task(account, op, extra, others)
             else:
                 if retry and open_tasks is None:
                     open_tasks = read.read_tasks(account, _deadline())
                 result = _add_task(account, op, open_tasks if retry else None)
         except errors.SignInAgain as error:
             signed_out = error
-            signed_out_on_change = op.get("op") in EVENT_OPS
+            signed_out_on_change = op.get("op") in CHANGE_OPS
             break
         except errors.GoogleFailed:
             continue
         if result is None:
             continue
+        op.update(extra)
         op["result"] = result
         wrote = True
-        _keep_result(account, question_id, cursor, index, result)
+        _keep_result(account, question_id, cursor, index, {**extra, "result": result})
     finished = _finish(account, question_id, cursor, ops)
     left = [op for op in ops if op.get("result") is None]
     text = _summary_text(account, _at_step(finished, cursor), failed=bool(left))
@@ -273,15 +303,110 @@ def _add_task(account: Account, op: dict[str, Any], open_tasks: list[read.Task] 
     return str(created["id"])
 
 
-def _keep_result(account: Account, question_id: str, cursor: int, index: int, result: str) -> None:
-    """`result` рядка `index` кроку `cursor` — у `questions/{id}` одразу після запису цього рядка."""
+def _read_task(account: Account, task_id: str) -> tuple[dict[str, Any] | None, bool]:
+    """Задача за id перед записом: (JSON Google чи None, коли її вже немає — 404, 410 чи `deleted: true`, П7;
+    виконана — `status: completed`)."""
+    found = read.read_task(account, task_id, _deadline())
+    if found is None or found.get("deleted"):
+        return None, False
+    return found, found.get("status") == "completed"
+
+
+def _change_task(account: Account, op: dict[str, Any], extra: dict[str, Any], others: set[str]) -> str | None:
+    """`task_update`, `task_complete`, `task_delete`: перечитати задачу (`_read_task`); немає — `GONE_RESULT`, уже
+    виконана — `DONE_RESULT`, нічого не пишеться. `task_update` — `update_task` з новою назвою (коли `title`
+    відрізняється від `was`) і (чи) терміном-датою, у `extra` — `had_due` (чи був термін до зміни: «Поставив термін»
+    чи «Переніс термін»); `task_complete` — `complete_task`; `task_delete` — `delete_task`; задача з терміном після
+    них — `extra["next"]` (`_next_one`). Id задачі чи None (Google не дав відповіді-об'єкта)."""
+    task_id = str(op.get("id") or "")
+    found, completed = _read_task(account, task_id)
+    if found is None:
+        return GONE_RESULT
+    if completed:
+        return DONE_RESULT
+    task = read.task_of(found)
+    if op.get("op") == TASK_UPDATE:
+        title = str(op.get("title") or "")
+        rename = title if title and title != str(op.get("was") or "") else None
+        raw_due = op.get("due")
+        due = date.fromisoformat(str(raw_due)) if raw_due else None
+        extra["had_due"] = task.due is not None
+        if rename is None and due is None:
+            return task_id
+        changed = write.update_task(account, task_id, title=rename, due=due)
+    elif op.get("op") == TASK_COMPLETE:
+        changed = write.complete_task(account, task_id)
+    else:
+        changed = write.delete_task(account, task_id)
+    if changed is write.GONE:
+        return GONE_RESULT
+    if op.get("op") in (TASK_COMPLETE, TASK_DELETE) and task.due is not None:
+        extra["next"] = _next_one(account, task, others)
+    return str(changed.get("id") or task_id)
+
+
+def _next_one(account: Account, task: read.Task, others: set[str]) -> str | None:
+    """Наступна повторюваної задачі (`_next_one` старого `actions.py`): відкрита задача з тією самою назвою без
+    різниці регістру й пізнішим терміном, якої немає серед інших рядків цього питання (`others` без id самої
+    задачі), — найближчий такий термін `YYYY-MM-DD`; немає чи список не прочитався — None."""
+    if task.due is None:
+        return None
+    try:
+        open_tasks = read.read_tasks(account, _deadline())
+    except (errors.GoogleFailed, errors.SignInAgain):
+        return None
+    skip = others - {task.id}
+    title = task.title.casefold().strip()
+    later = sorted(
+        one.due
+        for one in open_tasks
+        if one.title.casefold().strip() == title and one.id not in skip and one.due is not None and one.due > task.due
+    )
+    return later[0].isoformat() if later else None
+
+
+def _task_to_event(account: Account, op: dict[str, Any], seed: str, zone: str) -> str | None:
+    """`task_to_event` («2б так», 2.5): перечитати задачу; немає — `GONE_RESULT`. Подія з власним id
+    `event_id(seed)` (як `_add_event`): уже є й не скасована — не створюється; інакше задачу вже виконано —
+    `DONE_RESULT`, а ні — `create_event` з назвою задачі на 60 хв у поясі `zone`. Тоді `complete_task`, якщо задача
+    ще не виконана (повтор після часткового збою не позначає вдруге); задачу не видаляє. Id події, коли вдалося
+    обидва; None — Google не дав відповіді-об'єкта на створення."""
+    task_id = str(op.get("id") or "")
+    found, completed = _read_task(account, task_id)
+    if found is None:
+        return GONE_RESULT
+    own = write.event_id(seed)
+    event = read.read_event(account, own, _deadline())
+    if event is None or event.get("status") == "cancelled":
+        if completed:
+            return DONE_RESULT
+        tz = ZoneInfo(zone)
+        start = _moment(op.get("start")).astimezone(tz)
+        title = read.task_of(found).title
+        created = write.create_event(account, own, title, start, start + EVENT_LENGTH, zone)
+        if created is write.GONE:
+            return None
+        own = str(created.get("id") or own)
+    if not completed:
+        write.complete_task(account, task_id)
+    return own
+
+
+def _record_ids(question: dict[str, Any]) -> set[str]:
+    """Id записів у рядках усіх кроків питання (для `_next_one`: «не з рядків цього питання»)."""
+    return {str(op.get("id")) for step in question.get("steps") or [] for op in step.get("ops") or [] if op.get("id")}
+
+
+def _keep_result(account: Account, question_id: str, cursor: int, index: int, fields: dict[str, Any]) -> None:
+    """`result` рядка `index` кроку `cursor` (і поля, які знадобляться підсумку: `had_due`, `next` задачі) — у
+    `questions/{id}` одразу після запису цього рядка."""
 
     def keep(current: dict[str, Any] | None) -> dict[str, Any] | None:
         if current is None:
             return None
         steps = [dict(step) for step in current.get("steps") or []]
         ops = [dict(op) for op in steps[cursor].get("ops") or []]
-        ops[index] = {**ops[index], "result": result}
+        ops[index] = {**ops[index], **fields}
         steps[cursor] = {**steps[cursor], "ops": ops}
         return {**current, "steps": steps}
 
@@ -346,9 +471,9 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
     tz = ZoneInfo(zone)
     step = _ops(question)
     written = [op for op in step if op.get("op") in ADD_OPS and op.get("result") is not None]
-    changed = [op for op in step if op.get("op") in EVENT_OPS and op.get("result") is not None]
+    changed = [op for op in step if op.get("op") in CHANGE_OPS and op.get("result") is not None]
     if not written and not changed:
-        if any(op.get("op") in EVENT_OPS for op in step):
+        if any(op.get("op") in CHANGE_OPS for op in step):
             return texts.CHANGE_FAILED.text
         return texts.WRITE_FAILED.text
     events = [op for op in written if op.get("op") == CALENDAR_ADD]
@@ -411,6 +536,12 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
         if op.get("result") == GONE_RESULT:
             lines.append(texts.ALREADY_GONE.text.format(title=was))
             continue
+        if op.get("result") == DONE_RESULT:
+            lines.append(texts.ALREADY_DONE.text.format(title=was))
+            continue
+        if op.get("op") in TASK_OPS:
+            lines.extend(_task_lines(account, op, was, zone))
+            continue
         try:
             found = read.read_event(account, str(op.get("result")), _deadline())
         except (errors.GoogleFailed, errors.SignInAgain):
@@ -434,6 +565,54 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
             named = texts.EVENT_RENAMED_ONCE if once else texts.EVENT_RENAMED
             lines.append(named.text.format(title=name, day=day, time=time))
     return lines
+
+
+def _task_lines(account: Account, op: dict[str, Any], was: str, zone: str) -> list[str]:
+    """Рядки підсумку записаної зміни задачі (J-2 S4, S6, 3b; картка 28а) — з перечитаного з накладеним записаним
+    (2.5): задача на годину — подія за id `result`, не відповіла — із записаного: «Поставив «…» в календар на <день
+    тижня>, <дата>, <ГГ:ХХ>.»; термін — «Поставив термін «…» — <день>.» (терміну не було) чи «Переніс термін «…» на
+    <день>.»; назва — «Змінив назву: «…».»; «виконано» — «Позначив «…» виконаною.» і, коли Google поставив наступну,
+    «Наступна — до <дата>.»; видалено — «Видалив «…».» і текст про повторювану."""
+    if op.get("op") == TASK_TO_EVENT:
+        try:
+            found = read.read_event(account, str(op.get("result")), _deadline())
+        except (errors.GoogleFailed, errors.SignInAgain):
+            found = None
+        event = read.event_of(found, zone) if found is not None else None
+        title = event.title if event is not None else was
+        start = event.start if event is not None else _moment(op.get("start"))
+        to = f"{clock.day_words(start, zone)}, {start.astimezone(ZoneInfo(zone)):%H:%M}"
+        return [texts.TO_EVENT_DONE.text.format(title=title, to=to)]
+    following = _date_words(date.fromisoformat(str(op["next"])), zone) if op.get("next") else None
+    if op.get("op") == TASK_COMPLETE:
+        lines = [texts.TASK_COMPLETED.text.format(title=was)]
+        if following:
+            lines.append(texts.NEXT_AFTER_COMPLETE.text.format(day=following.split(", ", 1)[1]))
+        return lines
+    if op.get("op") == TASK_DELETE:
+        lines = [texts.EVENT_DELETED.text.format(title=was)]
+        if following:
+            lines.append(texts.NEXT_AFTER_DELETE.text.format(day=following.split(", ", 1)[1]))
+        return lines
+    lines = []
+    if op.get("due"):
+        day = _date_words(date.fromisoformat(str(op["due"])), zone)
+        due_text = texts.DUE_MOVED if op.get("had_due") else texts.DUE_SET
+        lines.append(due_text.text.format(title=was, day=day))
+    title = str(op.get("title") or "")
+    if title and title != was:
+        try:
+            found = read.read_task(account, str(op.get("result")), _deadline())
+        except (errors.GoogleFailed, errors.SignInAgain):
+            found = None
+        seen = read.task_of(found).title if found is not None and not found.get("deleted") else was
+        lines.append(texts.EVENT_RENAMED.text.format(title=title if seen == was else seen))
+    return lines
+
+
+def _date_words(day: date, zone: str) -> str:
+    """Термін задачі (лише дата, 2.5) словами `clock.day_words`: «понеділок, 21 грудня»."""
+    return clock.day_words(datetime(day.year, day.month, day.day, 12, tzinfo=ZoneInfo(zone)), zone)
 
 
 def _occurrence(found: dict[str, Any] | None, tz: ZoneInfo) -> datetime | None:
