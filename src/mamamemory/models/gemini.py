@@ -1,5 +1,5 @@
 """Gemini на Vertex AI `eu`: один крок розмови з інструментами, читання фото чи PDF з `gs://`, короткий опис,
-повтор на 5xx і на зламаний крок у межах дедлайну. Єдиний модуль, що імпортує `google-genai`.
+простий текст за підказкою (`write_text` — опис папки, картка 18), повтор на 5xx і на зламаний крок у межах дедлайну. Єдиний модуль, що імпортує `google-genai`.
 
 Джерело: docs/architecture.md — 2.4 «Моделі» (усі химери Gemini — тут і лише тут), 2.8 (підказки читання й опису),
 «Спільні домовленості» («Налаштування», «Інструмент для моделі», «Збій для мами», «Межа запуску»), 9.2 П1 і П3;
@@ -226,6 +226,15 @@ def read_file(gs_uri: str, mime: str, deadline: datetime) -> str:
     contents = [types.Part.from_uri(file_uri=gs_uri, mime_type=mime), READ_PROMPT]
     response = _generate(config.load().model_read, contents, _read_config(READ_SCHEMA), deadline)
     return _json_field(response, "text").strip()
+
+
+def write_text(prompt: str, deadline: datetime) -> str:
+    """Простий текст за підказкою моделлю `MODEL_READ` (опис папки, картка 18): `thinking_level=low`, без схеми;
+    кожна спроба — до `deadline`, але не довше за `CALL_TIMEOUT_S`. Порожньо — порожній рядок."""
+    call_until = min(deadline, datetime.now(UTC) + timedelta(seconds=config.load().call_timeout_s))
+    generation = types.GenerateContentConfig(thinking_config=_low(), http_options=_timeout(call_until))
+    response = _generate(config.load().model_read, prompt, generation, deadline)
+    return " ".join((response.text or "").split())
 
 
 def summarize(text: str, kind: str, mime: str, deadline: datetime) -> str:

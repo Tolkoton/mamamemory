@@ -11,12 +11,15 @@
 назви інструментів з таблиці 2.7; прибрано три речення, що суперечать новій будові; додано «без Markdown» і речення
 переліку «Речення інструкції, а не код». Біля кожного зміненого, прибраного чи доданого рядка — джерело.
 Блок «Фокус» (картка 15) — після таблиці днів, у формі `render` і `_focus` з `src/mamamemory/memory.py` тієї ж
-гілки: найновіший запис «працюю над» (architecture 2.7, 2.9; essence E-64). «Що де лежить» дописує пізніша картка.
+гілки: найновіший запис «працюю над» (architecture 2.7, 2.9; essence E-64). Блок «Що де лежить» (картка 18) — після
+«Фокус»: рядки «назва — опис» папок (`folders/listing.py`; основа — `render` і `_places` у `src/mamamemory/memory.py`
+тієї ж гілки; architecture 2.7; essence E-64; «той файл і є memory MD» [власник, 2026-11-17]).
 """
 
 from zoneinfo import ZoneInfo
 
 from mamamemory.base import clock
+from mamamemory.folders import listing
 from mamamemory.models.gemini import Ctx
 from mamamemory.work import entries
 
@@ -112,11 +115,12 @@ SYSTEM = "\n".join(_LINES)
 
 
 def build(ctx: Ctx) -> str:
-    """`SYSTEM`, потім «Зараз: …», таблиця днів і «Фокус»; `ctx.now` — «зараз» у поясі `ctx.zone` (`clock.now`)."""
+    """`SYSTEM`, потім «Зараз: …», таблиця днів, «Фокус» і «Що де лежить»; `ctx.now` — «зараз» у поясі
+    `ctx.zone` (`clock.now`)."""
     local = ctx.now
     day = clock.WEEKDAYS[local.weekday()]
     days = "; ".join(f"{name} — {date.isoformat()}" for name, date in clock.days(ctx.zone))
-    return f"{SYSTEM}\n\nЗараз: {day} {local:%Y-%m-%d %H:%M} ({ctx.zone}).\nДні: {days}.{_focus(ctx)}"
+    return f"{SYSTEM}\n\nЗараз: {day} {local:%Y-%m-%d %H:%M} ({ctx.zone}).\nДні: {days}.{_focus(ctx)}{_places(ctx)}"
 
 
 def _focus(ctx: Ctx) -> str:
@@ -126,3 +130,9 @@ def _focus(ctx: Ctx) -> str:
         return ""
     at = found[0].at.astimezone(ZoneInfo(ctx.zone))
     return f"\n\n## Фокус\nЗараз: {found[0].text} ({at.day} {clock.MONTHS[at.month - 1]}, {at:%H:%M})"
+
+
+def _places(ctx: Ctx) -> str:
+    """«## Що де лежить» і рядки «- назва — опис» папок (старий `_places`); папок немає — порожньо."""
+    lines = listing.where_things_are(ctx.account)
+    return f"\n\n## Що де лежить\n{lines}" if lines else ""

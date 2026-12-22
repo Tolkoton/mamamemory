@@ -628,6 +628,8 @@ def _say(args: argparse.Namespace) -> int:
     print(f"приміток, які дістала модель: {len(notes)}")
     for note in notes:
         print(f"  примітка: {note}")
+    for line in _tool_answers(account, talk, turn_id):
+        print(line)
     for item in answer.get("items") or []:
         text = str(item.get("text", "")).replace("\n", " / ")
         actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
@@ -669,6 +671,38 @@ def _notes_given(account: Account, talk: str, turn_id: str) -> list[str]:
             break
         notes.append(matched.group(1))
     return notes
+
+
+SHOWN_KEYS = ("shown_to_user", "error", "descriptions", "question")
+"""Поля відповіді інструмента, які `mm say` друкує як є; решту — лише числом (картка 18): у dev-базі під акаунтом
+власника лежать і його записи без мітки, їхніх назв і текстів вивід не несе («Вивід `mm`»)."""
+
+
+def _tool_answers(account: Account, talk: str, turn_id: str) -> list[str]:
+    """Рядки «відповідь інструмента» з `talks/{talk}/turns/{turn}.contents` (як їх дістала модель, обрізані до
+    `history.CUT_RESULT_CHARS`): `shown_to_user`, `error`, `descriptions`, `question` — як є; список — кількістю,
+    рядок — довжиною, словник — переліком ключів."""
+    record = account.get(f"{turn.TALKS}/{talk}/{turn.TURNS}/{turn_id}") or {}
+    lines = []
+    for content in record.get("contents") or []:
+        for part in (content.get("parts") or []) if isinstance(content, dict) else []:
+            response = part.get("function_response") if isinstance(part, dict) else None
+            if not isinstance(response, dict):
+                continue
+            fields = []
+            for key, value in (response.get("response") or {}).items():
+                if key in SHOWN_KEYS and not isinstance(value, list):
+                    fields.append(f"{key} {json.dumps(value, ensure_ascii=False)}")
+                elif isinstance(value, list):
+                    fields.append(f"{key}: {len(value)} шт.")
+                elif isinstance(value, str):
+                    fields.append(f"{key}: {len(value)} знаків")
+                elif isinstance(value, dict):
+                    fields.append(f"{key}: ключі {', '.join(value)}")
+                else:
+                    fields.append(f"{key} {json.dumps(value)}")
+            lines.append(f"відповідь інструмента {response.get('name')}: {'; '.join(fields) or '—'}")
+    return lines
 
 
 def _press(args: argparse.Namespace) -> int:

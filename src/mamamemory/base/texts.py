@@ -45,9 +45,7 @@ CHANGE_FAILED = Text("Не вдалося змінити, спробуй ще р
 NO_INTERNET = Text("Немає інтернету. Спробуй, коли з'явиться.", f"essence E-21; architecture 4.9 п. 5; {_TY}")
 NOT_SENT = Text("Не надіслано", "essence E-21 (J-1 S9, S10)")
 NOT_HEARD = Text("Не почув. Натисни 🎤 і скажи ще раз.", f"essence E-21; architecture 4.9 п. 5; {_TY}")
-MIC_DENIED = Text(
-    "Не вдалося ввімкнути мікрофон. Попроси допомогти дозволити мікрофон.", f"essence E-21 (J-1); {_TY}"
-)
+MIC_DENIED = Text("Не вдалося ввімкнути мікрофон. Попроси допомогти дозволити мікрофон.", f"essence E-21 (J-1); {_TY}")
 SPEAK_FAILED = Text("Не вдалося озвучити.", "architecture 4.9 п. 5")
 SIGN_IN_AGAIN = Text("Щоб {action}, увійди знову.", f"essence E-06; architecture 4.9 п. 3; {_TY}")
 SIGN_IN = Text("Увійти", "essence E-06; architecture «Збій для мами»")
@@ -78,6 +76,28 @@ WORK_SAVED = Text(
     "`backup/before-rewrite-2026-12-17`) у чоловічому роді; дата й час у її поясі — architecture 2.9, 4.6 крок 2; "
     "«Вона просто каже, що зараз я от роблю таке, працюю над таким. І все, і воно пам'ятає.» [власник, 2026-10-23]; "
     + _TY,
+)
+
+# Нотатка в папку й перекладання (E-47, E-53; architecture 4.6 п. 1, 3; картка 18)
+NOTE_SAVED = Text(
+    "Записав у папку «{name}».",
+    "architecture 4.6 п. 1; essence E-47 («Записала в папку «[назва папки]».») у чоловічому роді; «сам кладе в "
+    "відповідну папочку» [власник, 2026-10-23]; " + _TY,
+)
+NOTE_THERE = Text(
+    "Це вже є в папці «{name}».",
+    "architecture 4.6 п. 1; essence E-47 («Це вже є в папці «[назва папки]».»)",
+)
+MOVED = Text(
+    "Переклав «{what}» у «{name}».",
+    "essence E-53 («Переклала «<перші слова матеріалу>…» у «Y».», `_move_into` у "
+    "`src/mamamemory/cases/__init__.py` гілки `backup/before-rewrite-2026-12-17`) у чоловічому роді; "
+    "architecture 4.6 п. 3; " + _TY,
+)
+ALREADY_THERE = Text(
+    "Це вже в «{name}».",
+    "essence E-53 («уже там → «Це вже в «Y».»», `move_material` у `src/mamamemory/cases/__init__.py` гілки "
+    "`backup/before-rewrite-2026-12-17`)",
 )
 
 # Питання Згоди про нову папку (E-17, E-20, E-50; architecture 2.6, 4.5)
