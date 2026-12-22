@@ -2,7 +2,7 @@
 `[env]` і секрети `[secrets]` у змінні середовища й кличе продукт.
 
 Джерело: docs/architecture.md — 2.13 «Пульт» (зокрема «Продукція»), 2.1 «Основа» («Справжній запуск»),
-«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01, 02, 03 і 05.
+«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01, 02, 03, 05 і 06.
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -14,6 +14,7 @@ import os
 import sys
 import tomllib
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +24,7 @@ from google.auth import exceptions as auth_exceptions
 from google.cloud import firestore_admin_v1, secretmanager
 
 from mamamemory.base import clock, config, texts
+from mamamemory.signin import session
 from mamamemory.store import files
 from mamamemory.store.account import firestore_client
 from ops import probes
@@ -245,6 +247,31 @@ def _clock(args: argparse.Namespace) -> int:
     return 0
 
 
+SIGNIN_REFUSALS = {session.SIGNATURE: "підпис", session.AGE: "вік", session.SIGNED_OUT: "вихід"}
+
+
+def _signin_accepts(args: argparse.Namespace) -> int:
+    """Чи прийняв би вхід cookie сесії на dev-ключі й dev-базі; ні cookie, ні адреси, ні id акаунта не друкує.
+    Код 0 — команда відповіла (і «приймаю», і «відмова»); 1 — перевірити не вдалося (ключ, налаштування чи база)."""
+    try:
+        result = session.check_session(args.cookie, datetime.now(UTC))
+    except config.ConfigRefused as refused:
+        print(f"не перевірено: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"не перевірено: Firestore — {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"не перевірено: облікові дані — {type(error).__name__}")
+        return 1
+    if isinstance(result, session.SessionClaims):
+        print("приймаю")
+    else:
+        print(f"відмова: {SIGNIN_REFUSALS[result]}")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="mm", description="Пульт «Маминої пам'яті»: профіль зі змінної MM_PROFILE, без неї deploy/dev.toml"
@@ -275,6 +302,13 @@ def main() -> None:
     words.set_defaults(run=_words)
     clock_command = commands.add_parser("clock", help="«зараз» і таблиця днів на 8 днів у поясі [ops] zone профілю")
     clock_command.set_defaults(run=_clock)
+    signin = commands.add_parser("signin", help="Вхід: перевірка cookie на dev-ключі й dev-базі")
+    signin_commands = signin.add_subparsers(dest="signin_command", required=True)
+    accepts = signin_commands.add_parser(
+        "accepts", help="«приймаю» чи «відмова: підпис / вік / вихід» для значення cookie mm_session"
+    )
+    accepts.add_argument("cookie", metavar="КУКА", help="значення cookie mm_session (не друкується)")
+    accepts.set_defaults(run=_signin_accepts)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile
