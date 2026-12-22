@@ -19,7 +19,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 import requests
-from google.api_core import exceptions as api_exceptions
 from google.auth import exceptions as auth_exceptions
 from google.auth.transport.requests import AuthorizedSession, Request
 from google.oauth2 import id_token as google_id_token
@@ -82,7 +81,8 @@ def login_url(again: bool) -> tuple[str, str, str]:
 
 
 class LoginFailed(Exception):
-    """Інший збій повернення (мережа, ID token, відповідь без поля, база); `kind` — вид збою, без змісту."""
+    """Будь-який інший збій повернення (мережа, ID token, відповідь без поля, секрет, база); `kind` — вид збою,
+    без змісту."""
 
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
@@ -94,13 +94,10 @@ def finish_login(code: str, verifier: str) -> tuple[str, str]:
     Відмова Google — `GoogleRefused`; не обидві галочки — `MissingScopes`; інший збій — `LoginFailed`."""
     try:
         return _finish_login(code, verifier)
-    except (
-        requests.RequestException,
-        auth_exceptions.GoogleAuthError,
-        api_exceptions.GoogleAPICallError,
-        KeyError,
-        ValueError,
-    ) as error:
+    except (GoogleRefused, MissingScopes):
+        raise
+    except Exception as error:
+        # будь-який інший збій повернення — сторінка «Вхід не вдався…», а не 500 (J-4 S8, відхилення 2c)
         raise LoginFailed(type(error).__name__) from error
 
 

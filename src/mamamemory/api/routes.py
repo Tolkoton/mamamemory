@@ -71,7 +71,9 @@ def callback(request: Request) -> Response:
     login_claims = session.read_login(request.cookies.get(session.LOGIN_COOKIE))
     another_attempt = login_claims is not None and login_claims.state != params.get("state")
     if params.get("error") == "access_denied":
-        return _sign_in_failed(request, pages.CANCELLED, "SignInCancelled", keep_login=another_attempt)
+        return _sign_in_failed(
+            request, pages.CANCELLED, "SignInCancelled", keep_login=another_attempt, google="access_denied"
+        )
     if params.get("error") or not params.get("code"):
         return _sign_in_failed(
             request, pages.FAILED, "SignInError", keep_login=another_attempt, google=params.get("error")
