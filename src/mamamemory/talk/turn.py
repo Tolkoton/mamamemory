@@ -13,10 +13,11 @@
 (картка 19) — 2.7 (хід — і файл), 2.8, 3.1 (id файла = id ходу), 3.2 (`kind` ходу `file`), 4.5 кроки 2–4.
 Натиск `show` на рядку `d:{id}` — документ без моделі, і `card` — чинний стан елемента за id для `GET /api/card`
 (картка 20) — 2.7 («натиск на документ показує його без моделі»), 2.11 (`GET /api/card`), «Спільні домовленості»
-(«Хід і відповідь»), 4.7 кроки 2–3; docs/essence.md — E-57, E-59.
+(«Хід і відповідь»), 4.7 кроки 2–3; docs/essence.md — E-57, E-59. Пояс календаря в `talks/{talk}.zone` на ході
+`say` (картка 23) — 3.2 (поле `zone`: «читається на першому сказаному ході розмови»), 2.5; docs/essence.md — урок 29.
 
-Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього), у Google не ходить, `zone` розмови не пише,
-`lead/…` не читає й не пише.
+Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
+у Google ходить лише по пояс календаря (`plans/read.py`, хід `say`); `lead/…` не читає й не пише.
 """
 
 import re
@@ -28,6 +29,7 @@ from typing import Any
 from mamamemory.base import clock, config, log, texts
 from mamamemory.folders import intake, listing
 from mamamemory.gate import apply, consent, questions
+from mamamemory.plans import read
 from mamamemory.store.account import Account, Material
 
 TALKS = "talks"
@@ -245,17 +247,40 @@ def _zone(account: Account, talk: str | None) -> str:
     return str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
 
 
-def say(account: Account, talk: str, turn: str, text: str, model: Work) -> dict[str, Any]:
-    """Хід `say` (картки 13, 17): спершу Згода (`consent.said`) — точне слово згоди, відмови чи перепитування під
-    живим питанням цієї розмови стає ходом Згоди без моделі; інакше (живе питання тоді `replaced`) — `model`."""
+def say(account: Account, talk: str, turn: str, text: str, model: Work, *, deadline: float) -> dict[str, Any]:
+    """Хід `say` (картки 13, 17, 23): розмова ще не знає поясу — спершу `_learn_zone`; тоді Згода (`consent.said`) —
+    точне слово згоди, відмови чи перепитування під живим питанням цієї розмови стає ходом Згоди без моделі; інакше
+    (живе питання тоді `replaced`) — `model`. `deadline` — момент `time.monotonic()`, дедлайн ходу."""
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
+        _learn_zone(account, talk, deadline)
         answered = consent.said(account, talk, text, turn)
         if answered is not None:
             return answered
         return model(record)
 
     return run_turn(account, talk, turn, "say", work)
+
+
+def _learn_zone(account: Account, talk: str, deadline: float) -> None:
+    """Пояс календаря людини в `talks/{talk}.zone`, якщо його там ще немає (3.2: «читається на першому сказаному
+    ході розмови»; урок 29), — до складання інструкції, тож «Зараз: …» і таблиця днів беруть його. Не прочитався —
+    будь-який збій, `SignInAgain` так само, — хід іде з `clock.DEFAULT_ZONE`, `zone` не пишеться, і наступний
+    сказаний хід спробує знову (картка 23)."""
+    talk_path = f"{TALKS}/{talk}"
+    if (account.get(talk_path) or {}).get("zone"):
+        return
+    try:
+        zone = read.read_zone(account, deadline)
+    except Exception:  # noqa: BLE001 — будь-який збій читання поясу: хід іде з поясом за замовчуванням (картка 23)
+        return
+
+    def write(current: dict[str, Any] | None) -> dict[str, Any] | None:
+        if current is None or current.get("zone"):
+            return None
+        return {**current, "zone": zone}
+
+    account.change(talk_path, write)
 
 
 def file(

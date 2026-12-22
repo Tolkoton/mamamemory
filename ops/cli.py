@@ -9,7 +9,8 @@
 картка 09; `mm say` — 2.7 «Справжній запуск», картка 13; `mm press` — 2.6 «Справжній запуск», 2.13 «Запобіжник
 міток», картка 16; `no`, слово згоди в `mm say`, примітки моделі й хвилини від показу — картка 17; `mm file` — 2.8
 «Справжній запуск», 9.2 П3 і П17, картка 19; рядки `d:…` у `mm say`, `mm press`, `mm call` — описи лише довжиною,
-двійкове тіло `mm call` — тип і байти, `d:… show` у `mm press`, бакет у `mm store probe --clean` — картка 20).
+двійкове тіло `mm call` — тип і байти, `d:… show` у `mm press`, бакет у `mm store probe --clean` — картка 20;
+`mm plans list` — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», картка 23).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -28,12 +29,14 @@ import os
 import re
 import secrets
 import sys
+import time
 import tomllib
 import urllib.parse
 from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import google.auth
 from google.api_core import exceptions as api_exceptions
@@ -44,6 +47,7 @@ from mamamemory.api import app
 from mamamemory.base import clock, config, errors, texts
 from mamamemory.folders import listing
 from mamamemory.gate import consent, questions
+from mamamemory.plans import read as plans_read
 from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
@@ -664,6 +668,100 @@ LABEL = re.compile(r"mm[0-9a-f]{6}")
 NOTE_LINE = re.compile(r"\[(.*)\]")
 
 
+PLANS_DEADLINE_S = 30
+"""Дедлайн `mm plans list` від запуску (картка 23)."""
+
+
+def _plans_list(args: argparse.Namespace) -> int:
+    """Пояс календаря, дата `private/google.updated_at`, події від сьогоднішньої півночі в поясі на `--days` днів і
+    відкриті задачі власника — тими самими функціями `plans/read.py`, що й розмова, від імені того самого акаунта,
+    що `mm say` (2.5 «Справжній запуск», 2.13). Id і назва — лише в записах з міткою запуску; решта — рядком без
+    назви й id; наприкінці числа (2.13 «Запобіжник міток», «Вивід `mm`»). Нічого не пише."""
+    if args.days < 1:
+        print("відмова: --days має бути 1 або більше")
+        return 1
+    deadline = time.monotonic() + PLANS_DEADLINE_S
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        account = Account(found[0])
+        updated = str((account.get(GOOGLE_PATH) or {}).get("updated_at") or "")
+        zone = plans_read.read_zone(account, deadline)
+        today = clock.now(zone).date()
+        tz = ZoneInfo(zone)
+        end_day = today + timedelta(days=args.days)
+        start = datetime(today.year, today.month, today.day, tzinfo=tz)
+        end = datetime(end_day.year, end_day.month, end_day.day, tzinfo=tz)
+        plans = plans_read.read_plans(account, start, end, deadline)
+    except errors.SignInAgain:
+        print("доступ у dev згас")
+        return 1
+    except errors.GoogleFailed as failed:
+        print(f"Google не відповів: {failed}")
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    print(f"пояс календаря: {zone}" + (" (той самий, що DEFAULT_ZONE)" if zone == clock.DEFAULT_ZONE else ""))
+    print(f"доступ Google оновлено в базі: {updated[:10] or 'немає дати'}")
+    print(f"події: від {start:%Y-%m-%d %H:%M} до {end:%Y-%m-%d %H:%M} ({zone}), днів {args.days}")
+    busy_ids = {id(event) for event in plans_read.busy(plans.events)}
+    labeled = 0
+    for event in plans.events:
+        local_start, local_end = event.start.astimezone(tz), event.end.astimezone(tz)
+        when = (
+            f"{local_start:%Y-%m-%d}–{local_end:%Y-%m-%d} весь день"
+            if event.all_day
+            else f"{local_start:%Y-%m-%d %H:%M}–{local_end:%Y-%m-%d %H:%M}"
+        )
+        why = [name for name, flag in (("прозора", event.transparent), ("скасована", event.cancelled)) if flag]
+        taken = "зайнято" if id(event) in busy_ids else "не зайнято" + (f" ({', '.join(why)})" if why else "")
+        if LABEL.match(event.title):
+            labeled += 1
+            print(f"  подія {event.id} «{event.title}»: {when}; {taken}")
+        else:
+            no_title = "; без назви" if event.title == texts.NO_TITLE.text else ""
+            print(f"  подія без мітки: {when}; {taken}{no_title}")
+    if plans.events_failed:
+        print("  календар не відповів: подій не прочитано")
+    print("відкриті задачі:")
+    for task in plans.tasks:
+        due = task.due.isoformat() if task.due else "без терміну"
+        if LABEL.match(task.title):
+            labeled += 1
+            print(f"  задача {task.id} «{task.title}»: термін {due}; parent {task.parent or '—'}")
+        else:
+            sub = "підзадача" if task.parent else "не підзадача"
+            no_title = "; без назви" if task.title == texts.NO_TITLE.text else ""
+            print(f"  задача без мітки: термін {due}; {sub}{no_title}")
+    if plans.tasks_failed:
+        print("  список задач не відповів: задач не прочитано")
+    titles = [event.title for event in plans.events] + [task.title for task in plans.tasks]
+    untitled = titles.count(texts.NO_TITLE.text)
+    print(
+        f"подій: {len(plans.events)}; задач: {len(plans.tasks)}; з міткою: {labeled}; "
+        f"«не зайнято»: {len(plans.events) - len(busy_ids)}"
+    )
+    print(
+        f"з них: на весь день {sum(event.all_day for event in plans.events)}; "
+        f"прозорих {sum(event.transparent for event in plans.events)}; "
+        f"скасованих {sum(event.cancelled for event in plans.events)}; "
+        f"підзадач {sum(task.parent is not None for task in plans.tasks)}; без назви {untitled}"
+    )
+    if plans.events_failed or plans.tasks_failed:
+        print(f"один запит не відповів: {'календар' if plans.events_failed else 'список задач'}")
+    return 0
+
+
 def _unlabeled(question: Mapping[str, Any] | None) -> str | None:
     """Причина відмови «так»: питання немає або хоч один його рядок (назва в `steps[].ops[]`) не починається
     міткою запуску; None — кожен рядок з міткою."""
@@ -1267,6 +1365,15 @@ def main() -> None:
     file_command.add_argument("--talk", metavar="Т", help="id розмови; без нього — file-<id ходу>")
     file_command.add_argument("--turn", metavar="Т1", help="id ходу (він же id матеріалу); без нього — новий")
     file_command.set_defaults(run=_file)
+    plans_command = commands.add_parser("plans", help="Календар і задачі власника: лише читання")
+    plans_commands = plans_command.add_subparsers(dest="plans_command", required=True)
+    plans_list = plans_commands.add_parser(
+        "list",
+        help="пояс календаря, події від сьогоднішньої півночі на N днів і відкриті задачі власника; назви й id — "
+        "лише з міткою запуску, решта — рядком і числом",
+    )
+    plans_list.add_argument("--days", type=int, default=7, metavar="N", help="скільки днів подій; без нього — 7")
+    plans_list.set_defaults(run=_plans_list)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

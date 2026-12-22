@@ -174,9 +174,11 @@ def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str | None
 
 
 def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: int) -> dict[str, Any]:
-    """Хід `say`: `turn.say` — спершу Згода, тоді, якщо фраза не її, модель; пояс — `talks/{talk}.zone`, якщо
-    є, інакше `clock.DEFAULT_ZONE`; `call_s` і `turn_s` — дедлайни виклику моделі й ходу від Сервера."""
+    """Хід `say`: `turn.say` — пояс календаря, якщо розмова його ще не знає, тоді Згода, тоді, якщо фраза не її,
+    модель; пояс — `talks/{talk}.zone`, якщо є, інакше `clock.DEFAULT_ZONE`; `call_s` і `turn_s` — дедлайни виклику
+    моделі й ходу від Сервера."""
     turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
+    deadline = time.monotonic() + turn_s
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
         zone = str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
@@ -191,7 +193,7 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
         )
         return run(ctx, text, record)
 
-    return turn_say(account, talk, turn, text, work)
+    return turn_say(account, talk, turn, text, work, deadline=deadline)
 
 
 FILE_LINE = "Людина надіслала {what}. id матеріалу: {id}; вид: {kind}; опис: {summary}"
