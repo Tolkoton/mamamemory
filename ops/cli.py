@@ -10,7 +10,8 @@
 міток», картка 16; `no`, слово згоди в `mm say`, примітки моделі й хвилини від показу — картка 17; `mm file` — 2.8
 «Справжній запуск», 9.2 П3 і П17, картка 19; рядки `d:…` у `mm say`, `mm press`, `mm call` — описи лише довжиною,
 двійкове тіло `mm call` — тип і байти, `d:… show` у `mm press`, бакет у `mm store probe --clean` — картка 20;
-`mm plans list` — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», картка 23).
+`mm plans list` — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», картка 23; `mm plans probe` — 2.5, 2.13,
+«Межа запуску», 9.2 П6, П7, П8, картка 24).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -762,6 +763,45 @@ def _plans_list(args: argparse.Namespace) -> int:
     return 0
 
 
+def _plans_probe(args: argparse.Namespace) -> int:
+    """Проби П6, П7, П8 у календарі й задачах власника записами з міткою запуску (`ops/probes.py`); `--keep` лишає
+    записане, `--clean МІТКА` прибирає записи цієї мітки, `--sweep` — будь-якої мітки цього формату (2.13
+    «Запобіжник міток», «Межа запуску», картка 24)."""
+    if args.clean is not None and args.sweep:
+        print("відмова: --clean і --sweep разом не вживаються")
+        return 1
+    for given in (args.mark, args.clean):
+        if given is not None and not probes.is_mark(given):
+            print("відмова: мітка — mm і 6 знаків hex")
+            return 1
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        account = Account(found[0])
+        if args.sweep:
+            return probes.plans_clean(account, None)
+        if args.clean is not None:
+            return probes.plans_clean(account, args.clean.lower())
+        return probes.plans_probe(account, (args.mark or probes.new_mark()).lower(), args.keep)
+    except errors.SignInAgain:
+        print("доступ у dev згас")
+        return 1
+    except errors.GoogleFailed as failed:
+        print(f"Google не відповів: {failed}")
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+
+
 def _unlabeled(question: Mapping[str, Any] | None) -> str | None:
     """Причина відмови «так»: питання немає або хоч один його рядок (назва в `steps[].ops[]`) не починається
     міткою запуску; None — кожен рядок з міткою."""
@@ -1365,7 +1405,9 @@ def main() -> None:
     file_command.add_argument("--talk", metavar="Т", help="id розмови; без нього — file-<id ходу>")
     file_command.add_argument("--turn", metavar="Т1", help="id ходу (він же id матеріалу); без нього — новий")
     file_command.set_defaults(run=_file)
-    plans_command = commands.add_parser("plans", help="Календар і задачі власника: лише читання")
+    plans_command = commands.add_parser(
+        "plans", help="Календар і задачі власника: читання; проби запису лише записами з міткою запуску"
+    )
     plans_commands = plans_command.add_subparsers(dest="plans_command", required=True)
     plans_list = plans_commands.add_parser(
         "list",
@@ -1374,6 +1416,16 @@ def main() -> None:
     )
     plans_list.add_argument("--days", type=int, default=7, metavar="N", help="скільки днів подій; без нього — 7")
     plans_list.set_defaults(run=_plans_list)
+    plans_probe = plans_commands.add_parser(
+        "probe",
+        help="справжні відповіді Google на запис, повтор, зміну, видалення події, входження серії й задачі з міткою "
+        "запуску; прибирає за собою",
+    )
+    plans_probe.add_argument("--mark", metavar="МІТКА", help="мітка запуску (mm і 6 hex); без неї — випадкова")
+    plans_probe.add_argument("--keep", action="store_true", help="лишити подію, задачу й серію з міткою; id і час")
+    plans_probe.add_argument("--clean", metavar="МІТКА", help="видалити події, серії й задачі з цією міткою в назві")
+    plans_probe.add_argument("--sweep", action="store_true", help="те саме для будь-якої мітки формату mm і 6 hex")
+    plans_probe.set_defaults(run=_plans_probe)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

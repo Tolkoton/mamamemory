@@ -2,21 +2,30 @@
 їхні відповіді (П2); `mm model ask` і `mm model read` питають Gemini у Vertex AI `eu` (П1, П3).
 
 Джерело: docs/architecture.md — 2.2 «Сховище» і 2.4 «Моделі» («Справжній запуск»), 2.13 «Пульт», «Вивід `mm`»,
-6.2, 9.2 П1, П2 і П3, розділ 8 рядки 02, 04 і 12; docs/essence.md E-60.
+6.2, 9.2 П1, П2 і П3, розділ 8 рядки 02, 04 і 12; docs/essence.md E-60. `mm plans probe` (П6, П7, П8, картка 24) —
+унизу файла, зі своїм джерелом.
 Пише лише під `accounts/probe-МІТКА/` і об'єктами `probe-МІТКА/…`; змісту людей не читає й не друкує, змісту
 файла не друкує (лише довжина, sha256, тип). Видалення — лише тут, клієнтом зі `store`: у продукті видалення немає.
 """
 
+import contextlib
 import hashlib
+import logging
 import mimetypes
+import re
 import secrets
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from mamamemory.base import config
+from mamamemory.base import clock, config, errors
 from mamamemory.models import gemini
+from mamamemory.plans import read as plans_read
+from mamamemory.plans import write
+from mamamemory.signin import oauth
 from mamamemory.store import files
 from mamamemory.store.account import ROOT, Account, account_ids, firestore_client
 
@@ -203,3 +212,346 @@ def store_probe_clean() -> int:
     left = list(bucket.list_blobs(prefix=PROBE_PREFIX, timeout=settings.call_timeout_s))
     print(f"бакет: {settings.files_bucket}; прибрано об'єктів probe-*/: {len(found) - len(left)}, лишилось {len(left)}")
     return 0 if not left else 1
+
+
+# --- Календар і задачі власника: `mm plans probe` (картка 24) -------------------------------------------------
+#
+# Джерело: docs/architecture.md — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», «Спільні домовленості» («Межа
+# запуску», «Запис у Google», «Вивід `mm`»), 9.2 П6, П7, П8; docs/essence.md §4.8, уроки 20 і 22, E-44.
+# Пише лише записи з міткою запуску на початку назви, лише функціями `plans/write.py` і `plans/read.py` (серія —
+# ще одним `POST` з `recurrence`); запис без мітки свого запуску не міняє й не видаляє — відмова. Назви друкує
+# лише записів з міткою; код відповіді бере з журналу `urllib3` (лише код, без адрес).
+
+PLAN_LABEL = re.compile(r"mm[0-9a-f]{6}", re.IGNORECASE)
+"""Мітка запуску — `mm` і 6 знаків hex (2.13 «Запобіжник міток»)."""
+SERIES_RULE = "RRULE:FREQ=DAILY;COUNT=3"
+VISIBLE_WAIT_S = 30
+READ_DEADLINE_S = 30
+
+
+class NotMine(Exception):
+    """Запис без мітки свого запуску: `ops` його не міняє й не видаляє (2.13 «Запобіжник міток»)."""
+
+
+class _LastStatus(logging.Handler):
+    """Код останньої відповіді Calendar чи Tasks з рядка журналу `urllib3.connectionpool`."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.status: int | None = None
+
+    def emit(self, record: logging.LogRecord) -> None:
+        args = record.args if isinstance(record.args, tuple) else ()
+        host = str(args[1]) if len(args) >= 7 else ""
+        if host.endswith("googleapis.com") and not host.startswith("oauth2"):
+            with contextlib.suppress(TypeError, ValueError):
+                self.status = int(str(args[-2]))
+
+    def take(self) -> str:
+        status, self.status = self.status, None
+        return f"HTTP {status}" if status is not None else "HTTP ?"
+
+
+_STATUS = _LastStatus()
+
+
+def _listen() -> None:
+    connection_log = logging.getLogger("urllib3.connectionpool")
+    if _STATUS not in connection_log.handlers:
+        connection_log.addHandler(_STATUS)
+    connection_log.setLevel(logging.DEBUG)
+    connection_log.propagate = False
+
+
+def new_mark() -> str:
+    return "mm" + secrets.token_hex(3)
+
+
+def is_mark(value: str) -> bool:
+    return PLAN_LABEL.fullmatch(value) is not None
+
+
+def _mine(title: object, mark: str) -> None:
+    if not str(title or "").lower().startswith(mark.lower()):
+        raise NotMine("запис без мітки свого запуску — не міняю й не видаляю")
+
+
+def _deadline_s() -> float:
+    return time.monotonic() + READ_DEADLINE_S
+
+
+def _answer(answer: write.Answer, *fields: str) -> str:
+    """Код і названі поля відповіді Google; `GONE` — «вже немає»."""
+    code = _STATUS.take()
+    if isinstance(answer, write.Gone):
+        return f"{code} → GONE (вже немає)"
+    shown = "; ".join(f"{name} {answer.get(name)!r}" for name in fields if name in answer)
+    return code + (f"; {shown}" if shown else ("; тіла немає" if not answer else ""))
+
+
+def _failed(call: Callable[[], write.Answer], *fields: str) -> str:
+    """Відповідь на запис, що може не вдатися: відмову Google друкує кодом, а не падає."""
+    try:
+        return _answer(call(), *fields)
+    except errors.GoogleFailed as failed:
+        _STATUS.take()
+        return f"GoogleFailed: {failed}"
+
+
+def _read(answer: dict[str, Any] | None, *fields: str) -> str:
+    code = _STATUS.take()
+    if answer is None:
+        return f"{code} → None (вже немає)"
+    return f"{code}; " + "; ".join(f"{name} {answer.get(name)!r}" for name in fields if name in answer)
+
+
+def _title(answer: write.Answer) -> object:
+    return None if isinstance(answer, write.Gone) else answer.get("summary") or answer.get("title")
+
+
+def _day(zone: str, days: int) -> datetime:
+    """Північ дня «сьогодні + days» у поясі календаря."""
+    day = clock.now(zone).date() + timedelta(days=days)
+    return datetime(day.year, day.month, day.day, tzinfo=ZoneInfo(zone))
+
+
+def _at(day: datetime, hour: int, minute: int = 0) -> datetime:
+    return day.replace(hour=hour, minute=minute)
+
+
+def _seen_after(started: float, seen: Callable[[], bool]) -> str:
+    """Щосекунди, до 30 с: через скільки секунд читання бачить щойно записане (П8)."""
+    while True:
+        if seen():
+            return f"{time.monotonic() - started:.1f} с"
+        if time.monotonic() - started >= VISIBLE_WAIT_S:
+            return f"не видно й через {VISIBLE_WAIT_S} с"
+        time.sleep(1)
+
+
+def _create_series(account: Account, series_id: str, title: str, start: datetime, end: datetime, zone: str) -> None:
+    """Серія — одним `POST` з `recurrence` (щодня три дні), `sendUpdates=none`, без `reminders`."""
+    body: dict[str, Any] = {
+        "id": series_id,
+        "summary": title,
+        "start": {"dateTime": start.isoformat(), "timeZone": zone},
+        "end": {"dateTime": end.isoformat(), "timeZone": zone},
+        "recurrence": [SERIES_RULE],
+    }
+    response = oauth.google_session(account).post(
+        plans_read.EVENTS, params=write.NO_UPDATES, json=body, timeout=config.load().call_timeout_s
+    )
+    _STATUS.take()
+    if response.status_code != 200:
+        raise errors.GoogleFailed(f"серія: HTTP {response.status_code}")
+    answer = response.json()
+    print(
+        f"  POST серії: HTTP {response.status_code}; id {answer.get('id')!r}; recurrence {answer.get('recurrence')!r}; "
+        f"reminders {answer.get('reminders')!r}"
+    )
+
+
+def _instances(account: Account, series_id: str, zone: str) -> list[plans_read.Event]:
+    events = plans_read.read_events(account, _day(zone, 1), _day(zone, 5), _deadline_s())
+    _STATUS.take()
+    return [event for event in events if event.id.startswith(series_id + "_")]
+
+
+def _when(event: plans_read.Event, zone: str) -> str:
+    tz = ZoneInfo(zone)
+    return f"{event.start.astimezone(tz):%Y-%m-%d %H:%M}–{event.end.astimezone(tz):%H:%M}"
+
+
+def plans_probe(account: Account, mark: str, keep: bool) -> int:
+    """Проби П6, П7, П8 у календарі й задачах власника записами з міткою `mark`; без `keep` прибирає все своє
+    тією самою командою, і після збою теж; з `keep` лише створює подію, задачу й серію і друкує їхні id і час."""
+    _listen()
+    print(f"мітка: {mark}")
+    zone = plans_read.read_zone(account, _deadline_s())
+    _STATUS.take()
+    tomorrow = _day(zone, 1)
+    print(f"пояс календаря: {zone}; завтра — {tomorrow:%Y-%m-%d}")
+    eid, sid = write.event_id(f"{mark} подія"), write.event_id(f"{mark} серія")
+    made: dict[str, str] = {}
+    try:
+        if keep:
+            return _keep(account, mark, zone, eid, sid)
+        _event_probe(account, mark, zone, eid, made)
+        _series_probe(account, mark, zone, sid, made)
+        _task_probe(account, mark, tomorrow, made)
+        return 0
+    except NotMine as refused:
+        print(f"відмова: {refused}")
+        return 1
+    finally:
+        if not keep:
+            _clean_made(account, mark, made)
+
+
+def _keep(account: Account, mark: str, zone: str, eid: str, sid: str) -> int:
+    """Лишає подію, задачу й серію з міткою і друкує їхні id і час; прибирає `--clean МІТКА`."""
+    tomorrow = _day(zone, 1)
+    title = f"{mark} проба"
+    event = write.create_event(account, eid, title, _at(tomorrow, 10), _at(tomorrow, 11), zone)
+    print(f"create_event: {_answer(event, 'status')}")
+    task = write.create_task(account, title, tomorrow.date())
+    task_id = None if isinstance(task, write.Gone) else task.get("id")
+    print(f"create_task: {_answer(task, 'status')}")
+    _create_series(account, sid, f"{mark} серія", _at(tomorrow, 8), _at(tomorrow, 8, 30), zone)
+    print("лишено:")
+    print(f"  подія {eid} «{title}»: {_at(tomorrow, 10):%Y-%m-%d %H:%M}–11:00 ({zone})")
+    print(f"  задача {task_id} «{title}»: термін {tomorrow:%Y-%m-%d}")
+    for instance in _instances(account, sid, zone):
+        print(f"  серія {sid}, входження {instance.id} «{instance.title}»: {_when(instance, zone)}")
+    print(f"прибрати: uv run mm plans probe --clean {mark}")
+    return 0
+
+
+def _event_probe(account: Account, mark: str, zone: str, eid: str, made: dict[str, str]) -> None:
+    print("П6 подія:")
+    title = f"{mark} проба"
+    tomorrow = _day(zone, 1)
+    start, end = _at(tomorrow, 10), _at(tomorrow, 11)
+    created = write.create_event(account, eid, title, start, end, zone)
+    made["event"] = eid
+    print(f"  create_event: {_answer(created, 'id', 'status', 'start', 'end')}")
+    reminders = None if isinstance(created, write.Gone) else created.get("reminders")
+    print(f"  reminders створеної події (поля не надсилали): {reminders!r}")
+    print("П8 подія:")
+    day_end = _day(zone, 2)
+    seen = _seen_after(
+        time.monotonic(),
+        lambda: any(e.id == eid for e in plans_read.read_events(account, tomorrow, day_end, _deadline_s())),
+    )
+    _STATUS.take()
+    print(f"  read_events бачить щойно записану подію через {seen}")
+    print("П6 подія (далі):")
+    again = _failed(lambda: write.create_event(account, eid, title, start, end, zone), "id", "status")
+    print(f"  create_event з тим самим id удруге: {again}")
+    _mine(_title(created), mark)
+    renamed = write.update_event(account, eid, title=f"{mark} проба змінена")
+    print(f"  update_event (PATCH назви): {_answer(renamed, 'id', 'summary', 'reminders')}")
+    _mine(_title(renamed), mark)
+    print(f"  delete_event: {_answer(write.delete_event(account, eid))}")
+    print(f"  read_event видаленої: {_read(plans_read.read_event(account, eid, _deadline_s()), 'id', 'status')}")
+    print(f"  delete_event удруге: {_failed(lambda: write.delete_event(account, eid))}")
+    made.pop("event", None)
+
+
+def _series_probe(account: Account, mark: str, zone: str, sid: str, made: dict[str, str]) -> None:
+    print("П6 серія:")
+    tomorrow = _day(zone, 1)
+    _create_series(account, sid, f"{mark} серія", _at(tomorrow, 8), _at(tomorrow, 8, 30), zone)
+    made["series"] = sid
+    instances = _instances(account, sid, zone)
+    print(f"  входжень видно: {len(instances)}")
+    for instance in instances:
+        print(f"    {instance.id} «{instance.title}»: {_when(instance, zone)}")
+    if len(instances) < 2:
+        print("  входжень менше двох — далі серію не питаю")
+        return
+    first, second = instances[0], instances[1]
+    _mine(first.title, mark)
+    renamed = write.update_event(account, first.id, title=f"{mark} серія одна")
+    fields = ("id", "recurringEventId", "summary", "originalStartTime")
+    print(f"  update_event (PATCH назви) першого входження: {_answer(renamed, *fields)}")
+    _mine(second.title, mark)
+    print(f"  delete_event другого входження: {_answer(write.delete_event(account, second.id))}")
+    gone = plans_read.read_event(account, second.id, _deadline_s())
+    print(f"  read_event видаленого входження: {_read(gone, 'id', 'status', 'recurringEventId')}")
+    after = _instances(account, sid, zone)
+    print(f"  після цього входжень видно: {len(after)}")
+    for instance in after:
+        print(f"    {instance.id} «{instance.title}»: {_when(instance, zone)}; скасоване {instance.cancelled}")
+    master = plans_read.read_event(account, sid, _deadline_s())
+    print(f"  read_event самої серії: {_read(master, 'id', 'status', 'summary', 'recurrence')}")
+
+
+def _task_probe(account: Account, mark: str, tomorrow: datetime, made: dict[str, str]) -> None:
+    print("П7 задача:")
+    title = f"{mark} проба"
+    created = write.create_task(account, title, tomorrow.date())
+    task_id = "" if isinstance(created, write.Gone) else str(created.get("id") or "")
+    if task_id:
+        made["task"] = task_id
+    print(f"  create_task: {_answer(created, 'id', 'status', 'due')}")
+    if not task_id:
+        return
+    print("П8 задача:")
+    seen = _seen_after(
+        time.monotonic(), lambda: any(t.id == task_id for t in plans_read.read_tasks(account, _deadline_s()))
+    )
+    _STATUS.take()
+    print(f"  read_tasks бачить щойно записану задачу через {seen}")
+    print("П7 задача (далі):")
+    _mine(_title(created), mark)
+    updated = write.update_task(account, task_id, title=f"{mark} проба змінена")
+    same = not isinstance(updated, write.Gone) and updated.get("id") == task_id
+    print(f"  update_task (PATCH назви): {_answer(updated, 'title', 'status')}; id той самий — {same}")
+    _mine(_title(updated), mark)
+    completed = write.complete_task(account, task_id)
+    same = not isinstance(completed, write.Gone) and completed.get("id") == task_id
+    print(f"  complete_task: {_answer(completed, 'status', 'completed', 'hidden')}; id той самий — {same}")
+    done = plans_read.read_task(account, task_id, _deadline_s())
+    print(f"  read_task виконаної: {_read(done, 'id', 'status', 'completed', 'hidden', 'deleted')}")
+    print(f"  delete_task: {_answer(write.delete_task(account, task_id))}")
+    gone = plans_read.read_task(account, task_id, _deadline_s())
+    print(f"  read_task видаленої: {_read(gone, 'id', 'status', 'deleted', 'hidden')}")
+    made.pop("task", None)
+
+
+def _clean_made(account: Account, mark: str, made: dict[str, str]) -> None:
+    """Прибирання свого запуску: що лишилось від проби (подія, серія цілком, задача), і після збою теж."""
+    if not made:
+        print("прибрано: усе своє видалено самою пробою")
+        return
+    for kind, record_id in made.items():
+        try:
+            if kind == "task":
+                task = plans_read.read_task(account, record_id, _deadline_s())
+                if task is not None and not task.get("deleted"):
+                    _mine(task.get("title"), mark)
+                    print(f"прибрано: задача — {_answer(write.delete_task(account, record_id))}")
+            else:
+                event = plans_read.read_event(account, record_id, _deadline_s())
+                if event is not None and event.get("status") != "cancelled":
+                    _mine(event.get("summary"), mark)
+                    what = "серія" if kind == "series" else "подія"
+                    print(f"прибрано: {what} — {_answer(write.delete_event(account, record_id))}")
+        except (errors.Failure, NotMine) as error:
+            print(f"не прибрано: {kind} — {type(error).__name__}: {error}")
+
+
+def plans_clean(account: Account, mark: str | None) -> int:
+    """Видаляє події від учора до +365 днів (серію — цілком) і задачі разом з виконаними, у назві яких є мітка
+    `mark` (без огляду на регістр) чи, коли `mark` None, будь-яка мітка цього формату; друкує, скільки."""
+    _listen()
+    zone = plans_read.read_zone(account, _deadline_s())
+
+    def marked(title: str) -> bool:
+        return mark.lower() in title.lower() if mark else PLAN_LABEL.search(title) is not None
+
+    events = plans_read.read_events(account, _day(zone, -1), _day(zone, 366), _deadline_s())
+    targets: dict[str, str] = {}
+    for event in events:
+        if not marked(event.title):
+            continue
+        whole = plans_read.read_event(account, event.id, _deadline_s())
+        series = str(whole.get("recurringEventId") or "") if whole else ""
+        targets[series or event.id] = "серія" if series else "подія"
+    removed = {"подія": 0, "серія": 0, "задача": 0}
+    for record_id, kind in targets.items():
+        removed[kind] += not isinstance(write.delete_event(account, record_id), write.Gone)
+    tasks = plans_read.read_tasks(account, _deadline_s(), completed=True)
+    for task in tasks:
+        if marked(task.title):
+            removed["задача"] += not isinstance(write.delete_task(account, task.id), write.Gone)
+    _STATUS.take()
+    which = f"мітки {mark}" if mark else "будь-якої мітки формату mm і 6 hex"
+    print(f"прибрано записів {which}: подій {removed['подія']}, серій {removed['серія']}, задач {removed['задача']}")
+    print(f"разом: {sum(removed.values())}")
+    print(
+        f"без мітки (лише числом, не чіпано): подій {sum(not marked(e.title) for e in events)}, "
+        f"задач {sum(not marked(t.title) for t in tasks)}"
+    )
+    return 0

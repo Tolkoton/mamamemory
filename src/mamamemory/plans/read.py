@@ -11,11 +11,14 @@ Google: `singleEvents=true`, `due` — лише дата, `showCompleted=false`,
 `src/mamamemory/integrations/google_work.py` гілки `backup/before-rewrite-2026-12-17`; на відміну від нього задачі без
 назви й підзадачі не ховаються, а пояс береться з `GET calendars/primary` (картка 23).
 
+`read_event` і `read_task` — один запис за id, 404 і 410 — None (картка 24; docs/essence.md урок 22).
+
 Усі запити — через `signin.oauth.google_session(account)`; `SignInAgain` звідти йде вгору як є. `deadline` — момент
 `time.monotonic()`, після якого нових спроб немає. Нічого не пише ні в Google, ні в базу.
 """
 
 import time
+import urllib.parse
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -76,9 +79,10 @@ def read_events(account: Account, start: datetime, end: datetime, deadline: floa
     return _events(oauth.google_session(account), start, end, deadline)
 
 
-def read_tasks(account: Account, deadline: float) -> list[Task]:
-    """Усі відкриті задачі `@default`, підзадачі — звичайними `Task` з `parent`; нічого не ховає."""
-    return _tasks(oauth.google_session(account), deadline)
+def read_tasks(account: Account, deadline: float, completed: bool = False) -> list[Task]:
+    """Усі відкриті задачі `@default`, підзадачі — звичайними `Task` з `parent`; нічого не ховає. `completed` —
+    разом з виконаними й прихованими (`showCompleted`, `showHidden`; лише для прибирання проб, картка 24)."""
+    return _tasks(oauth.google_session(account), deadline, completed)
 
 
 def read_zone(account: Account, deadline: float) -> str:
@@ -88,6 +92,18 @@ def read_zone(account: Account, deadline: float) -> str:
     if not isinstance(zone, str) or not _known_zone(zone):
         raise errors.GoogleFailed("calendar: немає timeZone")
     return zone
+
+
+def read_event(account: Account, event_id: str, deadline: float) -> dict[str, Any] | None:
+    """Одна подія `primary` за id (`GET`) — JSON Google як є; 404 і 410 — None (урок 22); картка 24."""
+    url = f"{EVENTS}/{urllib.parse.quote(event_id, safe='')}"
+    return _fetch(oauth.google_session(account), url, {}, deadline, "calendar event")
+
+
+def read_task(account: Account, task_id: str, deadline: float) -> dict[str, Any] | None:
+    """Одна задача `@default` за id (`GET`) — JSON Google як є; 404 і 410 — None (урок 22); картка 24."""
+    url = f"{TASKS}/{urllib.parse.quote(task_id, safe='')}"
+    return _fetch(oauth.google_session(account), url, {}, deadline, "task")
 
 
 def read_plans(account: Account, start: datetime, end: datetime, deadline: float) -> Plans:
@@ -133,8 +149,10 @@ def _events(session: AuthorizedSession, start: datetime, end: datetime, deadline
     return found
 
 
-def _tasks(session: AuthorizedSession, deadline: float) -> list[Task]:
+def _tasks(session: AuthorizedSession, deadline: float, completed: bool = False) -> list[Task]:
     params = {"showCompleted": "false", "maxResults": str(TASKS_PAGE)}
+    if completed:
+        params |= {"showCompleted": "true", "showHidden": "true"}
     pages = _pages(session, TASKS, params, deadline, "tasks")
     return [_task(item) for page in pages for item in page.get("items") or []]
 
@@ -220,9 +238,19 @@ def _pages(
 
 
 def _get(session: AuthorizedSession, url: str, params: dict[str, str], deadline: float, what: str) -> dict[str, Any]:
-    """Одне читання: на 5xx — до 3 спроб з паузами 2 і 4 с, доки не минув `deadline`; 401 — `SignInAgain("")`
-    («Збій для мами»; дію підставляє модуль, що кличе); інша відповідь, мережа чи вичерпані спроби — `GoogleFailed`
-    (лише вид і код, без тіла відповіді)."""
+    """Одне читання, де відповідь мусить бути: 404 і 410 теж `GoogleFailed`."""
+    body = _fetch(session, url, params, deadline, what)
+    if body is None:
+        raise errors.GoogleFailed(f"{what}: немає (404 чи 410)")
+    return body
+
+
+def _fetch(
+    session: AuthorizedSession, url: str, params: dict[str, str], deadline: float, what: str
+) -> dict[str, Any] | None:
+    """Одне читання: на 5xx — до 3 спроб з паузами 2 і 4 с, доки не минув `deadline`; 404 і 410 — None («вже
+    немає», урок 22); 401 — `SignInAgain("")` («Збій для мами»; дію підставляє модуль, що кличе); інша відповідь,
+    мережа чи вичерпані спроби — `GoogleFailed` (лише вид і код, без тіла відповіді)."""
     call_timeout_s = config.load().call_timeout_s
     pauses = iter(PAUSES_S)
     while True:
@@ -242,6 +270,8 @@ def _get(session: AuthorizedSession, url: str, params: dict[str, str], deadline:
             if not isinstance(body, dict):
                 raise errors.GoogleFailed(f"{what}: відповідь не об'єкт")
             return body
+        if status in (404, 410):
+            return None
         if status == 401:
             raise errors.SignInAgain("")
         if status < 500:

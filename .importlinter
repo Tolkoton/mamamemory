@@ -31,3 +31,12 @@ protected_modules =
 allowed_importers =
     mamamemory.gate.apply
     ops
+
+[importlinter:contract:plans-write-only-from-gate-apply]
+name = Запис у календар і задачі робить лише Згода: у продукті mamamemory.plans.write імпортує лише mamamemory.gate.apply (docs/architecture.md, 2.6, «Напрям залежностей»; Пульт ops — поза продуктом)
+type = protected
+protected_modules =
+    mamamemory.plans.write
+allowed_importers =
+    mamamemory.gate.apply
+    ops
