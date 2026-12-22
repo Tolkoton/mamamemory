@@ -8,7 +8,8 @@
 «Справжній запуск», картка 12; `mm open` і `--talk`, `--turn` у `mm call` — 2.7, 2.11 «Справжній запуск»,
 картка 09; `mm say` — 2.7 «Справжній запуск», картка 13; `mm press` — 2.6 «Справжній запуск», 2.13 «Запобіжник
 міток», картка 16; `no`, слово згоди в `mm say`, примітки моделі й хвилини від показу — картка 17; `mm file` — 2.8
-«Справжній запуск», 9.2 П3 і П17, картка 19).
+«Справжній запуск», 9.2 П3 і П17, картка 19; рядки `d:…` у `mm say`, `mm press`, `mm call` — описи лише довжиною,
+двійкове тіло `mm call` — тип і байти, `d:… show` у `mm press`, бакет у `mm store probe --clean` — картка 20).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -18,6 +19,7 @@ import argparse
 import base64
 import contextlib
 import functools
+import hashlib
 import html
 import io
 import json
@@ -40,6 +42,7 @@ from google.cloud import firestore_admin_v1, secretmanager
 
 from mamamemory.api import app
 from mamamemory.base import clock, config, errors, texts
+from mamamemory.folders import listing
 from mamamemory.gate import consent, questions
 from mamamemory.signin import oauth, session
 from mamamemory.store import files
@@ -649,11 +652,8 @@ def _say(args: argparse.Namespace) -> int:
         print(f"  примітка: {note}")
     for line in _tool_answers(account, talk, turn_id):
         print(line)
-    for item in answer.get("items") or []:
-        text = str(item.get("text", "")).replace("\n", " / ")
-        actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
-        print(f"елемент: id {item.get('id')}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
-        print(f"  текст: {text}")
+    used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
+    _print_items(answer.get("items") or [], model_text_hidden=bool(used & FILE_TOOLS))
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
     return 0
@@ -711,6 +711,69 @@ SHOWN_KEYS = ("shown_to_user", "error", "descriptions", "question")
 власника лежать і його записи без мітки, їхніх назв і текстів вивід не несе («Вивід `mm`»)."""
 
 
+FILE_TOOLS = frozenset({"folder_list", "documents_list", "document_show", "offer_choice"})
+"""Інструменти, після яких текст моделі може переказувати описи файлів власника: такий текст `mm say` друкує лише
+довжиною (картка 20, «Вивід `mm`»)."""
+PLAIN_WORDS = frozenset(
+    {texts.NO_FOLDER.text, texts.NO_FOLDER_WORD.text, texts.NOTES_ONLY.text, *(t.text for t in texts.KIND.values())}
+)
+
+
+def _folder_shown(name: str) -> str:
+    """Назва папки: з міткою запуску чи слово застосунку («Без папки», «лише записи») — як є; інша — довжиною."""
+    if LABEL.match(name) or name in PLAIN_WORDS:
+        return name
+    return f"(папка без мітки запуску; {len(name)} знаків)"
+
+
+def _row_shown(row: Mapping[str, Any], kind: str) -> str:
+    """Рядок картки чи вибору: у рядку файла `d:…` опис — лише довжиною (це прочитане з файлів власника), «фото» /
+    «файл» і дата — як є; у виборі перша частина — папка; заголовок папки — `_folder_shown`."""
+    row_id, text = str(row.get("id") or ""), str(row.get("text") or "")
+    if not row_id.startswith(listing.DOCUMENT_ROW):
+        return _folder_shown(text)
+    parts = text.split(" · ")
+    folder = _folder_shown(parts[0]) + " · " if kind == "choice" and len(parts) > 2 else ""
+    middle = " · ".join(parts[1 if folder else 0 : -1])
+    described = middle if middle in PLAIN_WORDS else f"опис {len(middle)} знаків"
+    return f"{folder}{described} · {parts[-1]}"
+
+
+def _document_shown(text: str) -> str:
+    """Підпис документа «папка · дата»: назва папки — `_folder_shown`."""
+    folder, _, day = text.rpartition(" · ")
+    return f"{_folder_shown(folder)} · {day}" if folder else _folder_shown(text)
+
+
+def _print_items(items: list[Any], model_text_hidden: bool) -> None:
+    """Елементи відповіді: id, вид, стан, дії й текст; рядки картки чи вибору — `_row_shown` (з відбитком рядків, щоб
+    звірити ту саму картку з різних запусків), документ — `_document_shown`, адреса й тип; текст моделі після
+    `FILE_TOOLS` — лише довжиною."""
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind"))
+        text = str(item.get("text", ""))
+        actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
+        print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}")
+        if kind == "document":
+            print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
+        elif kind == "text" and model_text_hidden and str(item.get("id")) != listing.FILES:
+            print(f"  довжина тексту моделі: {len(text)}")
+        else:
+            print(f"  текст: {text.replace(chr(10), ' / ')}")
+        rows = [row for row in item.get("rows") or [] if isinstance(row, dict)]
+        if not rows:
+            continue
+        files_rows = [row for row in rows if str(row.get("id") or "").startswith(listing.DOCUMENT_ROW)]
+        plain = sum(1 for row in files_rows if _row_shown(row, kind).split(" · ")[-2] in PLAIN_WORDS)
+        mark = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+        print(f"  рядків {len(rows)}, з них файлів {len(files_rows)}, файлів без опису {plain}; відбиток {mark}")
+        for row in rows:
+            row_actions = ", ".join(str(action.get("label")) for action in row.get("actions") or []) or "—"
+            print(f"  рядок: id {row.get('id')}; дії {row_actions}; {_row_shown(row, kind)}")
+
+
 def _tool_answers(account: Account, talk: str, turn_id: str) -> list[str]:
     """Рядки «відповідь інструмента» з `talks/{talk}/turns/{turn}.contents` (як їх дістала модель, обрізані до
     `history.CUT_RESULT_CHARS`): `shown_to_user`, `error`, `descriptions`, `question` — як є; список — кількістю,
@@ -724,7 +787,9 @@ def _tool_answers(account: Account, talk: str, turn_id: str) -> list[str]:
                 continue
             fields = []
             for key, value in (response.get("response") or {}).items():
-                if key in SHOWN_KEYS and not isinstance(value, list):
+                if key == "shown_to_user" and response.get("name") == "document_show":
+                    fields.append(f"{key} {json.dumps(_document_shown(str(value)), ensure_ascii=False)}")
+                elif key in SHOWN_KEYS and not isinstance(value, list):
                     fields.append(f"{key} {json.dumps(value, ensure_ascii=False)}")
                 elif isinstance(value, list):
                     fields.append(f"{key}: {len(value)} шт.")
@@ -795,11 +860,9 @@ def _press(args: argparse.Namespace) -> int:
         return 1
     if any(line.get("event") == "turn" and line.get("stored") for line in logged):
         print("зі збереженої відповіді")
-    for item in answer.get("items") or []:
-        text = str(item.get("text", "")).replace("\n", " / ")
-        actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
-        print(f"елемент: id {item.get('id')}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
-        print(f"  текст: {text}")
+    elif not any(line.get("event") == "turn" and line.get("calls") for line in logged):
+        print("моделі не кликали")
+    _print_items(answer.get("items") or [], model_text_hidden=False)
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
     _print_log(logged)
@@ -1051,10 +1114,41 @@ def _call(args: argparse.Namespace) -> int:
         name, _, rest = line.partition("=")
         attributes = [part.strip() for part in rest.split(";")[1:]]
         print(f"Set-Cookie: {name.strip()}; {'; '.join(attributes)}")
-    print("тіло:")
-    print(answer.body.decode("utf-8", errors="replace"))
+    content_type = answer.header("Content-Type")
+    plain = content_type.split(";", 1)[0].strip().lower()
+    if plain == "application/json":
+        _print_json(answer.body)
+    elif plain.startswith("text/") or not answer.body:
+        print("тіло:")
+        print(answer.body.decode("utf-8", errors="replace"))
+    else:
+        # двійкове тіло (оригінал файла, картка 20) — лише тип і кількість байтів, не вміст
+        print(f"тіло: двійкове; Content-Type {content_type}; байтів {len(answer.body)}")
     _print_log(logged)
     return 0
+
+
+def _print_json(body: bytes) -> None:
+    """JSON-тіло: відповідь ходу `{items, live}` чи один елемент (`GET /api/card`) — через `_print_items` (описи
+    файлів у рядках `d:…` лише довжиною); інше — як є."""
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        print("тіло: не JSON")
+        return
+    if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+        print("тіло: відповідь ходу")
+        # які інструменти кликала модель, з тіла не видно: поруч з карткою, вибором чи документом текст моделі —
+        # лише довжиною
+        kinds = {str(item.get("kind")) for item in parsed["items"] if isinstance(item, dict)}
+        _print_items(parsed["items"], model_text_hidden=bool(kinds & {"card", "choice", "document"}))
+        print(f"live: {parsed.get('live')}")
+    elif isinstance(parsed, dict) and "kind" in parsed:
+        print("тіло: елемент")
+        _print_items([parsed], model_text_hidden=True)
+    else:
+        print("тіло:")
+        print(json.dumps(parsed, ensure_ascii=False))
 
 
 def main() -> None:
@@ -1153,8 +1247,10 @@ def main() -> None:
         help="хід press для акаунта власника в dev-базі: натиск кнопки питання; yes — лише коли кожен рядок питання "
         "з міткою запуску",
     )
-    press_command.add_argument("item", metavar="П", help="id питання з виводу mm say чи mm open (і m:…)")
-    press_command.add_argument("action", metavar="ДІЯ", help="yes чи no; для m:… — ще skip")
+    press_command.add_argument(
+        "item", metavar="П", help="id питання з виводу mm say чи mm open (і m:…) або рядка файла d:…"
+    )
+    press_command.add_argument("action", metavar="ДІЯ", help="yes чи no; для m:… — ще skip; для d:… — show")
     press_command.add_argument(
         "--talk",
         metavar="Т",

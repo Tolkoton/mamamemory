@@ -2,7 +2,9 @@
 `GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`; хід відкриття — `GET /api/open`
 (картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1); сказане — `POST /api/say` (картка 13: 2.7, 2.11 «Запити»); натиск — `POST /api/press` (картка 16: 2.6, 2.11
 «Запити»); фото чи файл — `POST /api/file` (картка 19: 2.11 «Запити», «Химери Cloud Run» — тіло ≤ 32 MiB, 4.5;
-основа — `_upload`, `_body_at_most` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`).
+основа — `_upload`, `_body_at_most` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`);
+оригінал файла — `GET /api/files/{id}` і чинний стан елемента — `GET /api/card` (картка 20: 2.11 «Запити», 4.7
+кроки 2–3, «Хід і відповідь»; docs/essence.md — E-59, E-60).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -15,7 +17,7 @@
 відмови).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
@@ -24,7 +26,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from mamamemory.base import log
 from mamamemory.base.config import Settings
-from mamamemory.folders import intake
+from mamamemory.folders import intake, listing
 from mamamemory.gate import consent
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
@@ -239,6 +241,33 @@ async def upload(request: Request) -> Response:
     except turn.Busy:
         return JSONResponse({"busy": True}, status_code=409)
     return JSONResponse(answer)
+
+
+@router.get("/api/files/{material_id}")
+def file(request: Request, material_id: str) -> Response:
+    """Оригінал фото чи файла (картка 20; 2.11, 4.7 крок 2, E-60): байти з бакета й `Content-Type` лише для
+    матеріалу акаунта сесії з оригіналом; чужий, неіснуючий чи нотатка — та сама відмова 404 без тіла."""
+    claims: session.SessionClaims = request.state.session
+    found = listing.file_of(Account(claims.sub), material_id)
+    if found is None:
+        log.event("error", kind="NotFound", path="/api/files", status=404)
+        return Response(status_code=404)
+    data, content_type = found
+    return Response(content=data, media_type=content_type)
+
+
+@router.get("/api/card")
+def card(request: Request) -> Response:
+    """Чинний стан елемента за id (картка 20; 2.11, «Хід і відповідь»): `?id=` (і `talk` — для поясу дат) →
+    елемент; такого немає — 404 без тіла. Дедлайн опису файлів без опису — дедлайн ходу застосунку."""
+    claims: session.SessionClaims = request.state.session
+    params = request.query_params
+    deadline = datetime.now(UTC) + timedelta(seconds=request.app.state.deadlines.turn_s)
+    found = turn.card(Account(claims.sub), params.get("id") or "", params.get("talk"), deadline)
+    if found is None:
+        log.event("error", kind="NotFound", path=request.url.path, status=404)
+        return Response(status_code=404)
+    return JSONResponse(found)
 
 
 async def _body_at_most(request: Request, limit: int) -> bytes:

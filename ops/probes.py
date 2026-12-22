@@ -188,11 +188,18 @@ def model_read(path: Path) -> int:
 
 
 def store_probe_clean() -> int:
-    """Видаляє все під `accounts/probe-*` у dev-базі й друкує, скільки."""
+    """Видаляє все під `accounts/probe-*` у dev-базі й усі об'єкти `probe-*/` у dev-бакеті (картка 20: лишені
+    `--keep`) і друкує, скільки; назви об'єктів, що лишились, — лише числом."""
     settings = config.load()
     client = firestore_client(settings.gcp_project, settings.firestore_database)
     probes = [sub for sub in account_ids(client) if sub.startswith(PROBE_PREFIX)]
     documents = sum(client.recursive_delete(client.collection(ROOT).document(sub)) for sub in probes)
     print(f"база: {settings.firestore_database}")
     print(f"прибрано: акаунтів-проб {len(probes)}, документів {documents}")
-    return 0
+    bucket = files.storage_client().bucket(settings.files_bucket)
+    found = list(bucket.list_blobs(prefix=PROBE_PREFIX, timeout=settings.call_timeout_s))
+    for blob in found:
+        blob.delete(timeout=settings.call_timeout_s)
+    left = list(bucket.list_blobs(prefix=PROBE_PREFIX, timeout=settings.call_timeout_s))
+    print(f"бакет: {settings.files_bucket}; прибрано об'єктів probe-*/: {len(found) - len(left)}, лишилось {len(left)}")
+    return 0 if not left else 1

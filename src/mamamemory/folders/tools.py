@@ -17,6 +17,12 @@ docs/essence.md — E-14, E-47, E-48, E-50, E-53, E-61; опис `folder_create`
 Розмові, і та будує питання (картка 18а; описи дописано за нею: нову назву застосунок спитає сам, на «У яку папку
 покласти?» названу папку класти `material_move`). В описі `material_move` дописано, що так само розкладають щойно
 внесений файл (картка 19; architecture 4.5 п. 4–5, 9.3 Є-9).
+
+`documents_list()` і `document_show(material)` (картка 20; 2.7, 4.7 кроки 2–3; essence E-57, E-58, E-59) кладуть
+картку чи документ у відповідь ходу (`folders/listing.py`), моделі — ті самі рядки з id чи що показано. Описи — з
+`documents_list` і `case_show_material`, `document_find` старого `src/mamamemory/tools.py`, перекладено українською,
+«справа» → «папка»; окремого пошуку немає — модель шукає файл у `folder_list` (2.7; «справу треба знайти в списку. Не
+треба якусь окрему пам'ять» [власник, 2026-11-15]).
 """
 
 from typing import Any
@@ -68,6 +74,25 @@ def _move(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     if "shown_to_user" in result:
         result["descriptions"] = done.get("descriptions") or {}
     return result
+
+
+def _documents(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    """Картка «Папки й файли» — у відповідь ходу; моделі — ті самі рядки з id (урок 25)."""
+    card = listing.files_card(ctx.account, ctx.zone, ctx.turn_deadline)
+    ctx.items.append(card)
+    rows = [{"id": row["id"], "text": row["text"]} for row in card.get("rows") or []]
+    return {"shown_to_user": str(card["text"]), "rows": rows}
+
+
+def _show(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    material = str(args.get("material") or "").strip()
+    if not material:
+        return {"error": "немає id файла: візьми його з folder_list"}
+    shown = listing.document(ctx.account, material, ctx.zone)
+    if shown is None:
+        return {"error": "немає такого файла (нотатка чи невідомий id): візьми id файла з folder_list"}
+    ctx.items.append(shown)
+    return {"shown_to_user": str(shown["text"])}
 
 
 def _shown(ctx: Ctx, done: dict[str, Any]) -> dict[str, Any]:
@@ -158,4 +183,27 @@ material_move = Tool(
     _move,
 )
 
-TOOLS: list[Tool] = [folder_list, folder_read, folder_note, folder_create, material_move]
+documents_list = Tool(
+    "documents_list",
+    "Показати людині картку «Папки й файли»: усі папки, у кожній її фото й документи, і файли без папки; натиск "
+    "на рядок покаже документ. Для «які в мене файли?», «що в мене збережено?», «покажи всі документи», «які є "
+    "папки і файли?». Застосунок сам покаже картку; сам рядків не перелічуй.",
+    {"type": "object", "properties": {}},
+    _documents,
+)
+
+document_show = Tool(
+    "document_show",
+    "Показати людині сам документ (фото чи PDF) прямо в розмові. Для «покажи документ …», «відкрий …», «покажи "
+    "аналіз …», «де мій …?», «покажи мені сам документ». Окремого пошуку немає: знайди файл у folder_list за "
+    "коротким описом, папкою й датою і передай його id. Підходить кілька — не вгадуй, а дай вибрати: "
+    'offer_choice з of="documents". Застосунок сам покаже документ з назвою папки й датою; сам про це не кажи.',
+    {
+        "type": "object",
+        "properties": {"material": {"type": "string", "description": "id файла з folder_list"}},
+        "required": ["material"],
+    },
+    _show,
+)
+
+TOOLS: list[Tool] = [folder_list, folder_read, folder_note, folder_create, material_move, documents_list, document_show]

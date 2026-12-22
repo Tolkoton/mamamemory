@@ -134,6 +134,37 @@ WAITING_ONE = Text("Ще {n} питання чекає.", _WAITING)
 WAITING_FEW = Text("Ще {n} питання чекають.", _WAITING)
 WAITING_MANY = Text("Ще {n} питань чекають.", _WAITING)
 
+# Картка «Папки й файли», документ і вибір з кількох (E-57, E-58, E-59; architecture 2.7, 2.8, 4.7 кроки 2–3;
+# картка 20). Основа — `CATALOGUE_TITLE`, `NOTES_ONLY`, `NO_CASE`, `NO_FILES`, `FOUND_SEVERAL`, `_case_word`,
+# `_kind` у `src/mamamemory/cases/documents.py` гілки `backup/before-rewrite-2026-12-17`; «справа» → «папка»
+# («Давай вживати слово папка.» [власник, 2026-12-04])
+_J3_SHOW = "docs/journeys/J-3-pokazaty-dokument.md {state}, «справа» → «папка» [власник, 2026-12-04]"
+FILES_TITLE = Text(
+    "Папки й файли",
+    "essence E-59; architecture 4.7 крок 3; " + _J3_SHOW.format(state="S11") + " (старий `CATALOGUE_TITLE`)",
+)
+NOTES_ONLY = Text("лише записи", "essence E-59; " + _J3_SHOW.format(state="S11") + " (старий `NOTES_ONLY`)")
+NO_FOLDER = Text("Без папки", "essence E-57; " + _J3_SHOW.format(state="S11, крок 2e") + " (старий `NO_CASE`)")
+NO_FOLDER_WORD = Text(
+    "без папки", "essence E-58; " + _J3_SHOW.format(state="S5") + " (старий `_case_word`: «без справи»)"
+)
+NO_FILES = Text(
+    "Поки немає жодного файла. Додай фото чи PDF кнопкою ＋.",
+    "essence E-59; " + _J3_SHOW.format(state="S6") + " (старий `NO_FILES`, «Додайте» → «Додай»); " + _TY,
+)
+KIND: dict[str, Text] = {
+    "photo": Text("фото", "essence E-57, E-59; " + _J3_SHOW.format(state="S5, S11, крок 2f") + " (старий `_kind`)"),
+    "file": Text("файл", "essence E-57, E-59; " + _J3_SHOW.format(state="S5, S11, крок 2f") + " (старий `_kind`)"),
+}
+"""Рядок файла без опису — «фото · дата» чи «файл · дата» за `kind` матеріалу."""
+SHOW = Text("показати", "architecture «Хід і відповідь» («показати» в рядку файла, натиск — без моделі); essence E-59")
+WHICH_DOCUMENT = Text(
+    "Який показати?",
+    "essence E-57, E-58; architecture 2.7 (`offer_choice`), 4.7 крок 2; "
+    + _J3_SHOW.format(state="S5")
+    + " (старий `FOUND_SEVERAL` без «Знайшла кілька.»: рядки показує застосунок)",
+)
+
 YES = Text("Так", "essence E-17, E-20; architecture 2.6; «Ні має бути кнопкою» [власник, 2026-12-04]")
 NO = Text("Ні", "essence E-20; architecture 2.6; «Ні має бути кнопкою» [власник, 2026-12-04]")
 DECLINED = Text(

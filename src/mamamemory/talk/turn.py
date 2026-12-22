@@ -11,8 +11,11 @@
 «Питання про папку для внесеного», `talks.live`), 9.3 Є-22; docs/essence.md — E-52; число — `_waiting` у
 `src/mamamemory/assistant.py` гілки `backup/before-rewrite-2026-12-17`; `press` приймає й id `m:…`. Хід `file`
 (картка 19) — 2.7 (хід — і файл), 2.8, 3.1 (id файла = id ходу), 3.2 (`kind` ходу `file`), 4.5 кроки 2–4.
+Натиск `show` на рядку `d:{id}` — документ без моделі, і `card` — чинний стан елемента за id для `GET /api/card`
+(картка 20) — 2.7 («натиск на документ показує його без моделі»), 2.11 (`GET /api/card`), «Спільні домовленості»
+(«Хід і відповідь»), 4.7 кроки 2–3; docs/essence.md — E-57, E-59.
 
-Не робить: моделі сам не кличе (її хід дає `talk/loop.py`), у Google не ходить, `zone` розмови не пише,
+Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього), у Google не ходить, `zone` розмови не пише,
 `lead/…` не читає й не пише.
 """
 
@@ -23,8 +26,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from mamamemory.base import clock, config, log, texts
-from mamamemory.folders import intake
-from mamamemory.gate import consent, questions
+from mamamemory.folders import intake, listing
+from mamamemory.gate import apply, consent, questions
 from mamamemory.store.account import Account, Material
 
 TALKS = "talks"
@@ -185,6 +188,8 @@ def waiting_text(n: int) -> str:
 def press(account: Account, talk: str, turn: str, item: str, action: str) -> dict[str, Any]:
     """Хід `press` (`{talk, turn, item, action}`, картка 16): натиск кнопки питання — до Згоди
     (`gate/consent.py`), без моделі; повтор з тим самим id ходу — збережена відповідь."""
+    if item.startswith(listing.DOCUMENT_ROW):
+        return _show(account, talk, turn, item.removeprefix(listing.DOCUMENT_ROW), action)
     check_id(item.removeprefix(questions.MATERIAL), "item")
     check_id(action, "action")
 
@@ -192,6 +197,52 @@ def press(account: Account, talk: str, turn: str, item: str, action: str) -> dic
         return consent.press(account, talk, item, action, turn)
 
     return run_turn(account, talk, turn, "press", work)
+
+
+def _show(account: Account, talk: str, turn: str, material_id: str, action: str) -> dict[str, Any]:
+    """Натиск `show` на рядку `d:{id}` картки чи вибору (картка 20; 4.7 кроки 2–3, E-59): елемент документа без
+    моделі; живе питання розмови лишається. Інша дія — `NotYet`; файла акаунта з таким id немає — `NotHere`."""
+    check_id(material_id, "item")
+    check_id(action, "action")
+    if action != listing.SHOW["id"]:
+        raise consent.NotYet(action)
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        shown = listing.document(account, material_id, _zone(account, talk))
+        if shown is None:
+            raise consent.NotHere(material_id)
+        return {"items": [shown], "live": (account.get(f"{TALKS}/{talk}") or {}).get("live")}
+
+    return run_turn(account, talk, turn, "press", work)
+
+
+def card(account: Account, item_id: str, talk: str | None, deadline: datetime) -> dict[str, Any] | None:
+    """Чинний стан елемента за id (`GET /api/card`, картка 20; «Хід і відповідь»): `files` — картка «Папки й
+    файли»; `m:{id}` — питання про папку матеріалу (картка 18а); id питання — елемент з `questions/{id}` у його
+    нинішньому стані (`shown` до 10 хвилин — живе з «Так» і «Ні»); `guide` — «Що я вмію»; інакше None. Пояс дат —
+    `talks/{talk}.zone`, якщо розмову названо й пояс там є."""
+    if item_id == listing.FILES:
+        return listing.files_card(account, _zone(account, talk), deadline)
+    if item_id == "guide":
+        return guide_item()
+    if item_id.startswith(questions.MATERIAL):
+        found = questions.material(account, item_id.removeprefix(questions.MATERIAL))
+        return questions.material_item(found) if found is not None else None
+    if ID.fullmatch(item_id) is None:
+        return None
+    question = questions.settle(account, item_id)
+    if question is None:
+        return None
+    if questions.effective(question, datetime.now(UTC)) == questions.SHOWN:
+        actions = [dict(action) for action in questions.ACTIONS]
+        return questions.item(item_id, "live", questions.step_text(question), actions)
+    return apply.summary(question, item_id)
+
+
+def _zone(account: Account, talk: str | None) -> str:
+    if not talk or ID.fullmatch(talk) is None:
+        return clock.DEFAULT_ZONE
+    return str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
 
 
 def say(account: Account, talk: str, turn: str, text: str, model: Work) -> dict[str, Any]:
