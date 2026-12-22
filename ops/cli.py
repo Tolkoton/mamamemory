@@ -809,11 +809,12 @@ def _plans_probe(args: argparse.Namespace) -> int:
 
 
 def _unlabeled(question: Mapping[str, Any] | None) -> str | None:
-    """Причина відмови «так»: питання немає або хоч один його рядок (назва в `steps[].ops[]`) не починається
-    міткою запуску; None — кожен рядок з міткою."""
+    """Причина відмови «так»: питання немає або хоч один його рядок (назва в `steps[].ops[]` і, для запису з id,
+    його назва в Google зараз — `was`, картка 26а) не починається міткою запуску; None — кожен рядок з міткою."""
     if question is None:
         return "такого питання немає"
-    titles = [str(op.get("title") or "") for step in question.get("steps") or [] for op in step.get("ops") or []]
+    ops = [op for step in question.get("steps") or [] for op in step.get("ops") or []]
+    titles = [str(op.get("title") or "") for op in ops] + [str(op["was"] or "") for op in ops if "was" in op]
     unlabeled = sum(1 for title in titles if LABEL.match(title) is None)
     if not titles or unlabeled:
         return f"рядків без мітки запуску {unlabeled} з {len(titles)}"
@@ -915,7 +916,7 @@ def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool 
         print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}")
         if kind == "document":
             print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
-        elif kind == "text" and model_text_hidden and not _app_item(str(item.get("id"))):
+        elif kind == "text" and model_text_hidden and not _app_item(str(item.get("id"))) and not _not_found(text):
             print(f"  довжина тексту моделі: {len(text)}")
         elif kind == "question" or (kind == "text" and quotes_masked and not _app_item(str(item.get("id")))):
             print(f"  текст: {_quotes_shown(text).replace(chr(10), ' / ')}")
@@ -934,6 +935,12 @@ def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool 
         for row in rows:
             row_actions = ", ".join(str(action.get("label")) for action in row.get("actions") or []) or "—"
             print(f"  рядок: id {row.get('id')}; дії {row_actions}; {_row_shown(row, kind)}")
+
+
+def _not_found(text: str) -> bool:
+    """Елемент застосунку «Не знайшов «…».» (`propose_changes`, картка 26а): друкується з назвами через
+    `_quotes_shown`, а не довжиною, як текст моделі."""
+    return text.startswith(texts.NOT_FOUND.text.split("{", 1)[0])
 
 
 def _app_item(item_id: str) -> bool:
@@ -1027,11 +1034,12 @@ def _press(args: argparse.Namespace) -> int:
                 return 1
         minutes = questions.minutes_since_shown(question, datetime.now(UTC)) if question else None
         print("хвилин від shown_at: " + ("—" if minutes is None else f"{minutes:.1f}"))
+        limits = app.deadlines(config.load())
         started = datetime.now(UTC)
         captured = io.StringIO()
         try:
             with contextlib.redirect_stdout(captured):
-                answer = turn.press(account, talk, turn_id, args.item, args.action)
+                answer = loop.press(account, talk, turn_id, args.item, args.action, limits.call_s, limits.turn_s)
         finally:
             seconds = (datetime.now(UTC) - started).total_seconds()
             logged = _parse_log(captured.getvalue())
@@ -1046,8 +1054,12 @@ def _press(args: argparse.Namespace) -> int:
         _print_log(logged)
         return 1
     except consent.NotYet:
-        print("відмова: цієї дії Згода не приймає (yes і no; для m:… — ще skip)")
+        print("відмова: цієї дії Згода не приймає (yes і no; для m:… — ще skip; для events:… і tasks:… — pick)")
         _print_log(logged)
+        return 1
+    except errors.Failure as failure:
+        print(f"збій: {type(failure).__name__}: {failure}")
+        _print_turn(logged)
         return 1
     except config.ConfigRefused as refused:
         print(f"відмова: {refused}")
@@ -1063,10 +1075,22 @@ def _press(args: argparse.Namespace) -> int:
         print("зі збереженої відповіді")
     elif not any(line.get("event") == "turn" and line.get("calls") for line in logged):
         print("моделі не кликали")
-    _print_items(answer.get("items") or [], model_text_hidden=False)
+    picked = turn.is_pick(args.item)
+    if picked:
+        # натиск «вибрати» (картка 26а) кличе модель: кроки, токени й відповіді інструментів — як у `mm say`
+        _print_turn(logged)
+        for line in _tool_answers(account, talk, turn_id):
+            print(line)
+    used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
+    _print_items(
+        answer.get("items") or [],
+        model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)),
+        quotes_masked=picked,
+    )
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
-    _print_log(logged)
+    if not picked:
+        _print_log(logged)
     return 0
 
 

@@ -375,6 +375,10 @@ def plans_probe(account: Account, mark: str, keep: bool) -> int:
     made: dict[str, str] = {}
     try:
         if keep:
+            # свіжий id на кожен `--keep`: друга пара з тією самою міткою (картка 26а — дві однакові події) не
+            # впирається в 409 першої; прибирає `--clean МІТКА` за міткою в назві, не за id
+            fresh = secrets.token_hex(4)
+            eid, sid = write.event_id(f"{mark} подія {fresh}"), write.event_id(f"{mark} серія {fresh}")
             return _keep(account, mark, zone, eid, sid)
         _event_probe(account, mark, zone, eid, made)
         _series_probe(account, mark, zone, sid, made)

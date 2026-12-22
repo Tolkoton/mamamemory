@@ -24,6 +24,9 @@ docs/journeys/interference.md; «Нехай буде скасувати, і як
 Пропозиція «Записати?» з додаванням (картка 26): «Ні» кнопкою чи словом відмови — «Добре, нічого не записую.»,
 питання `declined` (J-5 S6, крок 3g, AC-7; architecture 4.8 п. 1); сіра пропозиція `expired` — з рядком «Не
 записано.» (`questions.shown_text`; J-5 S3, AC-12; architecture 4.8 п. 4). Решта — як у картці 17.
+
+Кроки видалень і «виконано» (картка 26а): «Ні» на такий крок — «Добре, «X» лишаю.» (essence E-38; J-2 S8; architecture
+4.4 п. 4, 4.8 п. 1), на крок змін — «Добре, нічого не змінюю.»; питання `declined`. Наступний крок серії — картка 28.
 """
 
 import dataclasses
@@ -35,7 +38,6 @@ from mamamemory.base import texts
 from mamamemory.folders import notes
 from mamamemory.gate import apply
 from mamamemory.gate.questions import (
-    ACTIONS,
     CREATE,
     DECLINED,
     DONE,
@@ -60,12 +62,14 @@ from mamamemory.gate.questions import (
     effective,
     end,
     item,
+    kept,
     material,
     material_item,
     material_text,
     proposal,
     remind,
     settle,
+    step_actions,
     step_text,
 )
 from mamamemory.store.account import Account
@@ -204,10 +208,15 @@ def _on_material(
 
 def _decline(account: Account, talk: str, turn: str, question_id: str, question: dict[str, Any]) -> dict[str, Any]:
     """`shown → declined`: живе питання знято, примітка `NOTE_DECLINED`, «Добре, нічого не змінюю.»; на
-    пропозицію з додаванням — «Добре, нічого не записую.» (J-5 S6, картка 26)."""
+    пропозицію з додаванням — «Добре, нічого не записую.» (J-5 S6, картка 26); на крок видалення чи «виконано» —
+    «Добре, «X» лишаю.» (J-2 S8, картка 26а)."""
     if end(account, question_id, DECLINED, NOTE_DECLINED):
         done = {**question, "state": DECLINED}
-        said = texts.DECLINED_WRITE.text if proposal(question) else texts.DECLINED.text
+        name = kept(question)
+        if name is not None:
+            said = texts.KEPT.text.format(title=name)
+        else:
+            said = texts.DECLINED_WRITE.text if proposal(question) else texts.DECLINED.text
         return _answer(account, talk, [apply.summary(done, question_id), _text(turn, said)])
     current = account.get(f"{QUESTIONS}/{question_id}") or question
     if current.get("state") in (WRITING, DONE):
@@ -228,7 +237,7 @@ def _repeat(account: Account, talk: str, question_id: str) -> dict[str, Any]:
     if shown is None:
         current = account.get(f"{QUESTIONS}/{question_id}") or {}
         return _answer(account, talk, [apply.summary(current, question_id)])
-    return _answer(account, talk, [item(question_id, "live", step_text(shown), [dict(a) for a in ACTIONS])])
+    return _answer(account, talk, [item(question_id, "live", step_text(shown), step_actions(shown))])
 
 
 def _answer(account: Account, talk: str, items: list[dict[str, Any]]) -> dict[str, Any]:

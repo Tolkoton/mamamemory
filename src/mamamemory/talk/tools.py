@@ -16,15 +16,23 @@
 («Подія — коли є час; без часу — задача», «до «так» нічого не записано… кажи «пропоную»», «рядки плану й питання
 «Записати?» застосунок додасть сам»), доповнено за карткою 26. Сам нічого не пише: перевіряє, показує й зберігає
 питання `gate/questions.py` (`propose`).
+
+Картка 26а (2.7 рядки `propose_changes` і `offer_choice`, «Речення інструкції, а не код», «Інструмент для моделі»,
+4.4 кроки 3–5; essence E-14 — групи слів дослівно, E-36–E-38, E-41–E-43; J-2 S9; «Всі, що в майбутньому показати.»
+[власник, 2026-11-15]; «2б так» [власник, 2026-11-22]): решта операцій `OPS` старого `lead.py` і `task_to_event`;
+опис доповнено з `SYSTEM` старого `lead.py` («id для змін і видалень бери лише зі списку»). `offer_choice` — ще й
+`of="events"` і `of="tasks"`: рядки «Котрий «…»?» / «Котра «…»?» з перечитаного (`plans/cards.py`), дія «вибрати»
+повертає вибір моделі (`talk/turn.py`, `pick`).
 """
 
 from typing import Any
 
-from mamamemory.base import texts
+from mamamemory.base import errors, texts
 from mamamemory.folders import listing
 from mamamemory.folders import tools as folder_tools
 from mamamemory.gate import questions
 from mamamemory.models.gemini import Ctx, Tool
+from mamamemory.plans import cards
 from mamamemory.plans import tools as plans_tools
 from mamamemory.talk.turn import guide_item
 from mamamemory.work import tools as work_tools
@@ -50,19 +58,39 @@ guide = Tool(
 )
 
 DOCUMENTS = "documents"
+EVENTS = "events"
+TASKS = "tasks"
+CHOICES = (DOCUMENTS, EVENTS, TASKS)
 
 
 def _choice(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
-    """Вибір з кількох (картка 20 — лише документи): елемент `choice` «Який показати?» з рядками `d:{id}`; тексти
-    рядків — із самих матеріалів за id; менше двох чинних файлів — `{"error"}`, нічого не показано."""
+    """Вибір з кількох: документи (картка 20) — елемент `choice` «Який показати?» з рядками `d:{id}`, тексти рядків —
+    із самих матеріалів за id; однакові події чи задачі (картка 26а) — «Котрий «X»?» / «Котра «X»?» з рядками
+    `events:ІД` / `tasks:ІД` з перечитаного в Google (`cards.choice_rows`; події — лише майбутні), дія «вибрати»;
+    401 — `SignInAgain("змінити")`. Менше двох чинних рядків — `{"error"}`, нічого не показано."""
     of = str(args.get("of") or "").strip()
-    if of != DOCUMENTS:
-        return {"error": f"of — лише {DOCUMENTS!r}"}
+    if of not in CHOICES:
+        return {"error": f"of — лише {', '.join(CHOICES)}"}
     ids = [str(value) for value in args.get("ids") or [] if str(value).strip()]
-    rows = listing.choice_rows(ctx.account, ids, ctx.zone)
-    if len(rows) < 2:
-        return {"error": "менше двох файлів з такими id: один показуй document_show, id бери з folder_list"}
-    text = texts.WHICH_DOCUMENT.text
+    if of == DOCUMENTS:
+        rows = listing.choice_rows(ctx.account, ids, ctx.zone)
+        if len(rows) < 2:
+            return {"error": "менше двох файлів з такими id: один показуй document_show, id бери з folder_list"}
+        text = texts.WHICH_DOCUMENT.text
+    else:
+        try:
+            rows = cards.choice_rows(ctx.account, of, ids, ctx.zone, cards.monotonic_deadline(ctx.turn_deadline))
+        except errors.SignInAgain as error:
+            raise errors.SignInAgain(questions.SIGN_IN_CHANGE) from error
+        except errors.GoogleFailed:
+            return {"error": "календар чи список задач не відповів"}
+        if len(rows) < 2:
+            return {
+                "error": "менше двох чинних (майбутніх) записів з такими id: один пропонуй propose_changes з його id"
+            }
+        title = str(rows[0]["text"]).rsplit(" — ", 1)[0]
+        which = texts.WHICH_EVENT if of == EVENTS else texts.WHICH_TASK
+        text = which.text.format(title=title)
     item = {
         "id": f"{ctx.turn}-{ctx.call}",
         "kind": "choice",
@@ -73,7 +101,12 @@ def _choice(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
         "speech": text,
     }
     ctx.items.append(item)
-    return {"shown_to_user": text, "offered": [str(row["id"]).removeprefix(listing.DOCUMENT_ROW) for row in rows]}
+    if of == DOCUMENTS:
+        offered = [str(row["id"]).removeprefix(listing.DOCUMENT_ROW) for row in rows]
+        return {"shown_to_user": text, "offered": offered}
+    prefix = cards.EVENT_ROW if of == EVENTS else cards.TASK_ROW
+    offered_rows = [{"id": str(row["id"]).removeprefix(prefix), "text": row["text"]} for row in rows]
+    return {"shown_to_user": text, "rows": offered_rows}
 
 
 offer_choice = Tool(
@@ -81,32 +114,57 @@ offer_choice = Tool(
     'Дати людині вибрати, коли підходить кілька: of="documents" — рядки-кнопки «Який показати?» з файлами, ids — '
     "id файлів з folder_list (щонайменше два). Для «покажи документ …», «відкрий …», «де мій …?», коли під її слова "
     "пасує кілька файлів. Тексти рядків застосунок бере сам; натиск покаже документ без тебе; відповісти людина "
-    "може й словами («другий», «той, що від 13-го») — тоді покажи його document_show.",
+    "може й словами («другий», «той, що від 13-го») — тоді покажи його document_show. "
+    'of="events" чи of="tasks" — кілька однакових подій (id з calendar_list від сьогодні на 365 днів) чи задач (id '
+    "з tasks_list), коли треба змінити, перенести, видалити чи позначити виконаною одну з них: застосунок покаже "
+    "всі майбутні рядками-кнопками «Котрий «…»?» / «Котра «…»?». Вибір натиском прийде тобі текстом «Вибрано: …, id "
+    "…» — тоді propose_changes з цим id; відповісти людина може й словами («та, що в четвер»).",
     {
         "type": "object",
         "properties": {
-            "of": {"type": "string", "enum": [DOCUMENTS], "description": "що вибирати: documents — документи"},
-            "ids": {"type": "array", "items": {"type": "string"}, "description": "id файлів з folder_list"},
+            "of": {
+                "type": "string",
+                "enum": list(CHOICES),
+                "description": "що вибирати: documents — документи, events — події, tasks — задачі",
+            },
+            "ids": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "id файлів з folder_list, подій з calendar_list чи задач з tasks_list",
+            },
         },
         "required": ["of", "ids"],
     },
     _choice,
 )
 
-OPS = (questions.CALENDAR_ADD, questions.TASK_ADD)
-"""Операції `propose_changes`, поки лише додавання (картка 26; решта `OPS` старого `lead.py` — картка 26а)."""
+OPS = questions.OPS
+"""Операції `propose_changes` — `OPS` старого `lead.py` і нова `task_to_event` (architecture 2.7; картка 26а)."""
 CHANGE: dict[str, Any] = {
     "type": "object",
     "properties": {
         "op": {"type": "string", "enum": list(OPS)},
-        "id": {"type": "string", "description": "id події чи задачі зі списку (для змін; для додавання не треба)"},
-        "title": {"type": "string", "description": "назва — словами людини"},
+        "id": {
+            "type": "string",
+            "description": "id події чи задачі лише зі щойно прочитаного calendar_list чи tasks_list (для змін, "
+            "видалень і «виконано»; для додавання не треба); не знайшов у списку — без id, лише title",
+        },
+        "title": {
+            "type": "string",
+            "description": "назва — словами людини; у calendar_update і task_update — нова назва, якщо її змінюють, "
+            "інакше нинішня",
+        },
         "start": {
             "type": "string",
-            "description": "подія: місцевий час YYYY-MM-DDTHH:MM; день без години після другого питання — YYYY-MM-DD",
+            "description": "подія (calendar_add, calendar_update, task_to_event): місцевий час YYYY-MM-DDTHH:MM; у "
+            "calendar_add день без години після другого питання — YYYY-MM-DD",
         },
-        "end": {"type": "string", "description": "подія: місцевий час YYYY-MM-DDTHH:MM, якщо кінець названо"},
-        "due": {"type": "string", "description": "задача: день YYYY-MM-DD, якщо названо"},
+        "end": {
+            "type": "string",
+            "description": "подія: місцевий час YYYY-MM-DDTHH:MM, якщо кінець названо (перенесена без end зберігає "
+            "тривалість)",
+        },
+        "due": {"type": "string", "description": "задача (task_add, task_update): день YYYY-MM-DD, якщо названо"},
     },
     "required": ["op", "title"],
 }
@@ -121,16 +179,29 @@ def _propose(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
 
 propose_changes = Tool(
     "propose_changes",
-    "Запропонувати людині нові події в календарі й задачі в списку задач; запишуться лише після її «так». "
-    "Єдиний спосіб щось записати в календар чи список задач. Сам нічого не пише: застосунок покаже "
-    "«Пропоную: … Записати?» з «Так» і «Ні». Для «додай …», «треба ще …», «нагадай …». Є день і година — подія calendar_add (start; end — лише якщо кінець названо, "
+    "Запропонувати людині нові події в календарі й задачі в списку задач, а також змінити, перенести, видалити чи "
+    "позначити виконаним наявне; запишеться лише після її «так». "
+    "Єдиний спосіб щось записати, змінити чи видалити в календарі чи списку задач. Сам нічого не пише: застосунок "
+    "покаже питання з «Так» і «Ні». Для «додай …», «треба ще …», «нагадай …». Є день і година — подія calendar_add "
+    "(start; end — лише якщо кінець названо, "
     "інакше застосунок поставить годину). День є, а години немає (чи лише «зранку», «ввечері») — години не "
     "вигадуй: раз спитай «О котрій годині «…»?»; години знову немає — calendar_add зі start лише днем "
     "YYYY-MM-DD, і застосунок спитає, чи записати в список задач. Дня немає — задача task_add (due — якщо "
     "названо день). Після кнопки «Задачу» — одразу task_add. «Нагадай …» — подія в календарі; не обіцяй, що "
-    "застосунок нагадає сам. Кілька справ в одній фразі — усі одним викликом, одним списком changes. Година вже минула — застосунок поверне помилку, "
-    "тоді спитай «На коли «…»?». До «так» нічого не записано: не кажи «записав» чи «додав», а «пропоную». Рядки "
-    "й «Записати?» застосунок покаже сам; сам їх не повторюй.",
+    "застосунок нагадає сам. Кілька справ в одній фразі — усі одним викликом, одним списком changes. "
+    "Наявне: calendar_update (id; новий start, end і/або нова title) — перенести чи перейменувати подію; "
+    "calendar_delete (id) — видалити подію; task_update (id; нова title і/або due) — змінити назву чи термін "
+    "задачі; task_complete (id) — позначити задачу виконаною; task_delete (id) — видалити задачу; task_to_event "
+    "(id, start, end — якщо названо) — поставити задачу в календар на годину. id — лише зі щойно прочитаного: "
+    "calendar_list від сьогодні на 365 днів, tasks_list; не знайшов — дай операцію з title без id, застосунок "
+    "сам скаже «Не знайшов …» (not_found у відповіді — уже сказано, сам цього не повторюй); кілька однакових — "
+    "спершу offer_choice. Кілька видалень чи «виконано» — усі одним "
+    "викликом: застосунок спитає про кожне окремо. Групи слів: видалити — видали, витри, зітри, прибери, викинь, "
+    "забери, скасуй; змінити назву — зміни, перейменуй, відредагуй, виправ, поправ, допиши, додай до назви; "
+    "перенести — перенеси, пересунь, перестав, посунь, зсунь; виконано — я зробила, готово, відміть, познач. "
+    "Година вже минула — застосунок поверне помилку, "
+    "тоді спитай «На коли «…»?». До «так» нічого не записано: не кажи «записав», «додав», «видалив», а "
+    "«пропоную». Рядки й питання застосунок покаже сам; сам їх не повторюй.",
     {
         "type": "object",
         "properties": {"changes": {"type": "array", "items": CHANGE}},

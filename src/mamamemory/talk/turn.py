@@ -16,6 +16,8 @@
 («Хід і відповідь»), 4.7 кроки 2–3; docs/essence.md — E-57, E-59. Пояс календаря в `talks/{talk}.zone` на ході
 `say` (картка 23) — 3.2 (поле `zone`: «читається на першому сказаному ході розмови»), 2.5; docs/essence.md — урок 29.
 `card` для `plans:…` і `tasks:…` будує картку планів наново з Google (картка 25) — 2.11 (`GET /api/card`), 2.5.
+Натиск «вибрати» на рядку `events:ІД` / `tasks:ІД` (`pick`, картка 26а) — 2.7 (`offer_choice`: натиск на подію чи
+задачу повертає вибір моделі), «Хід і відповідь»; хід `press`, модель кличе `talk/loop.py`.
 
 Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
 у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`) і по картку планів (`card`); `lead/…` не
@@ -203,6 +205,48 @@ def press(account: Account, talk: str, turn: str, item: str, action: str) -> dic
     return run_turn(account, talk, turn, "press", work)
 
 
+def is_pick(item: str) -> bool:
+    """Рядок вибору з кількох однакових подій чи задач (`events:ІД` / `tasks:ІД`, картка 26а)."""
+    return item.startswith((cards.EVENT_ROW, cards.TASK_ROW))
+
+
+PICKED = "Вибрано: {row}, id {id}."
+"""Текст застосунку моделі на натиск «вибрати» (картка 26а; architecture 2.7 `offer_choice`: «натиск на подію чи
+задачу повертає вибір моделі»)."""
+
+
+def pick(
+    account: Account,
+    talk: str,
+    turn: str,
+    item: str,
+    action: str,
+    model: Callable[[dict[str, Any], str], dict[str, Any]],
+    *,
+    deadline: float,
+) -> dict[str, Any]:
+    """Натиск «вибрати» на рядку `events:ІД` / `tasks:ІД` (картка 26а): хід `press`, що кличе модель, як `say`, з
+    текстом «Вибрано: <рядок>, id <ІД>.»; рядок — з перечитаного (`cards.choice_text`), 401 —
+    `SignInAgain("змінити")`. Інша дія — `NotYet`; запису немає, скасований чи минув — `NotHere`."""
+    of = "events" if item.startswith(cards.EVENT_ROW) else "tasks"
+    record_id = item.removeprefix(cards.EVENT_ROW if of == "events" else cards.TASK_ROW)
+    check_id(record_id, "item")
+    check_id(action, "action")
+    if action != cards.PICK:
+        raise consent.NotYet(action)
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        try:
+            row = cards.choice_text(account, of, record_id, _zone(account, talk), deadline)
+        except errors.SignInAgain as error:
+            raise errors.SignInAgain(questions.SIGN_IN_CHANGE) from error
+        if row is None:
+            raise consent.NotHere(item)
+        return model(record, PICKED.format(row=row, id=record_id))
+
+    return run_turn(account, talk, turn, "press", work)
+
+
 def _show(account: Account, talk: str, turn: str, material_id: str, action: str) -> dict[str, Any]:
     """Натиск `show` на рядку `d:{id}` картки чи вибору (картка 20; 4.7 кроки 2–3, E-59): елемент документа без
     моделі; живе питання розмови лишається. Інша дія — `NotYet`; файла акаунта з таким id немає — `NotHere`."""
@@ -241,7 +285,7 @@ def card(account: Account, item_id: str, talk: str | None, deadline: datetime) -
     if question is None:
         return None
     if questions.effective(question, datetime.now(UTC)) == questions.SHOWN:
-        actions = [dict(action) for action in questions.ACTIONS]
+        actions = questions.step_actions(question)
         return questions.item(item_id, "live", questions.step_text(question), actions)
     return apply.summary(question, item_id)
 

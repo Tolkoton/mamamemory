@@ -14,6 +14,11 @@ docs/journeys/J-1-shcho-v-mene.md S3–S6, S12; J-2-zminyty-chy-vydalyty.md S1�
 
 Id картки: `plans:{хід}:{перший день}:{останній день}` (місцеві дати вікна) і `tasks:{хід}`; з id `GET /api/card`
 будує ту саму картку наново (`talk/turn.py`). Натиск ✓ ✗ лише будує питання Згоди (картка 28б). Нічого не пише.
+
+Рядки вибору з кількох однакових подій чи задач (`choice_rows`, картка 26а): docs/architecture.md — 2.7
+(`offer_choice`: «тексти рядків застосунок бере сам за id; … натиск на подію чи задачу повертає вибір моделі»),
+«Хід і відповідь» (дія «вибрати»), 4.4 п. 3; docs/journeys/J-2-zminyty-chy-vydalyty.md S9; docs/essence.md — E-41,
+урок 21; «Всі, що в майбутньому показати.» [власник, 2026-11-15].
 """
 
 import time
@@ -163,6 +168,49 @@ def task_line(task: Task) -> str:
     if task.due is None:
         return task.title
     return f"{task.title} — {texts.DUE.text.format(day=day_and_month(task.due))}"
+
+
+EVENT_ROW = "events:"
+TASK_ROW = "tasks:"
+"""Префікси id рядка вибору з кількох однакових (`offer_choice`, картка 26а): `events:ІД` / `tasks:ІД`."""
+PICK = "pick"
+
+
+def choice_rows(account: Account, of: str, ids: list[str], zone: str, deadline: float) -> list[dict[str, Any]]:
+    """Рядки вибору з кількох однакових (картка 26а; architecture 2.7 `offer_choice`, 4.4 п. 3; J-2 S9) з
+    перечитаного за id (`read_event` / `read_task`; урок 21): подія — «<назва> — <день тижня>, <число> <місяця>,
+    <ГГ:ХХ>», лише майбутні й не скасовані («Всі, що в майбутньому показати.» [власник, 2026-11-15]); задача —
+    `task_line`. Id рядка — `events:ІД` / `tasks:ІД`, дія «вибрати» з дієсловом «Думаю…». Немає, скасоване чи
+    минуле — без рядка. `SignInAgain` іде вгору як є (дію підставляє той, хто кличе)."""
+    now = clock.now(zone)
+    rows: list[dict[str, Any]] = []
+    for record_id in dict.fromkeys(ids):
+        text = choice_text(account, of, record_id, zone, deadline, now)
+        if text is not None:
+            prefix = EVENT_ROW if of == "events" else TASK_ROW
+            rows.append({"id": prefix + record_id, "text": text, "actions": [pick_action()]})
+    return rows
+
+
+def choice_text(
+    account: Account, of: str, record_id: str, zone: str, deadline: float, now: datetime | None = None
+) -> str | None:
+    """Текст рядка вибору за id (див. `choice_rows`); None — запису немає, він скасований чи вже минув."""
+    if of == "events":
+        item = read.read_event(account, record_id, deadline)
+        event = read.event_of(item, zone) if item is not None else None
+        if event is None or event.cancelled or event.start < (now or clock.now(zone)):
+            return None
+        return f"{event.title} — {clock.day_words(event.start, zone)}, {event.start.astimezone(ZoneInfo(zone)):%H:%M}"
+    found = read.read_task(account, record_id, deadline)
+    if found is None or found.get("deleted"):
+        return None
+    return task_line(read.task_of(found))
+
+
+def pick_action() -> dict[str, Any]:
+    """Дія рядка вибору: «вибрати», дієслово «Думаю…» (натиск повертає вибір моделі)."""
+    return {"id": PICK, "label": texts.PICK.text, "verb": texts.THINKING.text}
 
 
 def day_and_month(day: date) -> str:

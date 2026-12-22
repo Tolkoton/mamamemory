@@ -106,6 +106,16 @@ def read_task(account: Account, task_id: str, deadline: float) -> dict[str, Any]
     return _fetch(oauth.google_session(account), url, {}, deadline, "task")
 
 
+def event_of(item: dict[str, Any], zone: str) -> Event | None:
+    """Подія з JSON `read_event` (картка 26а): та сама розбірка, що в списку; подія на весь день — у поясі `zone`."""
+    return _event(item, ZoneInfo(zone))
+
+
+def task_of(item: dict[str, Any]) -> Task:
+    """Задача з JSON `read_task` (картка 26а): та сама розбірка, що в списку."""
+    return _task(item)
+
+
 def read_plans(account: Account, start: datetime, end: datetime, deadline: float) -> Plans:
     """Події проміжку й відкриті задачі двома окремими запитами: один не відповів — прочитане другим і прапорець
     про перший; не відповіли обидва — `GoogleFailed`."""

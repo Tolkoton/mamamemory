@@ -10,7 +10,8 @@ E-13, уроки 2–4; основа — `_loop`, `_cut`, `_shown`, сталі `
 з `material` — питання про папку для внесеного, той самий конструктор (картка 18а; 3.2 абзац «Питання про папку
 для внесеного»). Примітки
 застосунку (`talks/{talk}.notes`) — перед фразою рядками `[примітка]`, як `turn` старого `lead.py` (картка 17; 2.7,
-3.2, 4.8 п. 6).
+3.2, 4.8 п. 6). Хід `press` з натиском «вибрати» на рядку однакових подій чи задач (картка 26а) — модель, як на
+`say` (2.7 `offer_choice`).
 
 Виклики кроку виконуються по одному (паралельних викликів моделі немає — урок 2), відповіді йдуть одним `Content`
 (урок 4). Виняток інструмента чи невідома назва — `{"error": "…"}` моделі; збій для мами (`errors.Failure`)
@@ -32,6 +33,9 @@ from mamamemory.store.account import Account, Material
 from mamamemory.talk import history, instruction, tools
 from mamamemory.talk.turn import TALKS
 from mamamemory.talk.turn import file as turn_file
+from mamamemory.talk.turn import is_pick as turn_pick_row
+from mamamemory.talk.turn import pick as turn_pick
+from mamamemory.talk.turn import press as turn_press
 from mamamemory.talk.turn import say as turn_say
 
 MAX_STEPS = 8
@@ -201,6 +205,31 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
         return run(ctx, text, record)
 
     return turn_say(account, talk, turn, text, work, deadline=deadline)
+
+
+def press(account: Account, talk: str, turn: str, item: str, action: str, call_s: int, turn_s: int) -> dict[str, Any]:
+    """Хід `press`: натиск «вибрати» на рядку однакових подій чи задач (`events:ІД` / `tasks:ІД`, картка 26а) —
+    `turn.pick`, що кличе модель, як `say`, з текстом застосунку «Вибрано: …»; решта натисків — `turn.press`, без
+    моделі."""
+    if not turn_pick_row(item):
+        return turn_press(account, talk, turn, item, action)
+    turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
+    deadline = time.monotonic() + turn_s
+
+    def model(record: dict[str, Any], said: str) -> dict[str, Any]:
+        zone = str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
+        ctx = Ctx(
+            account=account,
+            talk=talk,
+            turn=turn,
+            now=clock.now(zone),
+            zone=zone,
+            turn_deadline=turn_deadline,
+            call_s=call_s,
+        )
+        return run(ctx, said, record)
+
+    return turn_pick(account, talk, turn, item, action, model, deadline=deadline)
 
 
 FILE_LINE = "Людина надіслала {what}. id матеріалу: {id}; вид: {kind}; опис: {summary}"

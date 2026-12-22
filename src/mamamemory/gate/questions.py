@@ -25,8 +25,16 @@ docs/essence.md — E-18, E-19, уроки 14–16; «якщо 10 хвилин �
 домовленості» («Час»: у базу — ISO UTC; «Запис у Google»: `existed`; «Збій для мами»: «Щоб записати, увійди
 знову.»), 4.2 кроки 3–4, 4.3 крок 1, 9.3 Є-14; docs/essence.md — E-28, E-30, E-32, E-33, урок 21; J-5 S3, крок 1a;
 «3 так» (+60 хв) і «4 так» [власник, 2026-11-27], «2б так» [власник, 2026-11-22]. Основа — `_propose`, `_check`,
-`_describe` у `src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`; поки лише `calendar_add` і
-`task_add`.
+`_describe` у `src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`; `calendar_add` і `task_add`.
+
+Пропозиція — змінити, видалити, «виконано»; кроки (картка 26а): docs/architecture.md — 2.6, 2.7 (`propose_changes`),
+3.2 (`steps`, `cursor`; таблиця станів), «Спільні домовленості» («Хто що каже мамі», «Збій для мами»: «Щоб змінити,
+увійди знову.»), 4.4 кроки 3–5, 4.9 крок 3, 9.3 Є-12; docs/essence.md — E-06, E-36–E-38, E-41–E-43, урок 21;
+docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтвердити видалення кожне, це точно» [власник,
+2026-11-15], «2б так» [власник, 2026-11-22]. Основа — `OPS`, `_check`, `_title_now`, `_describe` старого `lead.py`:
+запис з id перечитується з Google (`read_event` / `read_task`), і назви в рядках — лише з перечитаного; зміни —
+крок 0 разом з додаваннями й одним «Записати?»; кожне видалення й «виконано» — свій крок з лічбою. Далі серію веде
+й пише картка 28 і 28а.
 
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
@@ -95,11 +103,14 @@ def build(
     talk: str,
     turn: str,
     steps: list[dict[str, Any]],
-    actions: Sequence[dict[str, Any]] = ACTIONS,
+    actions: Sequence[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Пише `questions/{id}` (id — 32 hex) у стані `shown` і id у `talks/{talk}.live`; повертає елемент
-    `question` у стані `live` з діями й текстом першого кроку. Без дії `no` — `NoWayOut`, нічого не написано.
-    Одне живе питання на розмову: попереднє `shown` стає `replaced` (а старше 10 хвилин — `expired`)."""
+    `question` у стані `live` з діями й текстом першого кроку (без `actions` — «Так» з дієсловом першого кроку й
+    «Ні», `step_actions`). Без дії `no` — `NoWayOut`, нічого не написано. Одне живе питання на розмову: попереднє
+    `shown` стає `replaced` (а старше 10 хвилин — `expired`)."""
+    if actions is None:
+        actions = step_actions({"steps": steps, "cursor": 0})
     if not any(action.get("id") == NO["id"] for action in actions):
         raise NoWayOut("питання без дії «Ні»")
     if not steps:
@@ -291,11 +302,25 @@ def close_talk(account: Account, talk: str, question_id: str, note: str) -> None
 CALENDAR_ADD = "calendar_add"
 TASK_ADD = "task_add"
 ADD_OPS = (CALENDAR_ADD, TASK_ADD)
-"""Операції `propose_changes`, які Згода поки приймає (картка 26; решта — картка 26а)."""
+"""Додавання (картка 26)."""
+CALENDAR_UPDATE = "calendar_update"
+CALENDAR_DELETE = "calendar_delete"
+TASK_UPDATE = "task_update"
+TASK_COMPLETE = "task_complete"
+TASK_DELETE = "task_delete"
+TASK_TO_EVENT = "task_to_event"
+EVENT_OPS = (CALENDAR_UPDATE, CALENDAR_DELETE)
+TASK_OPS = (TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
+STEP_OPS = (CALENDAR_DELETE, TASK_DELETE, TASK_COMPLETE)
+"""Видалення й «виконано» — кожне свій крок питання зі своїм «так» (architecture 4.4, «Де тримається згода»)."""
+OPS = (*ADD_OPS, CALENDAR_UPDATE, CALENDAR_DELETE, TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
+"""Усі операції `propose_changes` (architecture 2.7; `OPS` старого `lead.py` і нова `task_to_event`; картка 26а)."""
 EVENT_LENGTH = timedelta(minutes=60)
 """Подія без названого кінця — 60 хвилин («3 так» [власник, 2026-11-27]; essence E-32)."""
 SIGN_IN_WRITE = "записати"
 """Дія в «Щоб записати, увійди знову.» (essence E-06; J-5 S9)."""
+SIGN_IN_CHANGE = "змінити"
+"""Дія в «Щоб змінити, увійди знову.» (essence E-06; J-2 S13) — 401 на перечитуванні того, що змінюють."""
 NOTE_PROPOSED = "Нічого не записано: застосунок чекає «так» людини."
 """Примітка моделі після показу пропозиції — дослівно з `_propose` старого `lead.py`."""
 
@@ -313,21 +338,52 @@ class _Add:
     no_hour: bool = False
 
 
+@dataclass(frozen=True)
+class _Ask:
+    """Перевірена зміна запису, якого ще не перечитано (картка 26а): `record` — id зі щойно прочитаного списку (без
+    нього — «Не знайшов «title».»); `title` — нова назва (для змін) чи названа; `start`/`end` — aware у поясі людини,
+    `due` — дата."""
+
+    op: str
+    record: str
+    title: str
+    start: datetime | None = None
+    end: datetime | None = None
+    due: date | None = None
+
+
+@dataclass(frozen=True)
+class _Found:
+    """Зміна з перечитаним записом: `name` — назва з Google (урок 21); `once` — входження повторюваної події."""
+
+    ask: _Ask
+    name: str
+    event: read.Event | None = None
+    task: read.Task | None = None
+    once: bool = False
+
+
 def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
-    """Пропозиція моделі `propose_changes` → одне питання «Записати?» на всі додавання: перевірка до показу
-    (помилка — `{"error"}` моделі, нічого не збережено), читання календаря на час подій (лише зайнятий час —
-    `read.busy`) і відкритих задач (`existed`), рядки в поясі розмови (`ctx.zone`), `questions/{id}` через `build`,
-    елемент питання — у `ctx.items`. 401 Google — `SignInAgain("записати")`."""
+    """Пропозиція моделі `propose_changes` → питання з кроками (3.2 `steps`, `cursor` 0): крок 0 — додавання й зміни
+    разом з одним «Записати?» («Записую…»), далі кожне видалення й «виконано» — свій крок з лічбою («Видаляю…»,
+    «Позначаю…»). Перевірка до показу (помилка — `{"error"}` моделі, нічого не збережено); додавання — читання
+    календаря на час подій (`read.busy`) і відкритих задач (`existed`); зміни — перечитування кожного запису за id
+    (назви лише з Google, урок 21); немає, скасовано чи без id — «Не знайшов «…».» перед першим питанням, а не
+    знайдено нічого — елемент `text` без питання. Рядки — у поясі розмови (`ctx.zone`). 401 Google —
+    `SignInAgain("записати")` на читанні для додавань, `SignInAgain("змінити")` на перечитуванні змін."""
     if not changes:
-        return {"error": "порожня пропозиція: changes — щонайменше одна подія чи задача"}
+        return {"error": "порожня пропозиція: changes — щонайменше одна зміна"}
     tz = ZoneInfo(ctx.zone)
     now = clock.now(ctx.zone)
     checked: list[_Add] = []
+    asks: list[_Ask] = []
     problems: list[str] = []
     for change in changes:
         found = _check(change if isinstance(change, dict) else {}, tz, now)
         if isinstance(found, str):
             problems.append(found)
+        elif isinstance(found, _Ask):
+            asks.append(found)
         else:
             checked.append(found)
     if problems:
@@ -343,12 +399,250 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
         open_tasks = read.read_tasks(ctx.account, deadline) if len(events) < len(checked) else []
     except errors.SignInAgain as error:
         raise errors.SignInAgain(SIGN_IN_WRITE) from error
-    lines, ops = _describe(checked, taken, open_tasks, ctx.zone)
-    text = lines[0] if len(lines) == 1 else (" " if len(lines) == 3 else "\n").join(lines)
-    step = {"verb": WRITING_VERB, "text": text, "ops": ops, "state": SHOWN}
-    shown = build(ctx.account, ctx.talk, ctx.turn, [step])
+    reread = _reread(ctx, asks, deadline)
+    if isinstance(reread, str):
+        return {"error": reread}
+    found_all, missing = reread
+    steps = _steps(checked, taken, open_tasks, found_all, now, ctx.zone)
+    if isinstance(steps, str):
+        return {"error": steps}
+    not_found = texts.NOT_FOUND.text.format(titles=", ".join(f"«{title}»" for title in missing)) if missing else ""
+    if not steps:
+        item_id = f"{ctx.turn}-{ctx.call}"
+        ctx.items.append(
+            {"id": item_id, "kind": "text", "state": "live", "text": not_found, "actions": [], "speech": not_found}
+        )
+        return {"not_found": missing}
+    if not_found:
+        steps[0] = {**steps[0], "text": f"{not_found}\n{steps[0]['text']}"}
+    shown = build(ctx.account, ctx.talk, ctx.turn, steps)
     ctx.items.append(shown)
-    return {"shown_to_user": lines, "written": False, "note": NOTE_PROPOSED}
+    answer: dict[str, Any] = {
+        "shown_to_user": str(steps[0]["text"]).split("\n"),
+        "steps": len(steps),
+        "written": False,
+        "note": NOTE_PROPOSED,
+    }
+    if missing:
+        answer["not_found"] = missing
+    return answer
+
+
+def step_actions(question: dict[str, Any]) -> list[dict[str, Any]]:
+    """«Так» і «Ні» поточного кроку: дієслово «Так» — `verb` кроку («Записую…», «Видаляю…», «Позначаю…»)."""
+    steps = question.get("steps") or []
+    cursor = int(question.get("cursor") or 0)
+    verb = (steps[cursor].get("verb") if 0 <= cursor < len(steps) else None) or WRITING_VERB
+    return [{**YES, "verb": verb}, dict(NO)]
+
+
+def kept(question: dict[str, Any]) -> str | None:
+    """Назва запису, якщо поточний крок — видалення чи «виконано» (для «Добре, «…» лишаю.», картка 26а); інакше
+    None."""
+    steps = question.get("steps") or []
+    cursor = int(question.get("cursor") or 0)
+    ops = (steps[cursor].get("ops") or []) if 0 <= cursor < len(steps) else []
+    names = [str(op.get("title") or "") for op in ops if op.get("op") in STEP_OPS]
+    return names[0] if names else None
+
+
+def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], list[str]] | str:
+    """Перечитати кожен запис змін за id (`read_event` / `read_task`): немає (404, 410), скасована подія, видалена
+    задача чи зміна без id — назва в «Не знайшов»; id цілої серії замість входження — помилка моделі. 401 —
+    `SignInAgain("змінити")`."""
+    found: list[_Found] = []
+    missing: list[str] = []
+    try:
+        for ask in asks:
+            if not ask.record:
+                missing.append(ask.title)
+                continue
+            if ask.op in EVENT_OPS:
+                item = read.read_event(ctx.account, ask.record, deadline)
+                event = read.event_of(item, ctx.zone) if item is not None else None
+                if item is None or event is None or event.cancelled:
+                    missing.append(ask.title or ask.record)
+                    continue
+                if item.get("recurrence"):
+                    return f"{ask.op}: {ask.record!r} — ціла серія; візьми id входження з calendar_list"
+                once = bool(item.get("recurringEventId"))
+                found.append(_Found(ask, event.title, event=event, once=once))
+                continue
+            raw = read.read_task(ctx.account, ask.record, deadline)
+            if raw is None or raw.get("deleted"):
+                missing.append(ask.title or ask.record)
+                continue
+            task = read.task_of(raw)
+            found.append(_Found(ask, task.title, task=task))
+    except errors.SignInAgain as error:
+        raise errors.SignInAgain(SIGN_IN_CHANGE) from error
+    return found, missing
+
+
+def _steps(
+    checked: list[_Add],
+    taken: list[read.Event],
+    open_tasks: list[read.Task],
+    found: list[_Found],
+    now: datetime,
+    zone: str,
+) -> list[dict[str, Any]] | str:
+    """Кроки питання: крок 0 — додавання й зміни (один рядок — «…?», більше — рядки з крапкою й «Записати?»), далі
+    по кроку на кожне видалення й «виконано»; `state` першого — `shown`, наступних — порожній. Зміна, яка нічого не
+    міняє чи веде в минуле, — причина рядком."""
+    changes = [one for one in found if one.ask.op not in STEP_OPS]
+    singles = [one for one in found if one.ask.op in STEP_OPS]
+    rows: list[tuple[list[str], list[str]]] = []
+    change_ops: list[dict[str, Any]] = []
+    problems: list[str] = []
+    for one in changes:
+        described = _change(one, now, zone)
+        if isinstance(described, str):
+            problems.append(described)
+            continue
+        main, extra, op = described
+        rows.append((main, extra))
+        change_ops.append(op)
+    if problems:
+        return "; ".join(problems)
+    steps: list[dict[str, Any]] = []
+    if checked or rows:
+        text, ops = _first_step(checked, taken, open_tasks, rows, zone)
+        steps.append({"verb": WRITING_VERB, "text": text, "ops": [*ops, *change_ops], "state": SHOWN})
+    for k, one in enumerate(singles, start=1):
+        text = _single_text(one, k, len(singles), zone)
+        verb = texts.MARKING.text if one.ask.op == TASK_COMPLETE else texts.DELETING.text
+        op = _change_op(one, one.name, line=text)
+        steps.append({"verb": verb, "text": text, "ops": [op], "state": "" if steps else SHOWN})
+    return steps
+
+
+def _first_step(
+    checked: list[_Add],
+    taken: list[read.Event],
+    open_tasks: list[read.Task],
+    rows: list[tuple[list[str], list[str]]],
+    zone: str,
+) -> tuple[str, list[dict[str, Any]]]:
+    """Текст і операції додавань кроку 0 (рядки змін — `rows`: головні рядки й рядок-додаток після них)."""
+    ops: list[dict[str, Any]] = []
+    if checked:
+        lines, ops = _describe(checked, taken, open_tasks, zone, alone=not rows)
+        if not rows:
+            return lines[0] if len(lines) == 1 else (" " if len(lines) == 3 else "\n").join(lines), ops
+        lines = lines[:-1]
+    else:
+        lines = []
+    if not checked and len(rows) == 1 and len(rows[0][0]) == 1:
+        main, extra = rows[0]
+        return " ".join([f"{main[0]}?", *extra]), ops
+    for main, extra in rows:
+        lines.extend(f"{line}." for line in main)
+        lines.extend(extra)
+    return "\n".join([*lines, texts.ASK_WRITE.text]), ops
+
+
+def _change(one: _Found, now: datetime, zone: str) -> tuple[list[str], list[str], dict[str, Any]] | str:
+    """Рядки однієї зміни (дати — `clock.day_words`) і її операція: перенести й перейменувати подію (повторювана —
+    «лише цього разу (<день>, <ГГ:ХХ>)», змінюється одне входження), змінити назву й термін задачі, поставити задачу
+    в календар («Зі списку задач вона зникне.»). Нічого не змінюється — причина рядком."""
+    ask, name = one.ask, one.name
+    tz = ZoneInfo(zone)
+    rename = ask.title if ask.title and ask.title != name else None
+    main: list[str] = []
+    if ask.op == CALENDAR_UPDATE and one.event is not None:
+        event = one.event
+        start = ask.start
+        end = ask.end or (start + (event.end - event.start) if start is not None else None)
+        day, time = _day_and_time(event.start, zone)
+        if start is not None and end is not None and (start, end) != (event.start, event.end):
+            was = f"{cards.day_and_month(event.start.astimezone(tz).date())}, {event.start.astimezone(tz):%H:%M}"
+            to = f"{clock.day_words(start, zone)}, {start:%H:%M}"
+            moved = texts.MOVE_ONCE if one.once else texts.MOVE
+            main.append(moved.text.format(title=name, was=was, to=to, day=day, time=time))
+        else:
+            start = end = None
+        if rename:
+            renamed = texts.RENAME_ONCE if one.once else texts.RENAME
+            main.append(renamed.text.format(title=name, to=rename, day=day, time=time))
+        if not main:
+            return f"{ask.op} «{name}»: нічого не змінюється — назви новий start чи нову title"
+        return main, [], _change_op(one, rename or name, "\n".join(main), start=start, end=end)
+    if ask.op == TASK_UPDATE and one.task is not None:
+        task = one.task
+        due = ask.due if ask.due is not None and ask.due != task.due else None
+        if due is not None:
+            to = _date_words(due)
+            if task.due is None:
+                main.append(texts.SET_DUE.text.format(title=name, to=to))
+            else:
+                main.append(texts.MOVE_DUE.text.format(title=name, was=cards.day_and_month(task.due), to=to))
+        if rename:
+            main.append(texts.RENAME.text.format(title=name, to=rename))
+        if not main:
+            return f"{ask.op} «{name}»: нічого не змінюється — назви нову title чи due"
+        return main, [], _change_op(one, rename or name, "\n".join(main), due=due)
+    start = ask.start
+    if start is None:
+        return f"{ask.op} «{name}»: потрібен start"
+    end = ask.end or start + EVENT_LENGTH
+    line = texts.TO_EVENT.text.format(title=name, to=f"{clock.day_words(start, zone)}, {start:%H:%M}")
+    return [line], [texts.TO_EVENT_GONE.text], _change_op(one, name, line, start=start, end=end)
+
+
+def _single_text(one: _Found, k: int, n: int, zone: str) -> str:
+    """Питання кроку видалення чи «виконано»: один такий крок — «Видалити задачу «X»?», «Видалити подію «X»
+    (<день тижня>, <ГГ:ХХ>)?», «Позначити «X» виконаною?»; кілька — з лічбою «(k з n)»; входження повторюваної
+    події — «лише цього разу (<день>, <ГГ:ХХ>)»."""
+    name = one.name
+    if one.ask.op == TASK_COMPLETE:
+        if n == 1:
+            return texts.COMPLETE.text.format(title=name)
+        return texts.COMPLETE_COUNTED.text.format(title=name, k=k, n=n)
+    if one.ask.op == CALENDAR_DELETE and one.event is not None:
+        day, time = _day_and_time(one.event.start, zone)
+        if n == 1:
+            deleted = texts.DELETE_EVENT_ONCE if one.once else texts.DELETE_EVENT
+            return deleted.text.format(title=name, day=day, time=time)
+        if one.once:
+            return texts.DELETE_ONCE_COUNTED.text.format(title=name, day=day, time=time, k=k, n=n)
+        return texts.DELETE_COUNTED.text.format(title=name, k=k, n=n)
+    if n == 1:
+        return texts.DELETE_TASK.text.format(title=name)
+    return texts.DELETE_COUNTED.text.format(title=name, k=k, n=n)
+
+
+def _change_op(
+    one: _Found,
+    title: str,
+    line: str,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    due: date | None = None,
+) -> dict[str, Any]:
+    """Операція кроку для запису з id (3.2): `title` — назва після зміни, `was` — назва з Google зараз (урок 21);
+    час — ISO UTC, термін — `YYYY-MM-DD`, порожній `result`."""
+    return {
+        "op": one.ask.op,
+        "id": one.ask.record,
+        "title": title,
+        "was": one.name,
+        "start": start.astimezone(UTC).isoformat() if start else None,
+        "end": end.astimezone(UTC).isoformat() if end else None,
+        "due": due.isoformat() if due else None,
+        "line": line,
+        "result": None,
+    }
+
+
+def _day_and_time(moment: datetime, zone: str) -> tuple[str, str]:
+    """(«середа», «08:00») у поясі людини."""
+    return clock.day_words(moment, zone).split(", ", 1)[0], f"{moment.astimezone(ZoneInfo(zone)):%H:%M}"
+
+
+def _date_words(day: date) -> str:
+    """Дата терміну задачі словами: «понеділок, 21 грудня»."""
+    return clock.day_words(datetime(day.year, day.month, day.day, 12, tzinfo=UTC), "UTC")
 
 
 def proposal(question: dict[str, Any]) -> bool:
@@ -369,13 +663,15 @@ def shown_text(question: dict[str, Any], state: str) -> str:
     return text
 
 
-def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | str:
+def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | _Ask | str:
     """Перевірка до показу (старий `_check`): відома операція, є назва, у події є `start`, дати розбираються; день
     без години — задача з терміном (Є-14); без кінця — +60 хв; кінець не пізніше початку, день до сьогодні чи
-    година сьогодні, що вже минула, — причина рядком."""
+    година сьогодні, що вже минула, — причина рядком. Зміни, видалення й «виконано» — `_check_change`."""
     op = str(change.get("op") or "")
+    if op not in OPS:
+        return f"невідома операція {op!r}: лише {', '.join(OPS)}"
     if op not in ADD_OPS:
-        return f"невідома операція {op!r}: поки лише {CALENDAR_ADD} і {TASK_ADD}"
+        return _check_change(op, change, tz, now)
     title = str(change.get("title") or "").strip()
     if not title:
         return f"{op}: потрібна title"
@@ -412,14 +708,55 @@ def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | str:
     return _Add(op, title, start=start, end=end)
 
 
+def _check_change(op: str, change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Ask | str:
+    """Перевірка зміни до перечитування (картка 26а): є `id` чи хоч `title`; `start`/`end` — місцевий час з годиною
+    (у `calendar_update` і `task_to_event`), `due` — дата (у `task_update`); є що змінювати; кінець пізніше початку;
+    не в минуле — причина рядком."""
+    record = str(change.get("id") or "").strip()
+    title = str(change.get("title") or "").strip()
+    if not record and not title:
+        return f"{op}: потрібен id зі щойно прочитаного (calendar_list, tasks_list) або title"
+    raw_start = str(change.get("start") or "").strip() if op in (CALENDAR_UPDATE, TASK_TO_EVENT) else ""
+    raw_end = str(change.get("end") or "").strip() if op in (CALENDAR_UPDATE, TASK_TO_EVENT) else ""
+    raw_due = str(change.get("due") or "").strip() if op == TASK_UPDATE else ""
+    named = f"{op} «{title or record}»"
+    try:
+        if (raw_start and "T" not in raw_start) or (raw_end and "T" not in raw_end):
+            raise ValueError("без години")
+        start = _local(raw_start, tz) if raw_start else None
+        end = _local(raw_end, tz) if raw_end else None
+    except ValueError:
+        return f"{named}: start і end — місцевий час YYYY-MM-DDTHH:MM"
+    try:
+        due = date.fromisoformat(raw_due) if raw_due else None
+    except ValueError:
+        return f"{named}: due {raw_due!r} — не дата YYYY-MM-DD"
+    if op == TASK_TO_EVENT and start is None:
+        return f"{named}: потрібен start — день і година"
+    if op == CALENDAR_UPDATE and start is None and end is not None:
+        return f"{named}: end без start — назви й start"
+    if op == CALENDAR_UPDATE and start is None and not title:
+        return f"{named}: нічого змінювати — назви новий start чи нову title"
+    if op == TASK_UPDATE and due is None and not title:
+        return f"{named}: нічого змінювати — назви нову title чи due"
+    if start is not None and end is not None and end <= start:
+        return f"{named}: end не пізніше start"
+    if start is not None and start < now:
+        return f"{named}: {start:%Y-%m-%d %H:%M} уже минуло — спитай «На коли «{title or record}»?»"
+    if due is not None and due < now.date():
+        return f"{named}: {due.isoformat()} уже минуло — спитай «На коли «{title or record}»?»"
+    return _Ask(op, record, title, start=start, end=end, due=due)
+
+
 def _describe(
-    checked: list[_Add], taken: list[read.Event], open_tasks: list[read.Task], zone: str
+    checked: list[_Add], taken: list[read.Event], open_tasks: list[read.Task], zone: str, alone: bool = True
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """Рядки питання (старий `_describe`, форма J-5 S3) і операції кроку. Події — рядком кожна, під нею «У цей
     час уже є «…».» на кожну зайняту подію, що з нею перетинається; задачі — одним рядком «Без часу: …» (термін —
-    після своєї назви); один лише день без години — «Записати в список задач до <день>, без години?» (Є-14)."""
+    після своєї назви); один лише день без години (`alone` — без змін у кроці) — «Записати в список задач до
+    <день>, без години?» (Є-14)."""
     sole = checked[0]
-    if len(checked) == 1 and sole.no_hour and sole.due is not None:
+    if alone and len(checked) == 1 and sole.no_hour and sole.due is not None:
         line = texts.TASK_NO_HOUR.text.format(day=cards.day_and_month(sole.due))
         return [line], [_op(sole, line, open_tasks)]
     rows: list[str] = []

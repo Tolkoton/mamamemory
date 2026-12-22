@@ -260,6 +260,100 @@ NOT_WRITTEN = Text(
     "essence E-19; architecture 3.2 (рядок «минуло 10 хвилин»), 4.8 п. 4; " + _J5.format(state="S3, AC-12"),
 )
 
+# Пропозиція — змінити, видалити, «виконано»; кроки (E-36…E-38, E-41…E-43; architecture 2.6, 3.2 `steps`, 4.4 кроки
+# 3–5, 4.8 п. 1, 9.3 Є-12; docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; картка 26а). Рядки пише
+# Згода з щойно перечитаних назв (урок 21); жіночий рід J-2 («Не знайшла») — у чоловічому
+_J2 = "docs/journeys/J-2-zminyty-chy-vydalyty.md {state}"
+_EACH = "«треба спитати, підтвердити видалення кожне, це точно» [власник, 2026-11-15]"
+_ONCE = (
+    "essence E-43 («лише цього разу (середа, 16:00)» для повторюваної події); architecture 4.4 п. 5, 9.3 Є-12 («1 "
+    "так, 2 так, 3 так.» [власник, 2026-12-02]); " + _J2.format(state="AC-63")
+)
+MOVE = Text(
+    "Перенести «{title}» з {was} на {to}",
+    "essence E-41 («Перенести «Лікар» з вівторка 14:00 на четвер, 26 листопада, 10:00?»); architecture 4.4 п. 5; "
+    + _J2.format(state="S3, крок 4"),
+)
+MOVE_ONCE = Text("Перенести лише цього разу ({day}, {time}): «{title}» з {was} на {to}", f"{MOVE.source}; {_ONCE}")
+RENAME = Text(
+    "Змінити назву «{title}» на «{to}»",
+    "essence E-43 («Добре, я погоджуюсь з твоїми правками» [власник, 2026-12-01]); architecture 4.4 п. 5; "
+    + _J2.format(state="S3, крок 18"),
+)
+RENAME_ONCE = Text("Змінити назву лише цього разу ({day}, {time}): «{title}» на «{to}»", f"{RENAME.source}; {_ONCE}")
+SET_DUE = Text(
+    "Поставити термін «{title}» — {to}",
+    "essence E-42 («Поставити термін «…» — <п'ятниця, дата>?»; «Так, давай, все так запускай.» [власник, "
+    "2026-11-21]); " + _J2.format(state="S3"),
+)
+MOVE_DUE = Text(
+    "Перенести термін «{title}» з {was} на {to}",
+    "essence E-42 («Перенести термін «…» з <було> на <день>?»; «Так, давай, все так запускай.» [власник, "
+    "2026-11-21]); " + _J2.format(state="S3"),
+)
+TO_EVENT = Text(
+    "Поставити «{title}» в календар на {to}",
+    "essence E-42; architecture 4.4 п. 5 («2б так» [власник, 2026-11-22]); " + _J2.format(state="S3, крок 11"),
+)
+TO_EVENT_GONE = Text(
+    "Зі списку задач вона зникне.",
+    "essence E-42; architecture 4.4 п. 5 («2б так» [власник, 2026-11-22]); " + _J2.format(state="S3, крок 11"),
+)
+DELETE_TASK = Text(
+    "Видалити задачу «{title}»?",
+    f"essence E-36; architecture 4.4 п. 2; {_J2.format(state='S3, крок 2')}; {_EACH}",
+)
+DELETE_EVENT = Text(
+    "Видалити подію «{title}» ({day}, {time})?",
+    f"essence E-36 («Видалити подію «X» (вівторок, 14:00)?»); {_J2.format(state='S3')}; {_EACH}",
+)
+DELETE_EVENT_ONCE = Text(
+    "Видалити подію лише цього разу ({day}, {time}): «{title}»?", f"{DELETE_EVENT.source}; {_ONCE}"
+)
+DELETE_COUNTED = Text(
+    "Видалити «{title}» ({k} з {n})?",
+    f"essence E-38 («Видалити «aSXSA» (1 з 3)?»); architecture 4.4 п. 4; {_J2.format(state='S6')}; {_EACH}",
+)
+DELETE_ONCE_COUNTED = Text(
+    "Видалити лише цього разу ({day}, {time}): «{title}» ({k} з {n})?", f"{DELETE_COUNTED.source}; {_ONCE}"
+)
+COMPLETE = Text(
+    "Позначити «{title}» виконаною?",
+    "essence E-37 (вибір власника 2026-11-15); architecture 4.4 п. 2; " + _J2.format(state="S3"),
+)
+COMPLETE_COUNTED = Text(
+    "Позначити «{title}» виконаною ({k} з {n})?",
+    f"essence E-38; architecture 4.4 п. 4; {_J2.format(state='S6')}; «або «так» на кожну окремо» [власник, 2026-11-15]",
+)
+DELETING = Text("Видаляю…", "essence E-36 («Видаляю…»); architecture 2.12 (кнопка стає реплікою з дієсловом), урок 23")
+MARKING = Text("Позначаю…", "essence E-37 («Позначаю…»); architecture 2.12 (кнопка стає реплікою з дієсловом), урок 23")
+NOT_FOUND = Text(
+    "Не знайшов {titles}.",
+    "essence E-38 («Не знайшла «Купити слона».»; «Так на все…» [власник, 2026-11-19]); architecture 4.4 п. 4; "
+    + _J2.format(state="S3, S6 («Не знайшла «A», «B».»)")
+    + "; "
+    + _TY,
+)
+KEPT = Text(
+    "Добре, «{title}» лишаю.",
+    "essence E-38; architecture 4.4 п. 4, 4.8 п. 1; " + _J2.format(state="S8") + " («Все так» [власник, 2026-11-19])",
+)
+WHICH_EVENT = Text(
+    "Котрий «{title}»?",
+    "essence E-41 («Котрий «Лікар»: …?» з кнопками; «Всі, що в майбутньому показати.» [власник, 2026-11-15]); "
+    "architecture 2.7 (`offer_choice`), 4.4 п. 3; " + _J2.format(state="S9") + " (дні — у рядках-кнопках)",
+)
+WHICH_TASK = Text(
+    "Котра «{title}»?",
+    "essence E-38 («Кілька однакових задач…» [власник, 2026-11-15]); architecture 2.7 (`offer_choice`); "
+    + _J2.format(state="S9")
+    + " (терміни — у рядках-кнопках)",
+)
+PICK = Text(
+    "вибрати",
+    "architecture «Хід і відповідь» («вибрати» в рядку однакових подій — натиск повертає вибір моделі), 2.7",
+)
+
 # Сторінки входу (E-03, J-4; «Все так» [власник, 2026-11-19])
 _J4 = "essence E-03; J-4 {step}, «Все так» [власник, 2026-11-19]; " + _TY
 _AGAIN = "Увійти ще раз"

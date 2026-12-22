@@ -182,7 +182,8 @@ async def say(request: Request) -> Response:
 async def press(request: Request) -> Response:
     """Хід `press` для акаунта сесії: тіло `{talk, turn, item, action}` → `{items, live}`; інший хід цієї розмови
     ще йде — 409 і `{"busy": true}`; id не той, тіло не JSON-об'єкт чи дії Згода ще не приймає — 400 без тіла;
-    такого питання в цій розмові немає — 404 без тіла (картка 16)."""
+    такого питання в цій розмові немає — 404 без тіла (картка 16). Натиск «вибрати» на рядку однакових подій чи
+    задач кличе модель з дедлайнами `Deadlines` застосунку (картка 26а, `loop.press`)."""
     claims: session.SessionClaims = request.state.session
     try:
         body = await request.json()
@@ -191,14 +192,17 @@ async def press(request: Request) -> Response:
     if not isinstance(body, dict):
         log.event("error", kind="BadBody", path=request.url.path, status=400)
         return Response(status_code=400)
+    deadlines = request.app.state.deadlines
     try:
         answer = await run_in_threadpool(
-            turn.press,
+            loop.press,
             Account(claims.sub),
             str(body.get("talk") or ""),
             str(body.get("turn") or ""),
             str(body.get("item") or ""),
             str(body.get("action") or ""),
+            deadlines.call_s,
+            deadlines.turn_s,
         )
     except turn.BadId as bad:
         log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
