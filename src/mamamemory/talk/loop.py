@@ -72,12 +72,13 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
 def _step(
     ctx: Ctx, contents: list[types.Content], system: str, record: dict[str, Any]
 ) -> types.GenerateContentResponse:
-    """Один крок моделі; час ходу вийшов — `TooSlow`. Секунди й токени — у `record["calls"]`."""
+    """Один крок моделі: кожна спроба виклику — до `ctx.call_deadline()` (15 с, не пізніше ходу), повтор — лише
+    в межах дедлайну ходу; час ходу вийшов — `TooSlow`. Секунди й токени — у `record["calls"]`."""
     if datetime.now(UTC) >= ctx.turn_deadline:
         raise TooSlow("час ходу вийшов")
     started = time.monotonic()
     try:
-        response = gemini.step(list(contents), system, tools.TOOLS, ctx.turn_deadline)
+        response = gemini.step(list(contents), system, tools.TOOLS, ctx.turn_deadline, ctx.call_deadline())
     except ModelFailed:
         if datetime.now(UTC) >= ctx.turn_deadline:
             raise TooSlow("час ходу вийшов") from None

@@ -132,11 +132,16 @@ def _generate(
 
 
 def step(
-    contents: list[types.Content | types.ContentDict], system: str | None, tools: Sequence[Tool], deadline: datetime
+    contents: list[types.Content | types.ContentDict],
+    system: str | None,
+    tools: Sequence[Tool],
+    deadline: datetime,
+    call_deadline: datetime | None = None,
 ) -> types.GenerateContentResponse:
     """Один крок розмови моделлю `MODEL_TALK`: automatic function calling вимкнено, `thinking_level=low`, без
-    `response_json_schema` і без `temperature`. Повертає відповідь як є: `candidates[0].content` іде в історію
-    без змін (урок 3)."""
+    `response_json_schema` і без `temperature`. `call_deadline` (дедлайн виклику з `Ctx`) — таймаут HTTP-виклику
+    до нього, без нього — `CALL_TIMEOUT_S` клієнта. Повертає відповідь як є: `candidates[0].content` іде в
+    історію без змін (урок 3)."""
     declarations = [
         types.FunctionDeclaration(name=tool.name, description=tool.description, parameters_json_schema=tool.parameters)
         for tool in tools
@@ -146,8 +151,16 @@ def step(
         tools=[types.Tool(function_declarations=declarations)] if declarations else None,
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         thinking_config=_low(),
+        http_options=_timeout(call_deadline),
     )
     return _generate(config.load().model_talk, contents, generation, deadline)
+
+
+def _timeout(call_deadline: datetime | None) -> types.HttpOptions | None:
+    if call_deadline is None:
+        return None
+    left_ms = int((call_deadline - datetime.now(UTC)).total_seconds() * 1000)
+    return types.HttpOptions(timeout=max(left_ms, 1000))
 
 
 def answers(calls: Sequence[types.FunctionCall], results: Sequence[dict[str, Any]]) -> types.Content:
