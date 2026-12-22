@@ -22,3 +22,12 @@ source_modules =
     mamamemory
 forbidden_modules =
     ops
+
+[importlinter:contract:folders-create-only-from-gate-apply]
+name = Нову папку створює лише Згода: у продукті mamamemory.folders.create імпортує лише mamamemory.gate.apply (docs/architecture.md, 2.6, 4.5, «Напрям залежностей»; Пульт ops — поза продуктом)
+type = protected
+protected_modules =
+    mamamemory.folders.create
+allowed_importers =
+    mamamemory.gate.apply
+    ops

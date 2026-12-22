@@ -6,7 +6,8 @@
 (`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»; `mm signin probe` і
 `mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»; `mm model ask` і `mm model read` — 2.4
 «Справжній запуск», картка 12; `mm open` і `--talk`, `--turn` у `mm call` — 2.7, 2.11 «Справжній запуск»,
-картка 09; `mm say` — 2.7 «Справжній запуск», картка 13).
+картка 09; `mm say` — 2.7 «Справжній запуск», картка 13; `mm press` — 2.6 «Справжній запуск», 2.13 «Запобіжник
+міток», картка 16).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -37,6 +38,7 @@ from google.cloud import firestore_admin_v1, secretmanager
 
 from mamamemory.api import app
 from mamamemory.base import clock, config, errors, texts
+from mamamemory.gate import consent, questions
 from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
@@ -623,6 +625,80 @@ def _say(args: argparse.Namespace) -> int:
     return 0
 
 
+LABEL = re.compile(r"mm[0-9a-f]{6}")
+"""Мітка запуску на початку назви — `mm` і 6 знаків hex (2.13 «Запобіжник міток», картка 24)."""
+
+
+def _press(args: argparse.Namespace) -> int:
+    """Хід `press` для акаунта власника в dev-базі — та сама функція, що в `POST /api/press`. `yes` — лише коли
+    кожен рядок питання (назва в `steps[].ops[]`) починається міткою запуску, інакше відмова (код 1, нічого не
+    надіслано). Друкує елементи відповіді, `live`, секунди й рядок журналу (без id акаунта)."""
+    talk = args.talk
+    turn_id = args.turn or _new_id("press")
+    print(f"розмова: {talk}; хід: {turn_id}; питання: {args.item}; дія: {args.action}")
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        account = Account(found[0])
+        if args.action == "yes":
+            question = account.get(f"{questions.QUESTIONS}/{args.item}") if turn.ID.fullmatch(args.item) else None
+            if question is None:
+                print("відмова: такого питання немає, нічого не надіслано")
+                return 1
+            titles = [
+                str(op.get("title") or "") for step in question.get("steps") or [] for op in step.get("ops") or []
+            ]
+            unlabeled = sum(1 for title in titles if LABEL.match(title) is None)
+            if not titles or unlabeled:
+                print(f"відмова: рядків без мітки запуску {unlabeled} з {len(titles)}, нічого не надіслано")
+                return 1
+        started = datetime.now(UTC)
+        captured = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(captured):
+                answer = turn.press(account, talk, turn_id, args.item, args.action)
+        finally:
+            seconds = (datetime.now(UTC) - started).total_seconds()
+            logged = _parse_log(captured.getvalue())
+    except turn.BadId as bad:
+        print(f"відмова: неприйнятний id ({bad})")
+        return 1
+    except turn.Busy:
+        print("ще записую (busy)")
+        return 1
+    except consent.NotHere:
+        print("відмова: такого питання в цій розмові немає")
+        _print_log(logged)
+        return 1
+    except consent.NotYet:
+        print("відмова: цієї дії Згода ще не приймає")
+        _print_log(logged)
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    if any(line.get("event") == "turn" and line.get("stored") for line in logged):
+        print("зі збереженої відповіді")
+    for item in answer.get("items") or []:
+        text = str(item.get("text", "")).replace("\n", " / ")
+        actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
+        print(f"елемент: id {item.get('id')}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
+        print(f"  текст: {text}")
+    print(f"live: {answer.get('live')}")
+    print(f"секунди команди: {seconds:.2f}")
+    _print_log(logged)
+    return 0
+
+
 def _print_turn(logged: list[dict[str, Any]]) -> None:
     """Кроки ходу з рядка журналу `turn`: секунди й токени кожного виклику моделі й викликані інструменти."""
     for line in logged:
@@ -805,6 +881,16 @@ def main() -> None:
     say_command.add_argument("--talk", metavar="Т", help="id розмови; без нього — нова розмова")
     say_command.add_argument("--turn", metavar="Т1", help="id ходу; без нього — новий випадковий")
     say_command.set_defaults(run=_say)
+    press_command = commands.add_parser(
+        "press",
+        help="хід press для акаунта власника в dev-базі: натиск кнопки питання; yes — лише коли кожен рядок питання "
+        "з міткою запуску",
+    )
+    press_command.add_argument("item", metavar="П", help="id питання з виводу mm say")
+    press_command.add_argument("action", metavar="ДІЯ", help="yes")
+    press_command.add_argument("--talk", metavar="Т", required=True, help="id розмови, у якій показано питання")
+    press_command.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
+    press_command.set_defaults(run=_press)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

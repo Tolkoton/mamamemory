@@ -1,4 +1,5 @@
-"""Інструменти моделі розмови: свій `guide()` і списки `TOOLS` модулів (поки — «Працюю над», картка 15).
+"""Інструменти моделі розмови: свій `guide()` і списки `TOOLS` модулів (поки — «Працюю над», картка 15, і
+Папки, картка 16).
 
 Джерело: docs/architecture.md — 2.7 «Розмова» (таблиця інструментів, рядок `guide()`), «Спільні домовленості»
 («Інструмент для моделі»); docs/essence.md — E-16; основа — `help` у `src/mamamemory/tools.py` і `_shown` у
@@ -7,6 +8,7 @@
 
 from typing import Any
 
+from mamamemory.folders import tools as folder_tools
 from mamamemory.models.gemini import Ctx, Tool
 from mamamemory.talk.turn import guide_item
 from mamamemory.work import tools as work_tools
@@ -32,6 +34,6 @@ guide = Tool(
 )
 
 OWN: list[Tool] = [guide]
-TOOLS: list[Tool] = [*OWN, *work_tools.TOOLS]
+TOOLS: list[Tool] = [*OWN, *work_tools.TOOLS, *folder_tools.TOOLS]
 """Усі інструменти моделі розмови: свої й `TOOLS` модулів (картки модулів дописують сюди свої списки)."""
 BY_NAME: dict[str, Tool] = {tool.name: tool for tool in TOOLS}

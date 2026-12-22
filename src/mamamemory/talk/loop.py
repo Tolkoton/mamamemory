@@ -5,7 +5,8 @@
 форми), 2.4 «Моделі», «Спільні домовленості» («Хід і відповідь», «Інструмент для моделі», «Збій для мами»,
 «Журнал», «Час»), 2.11 (виклик моделі 15 с, хід 30 с), 3.2 (`talks/{talk}.zone`, поля ходу); docs/essence.md —
 E-13, уроки 2–4; основа — `_loop`, `_cut`, `_shown`, сталі `MAX_STEPS`, `TOOL_RESULT_CHARS` у
-`src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`.
+`src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`. Інструмент, що повертає `question`, — питання
+Згоди через `gate/questions.py` (картка 16; абзац під таблицею slice 3, 2.6, 3.2 `talks/{talk}.live`).
 
 Виклики кроку виконуються по одному (паралельних викликів моделі немає — урок 2), відповіді йдуть одним `Content`
 (урок 4). Виняток інструмента чи невідома назва — `{"error": "…"}` моделі; збій для мами (`errors.Failure`)
@@ -18,8 +19,9 @@ from typing import Any
 
 from google.genai import types
 
-from mamamemory.base import clock
+from mamamemory.base import clock, texts
 from mamamemory.base.errors import Failure, ModelFailed, TooSlow
+from mamamemory.gate import questions
 from mamamemory.models import gemini
 from mamamemory.models.gemini import Ctx
 from mamamemory.store.account import Account
@@ -37,6 +39,7 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
     contents = history.history(ctx.account, ctx.talk)
     contents.append(types.Content(role="user", parts=[types.Part(text=said)]))
     record["contents"].append(history.said(said))
+    live: str | None = None
     for _ in range(MAX_STEPS):
         response = _step(ctx, contents, system, record)
         model = response.candidates[0].content if response.candidates else None
@@ -56,13 +59,16 @@ def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
                 items.append(
                     {"id": ctx.turn, "kind": "text", "state": "live", "text": text, "actions": [], "speech": text}
                 )
-            return {"items": items, "live": None}
+            return {"items": items, "live": live}
         results = []
         for call in calls:
             ctx.call += 1
             name = str(call.name or "")
             record["tools"].append(name)
-            results.append(history.cut(_run_tool(ctx, name, dict(call.args or {})), TOOL_RESULT_CHARS))
+            result = _run_tool(ctx, name, dict(call.args or {}))
+            if isinstance(result.get("question"), dict):
+                result, live = _ask(ctx, result["question"])
+            results.append(history.cut(result, TOOL_RESULT_CHARS))
         answer = gemini.answers(calls, results)
         contents.append(answer)
         record["contents"].append(history.answered(answer))
@@ -106,6 +112,23 @@ def _run_tool(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
         raise
     except Exception as error:  # noqa: BLE001 — будь-який виняток інструмента стає `{"error"}` моделі (картка 13)
         return {"error": f"{type(error).__name__}: {error}"}
+
+
+def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """Опис питання від інструмента (поки — `folder_create`, картка 16) → питання Згоди: `build` пише його й
+    живе питання розмови, елемент іде в `items` ходу, моделі — лише що людині показано. Повертає й id питання —
+    `live` відповіді ходу."""
+    title = str(question.get("title") or "")
+    text = texts.FOLDER_CREATE.text.format(name=title)
+    step = {
+        "verb": questions.WRITING_VERB,
+        "text": text,
+        "ops": [{"op": question.get("op"), "title": title, "result": None}],
+        "state": questions.SHOWN,
+    }
+    shown = questions.build(ctx.account, ctx.talk, ctx.turn, [step])
+    ctx.items.append(shown)
+    return {"shown_to_user": text}, str(shown["id"])
 
 
 def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: int) -> dict[str, Any]:

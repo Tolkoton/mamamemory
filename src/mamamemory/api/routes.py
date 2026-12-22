@@ -1,6 +1,7 @@
 """Запити сторінок: `GET /`, `/manifest.webmanifest`, `/static/{name}`, `/privacy`; вхід і вихід —
 `GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`; хід відкриття — `GET /api/open`
-(картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1); сказане — `POST /api/say` (картка 13: 2.7, 2.11 «Запити»).
+(картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1); сказане — `POST /api/say` (картка 13: 2.7, 2.11 «Запити»); натиск — `POST /api/press` (картка 16: 2.6, 2.11
+«Запити»).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -22,6 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from mamamemory.base import log
 from mamamemory.base.config import Settings
+from mamamemory.gate import consent
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
 from mamamemory.talk import loop, turn
@@ -169,6 +171,42 @@ async def say(request: Request) -> Response:
         return Response(status_code=400)
     except turn.Busy:
         return JSONResponse({"busy": True}, status_code=409)
+    return JSONResponse(answer)
+
+
+@router.post("/api/press")
+async def press(request: Request) -> Response:
+    """Хід `press` для акаунта сесії: тіло `{talk, turn, item, action}` → `{items, live}`; інший хід цієї розмови
+    ще йде — 409 і `{"busy": true}`; id не той, тіло не JSON-об'єкт чи дії Згода ще не приймає — 400 без тіла;
+    такого питання в цій розмові немає — 404 без тіла (картка 16)."""
+    claims: session.SessionClaims = request.state.session
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        log.event("error", kind="BadBody", path=request.url.path, status=400)
+        return Response(status_code=400)
+    try:
+        answer = await run_in_threadpool(
+            turn.press,
+            Account(claims.sub),
+            str(body.get("talk") or ""),
+            str(body.get("turn") or ""),
+            str(body.get("item") or ""),
+            str(body.get("action") or ""),
+        )
+    except turn.BadId as bad:
+        log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
+        return Response(status_code=400)
+    except turn.Busy:
+        return JSONResponse({"busy": True}, status_code=409)
+    except consent.NotYet:
+        log.event("error", kind="NotYet", path=request.url.path, status=400)
+        return Response(status_code=400)
+    except consent.NotHere:
+        log.event("error", kind="NotHere", path=request.url.path, status=404)
+        return Response(status_code=404)
     return JSONResponse(answer)
 
 

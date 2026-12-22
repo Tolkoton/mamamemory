@@ -5,7 +5,7 @@
 `talk`», 3.1 (`settings/guide_shown`), 3.2 (таблиця нових колекцій, «Мертвий хід», абзац про зміст ходів), 4.1
 (крок 3), 4.9 (пункт 1); docs/essence.md — E-16, урок 2 (два ходи водночас), урок 26 (повтор того самого id);
 «3 не зберігати контекст» [власник, 2026-11-19] — одна розмова на одне відкриття; «А» [власник, 2026-12-04] — id
-ходу від телефона.
+ходу від телефона. Хід `press` (картка 16) — 2.6, 2.7 (натиск — теж хід), 3.2 (`kind` ходу `press`).
 
 Не робить: моделі не кличе (це цикл розмови пізніших карток), у Google не ходить, `zone` розмови не пише,
 `lead/…` не читає й не пише.
@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from mamamemory.base import clock, config, log, texts
+from mamamemory.gate import consent
 from mamamemory.store.account import Account
 
 TALKS = "talks"
@@ -153,6 +154,18 @@ def open_talk(account: Account, talk: str, turn: str) -> dict[str, Any]:
         return {"items": items, "live": None}
 
     return run_turn(account, talk, turn, "open", work)
+
+
+def press(account: Account, talk: str, turn: str, item: str, action: str) -> dict[str, Any]:
+    """Хід `press` (`{talk, turn, item, action}`, картка 16): натиск кнопки питання — до Згоди
+    (`gate/consent.py`), без моделі; повтор з тим самим id ходу — збережена відповідь."""
+    check_id(item, "item")
+    check_id(action, "action")
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        return consent.press(account, talk, item, action)
+
+    return run_turn(account, talk, turn, "press", work)
 
 
 def guide_item() -> dict[str, Any]:
