@@ -25,6 +25,9 @@ docs/journeys/interference.md; «Нехай буде скасувати, і як
 питання `declined` (J-5 S6, крок 3g, AC-7; architecture 4.8 п. 1); сіра пропозиція `expired` — з рядком «Не
 записано.» (`questions.shown_text`; J-5 S3, AC-12; architecture 4.8 п. 4). Решта — як у картці 17.
 
+«Так» на пропозицію з додаванням (картка 27): елемент питання в новому стані й елемент `text` з підсумком
+(`apply.apply`); «так» на питання вже `done` нічого не пише й віддає той самий підсумок (`apply.answer`).
+
 Кроки видалень і «виконано» (картка 26а): «Ні» на такий крок — «Добре, «X» лишаю.» (essence E-38; J-2 S8; architecture
 4.4 п. 4, 4.8 п. 1), на крок змін — «Добре, нічого не змінюю.»; питання `declined`. Наступний крок серії — картка 28.
 """
@@ -137,7 +140,7 @@ def said(account: Account, talk: str, text: str, turn: str) -> dict[str, Any] | 
         return None
     kind = word(text)
     if kind == YES["id"]:
-        return _answer(account, talk, [apply.apply(account, question_id, NOTE_SAID_YES)])
+        return _answer(account, talk, _written(turn, *apply.apply(account, question_id, NOTE_SAID_YES)))
     if kind == NO["id"]:
         return _decline(account, talk, turn, question_id, question)
     if kind == "repeat":
@@ -167,8 +170,10 @@ def press(account: Account, talk: str, item_id: str, action: str, turn: str) -> 
         return _answer(account, talk, [apply.summary(question, item_id), _text(turn, texts.NOT_VALID.text)])
     if state == SHOWN or (state == WRITING and effective(question, _now()) == SHOWN):
         if action == YES["id"]:
-            return _answer(account, talk, [apply.apply(account, item_id, NOTE_PRESSED)])
+            return _answer(account, talk, _written(turn, *apply.apply(account, item_id, NOTE_PRESSED)))
         return _decline(account, talk, turn, item_id, question)
+    if action == YES["id"]:
+        return _answer(account, talk, _written(turn, *apply.answer(account, question, item_id)))
     return _answer(account, talk, [apply.summary(question, item_id)])
 
 
@@ -243,6 +248,11 @@ def _repeat(account: Account, talk: str, question_id: str) -> dict[str, Any]:
 def _answer(account: Account, talk: str, items: list[dict[str, Any]]) -> dict[str, Any]:
     live = (account.get(f"{TALKS}/{talk}") or {}).get("live")
     return {"items": items, "live": live}
+
+
+def _written(turn: str, shown: dict[str, Any], text: str | None) -> list[dict[str, Any]]:
+    """Відповідь на «так»: елемент питання в новому стані і, якщо є, елемент `text` з підсумком (картка 27)."""
+    return [shown] if text is None else [shown, _text(turn, text)]
 
 
 def _text(turn: str, text: str) -> dict[str, Any]:
