@@ -14,14 +14,22 @@
 гілки: найновіший запис «працюю над» (architecture 2.7, 2.9; essence E-64). Блок «Що де лежить» (картка 18) — після
 «Фокус»: рядки «назва — опис» папок (`folders/listing.py`; основа — `render` і `_places` у `src/mamamemory/memory.py`
 тієї ж гілки; architecture 2.7; essence E-64; «той файл і є memory MD» [власник, 2026-11-17]).
+Рядок «Межі дня для планування: …» (картка 31) — після «Дні: …»: мовчки прочитаний `planning/limits` акаунта
+(architecture 3.1, 4.3 крок 4; форма — `_saved_limits` старого `planning/__init__.py`), а без нього — усі дні,
+08:00–21:00 (`config.PLANNING_*`); речення «сплануй тиждень» у `_LINES` — з джерелом у коментарі.
 """
 
+from datetime import time
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from mamamemory.base import clock
+from mamamemory.base import clock, config
 from mamamemory.folders import listing
 from mamamemory.models.gemini import Ctx
 from mamamemory.work import entries
+
+LIMITS_PATH = "planning/limits"
+"""Межі дня для планування (architecture 3.1; `LIMITS_PATH` старого `planning/__init__.py`): лише читається."""
 
 _LINES = (
     # дослівно зі старого `SYSTEM`
@@ -108,6 +116,16 @@ _LINES = (
     "  не можна.",
     # E-61
     "- На «що ми знаємо про …?» читай папку (folder_read) і записи «працюю над» (work_read), у яких її названо.",
+    # картка 31: architecture 4.3 крок 4, 2.7, 9.3 Є-16 закрито; essence E-46; «Так, я затверджую М1» [власник,
+    # 2026-10-24]; «М4 затверджую.» [власник, 2026-11-05]; «Так, міняй поведінку, це неправильно.» [власник,
+    # 2026-11-07]; «питала, які важливіші, пропонувала там, на коли поставити» [власник, 2026-10-23]; «3 так» —
+    # подія без названого кінця 60 хв [власник, 2026-11-27]; без питань про тривалість [власник, 2026-11-11] і про
+    # межі часу [власник, 2026-11-13]; «а не коли ти робиш таски. Це дурне питання.» [власник, 2026-11-14]
+    "- Лише на прохання «сплануй тиждень»: прочитай відкриті задачі без часу й ті, що людина назвала (tasks_list),",
+    "  і календар на 7 днів від сьогодні (calendar_list); спитай одне — які з задач важливіші; після відповіді",
+    "  розстав задачі у вільний час цих днів у межах дня і дай одну пропозицію одним викликом propose_changes:",
+    "  кожна задача — task_to_event з її id; подія без названого кінця — 60 хвилин. Не питай, скільки часу займе",
+    "  задача, коли людина може її робити і які межі дня.",
 )
 
 SYSTEM = "\n".join(_LINES)
@@ -120,7 +138,35 @@ def build(ctx: Ctx) -> str:
     local = ctx.now
     day = clock.WEEKDAYS[local.weekday()]
     days = "; ".join(f"{name} — {date.isoformat()}" for name, date in clock.days(ctx.zone))
-    return f"{SYSTEM}\n\nЗараз: {day} {local:%Y-%m-%d %H:%M} ({ctx.zone}).\nДні: {days}.{_focus(ctx)}{_places(ctx)}"
+    return (
+        f"{SYSTEM}\n\nЗараз: {day} {local:%Y-%m-%d %H:%M} ({ctx.zone}).\nДні: {days}.\n{_limits(ctx)}"
+        f"{_focus(ctx)}{_places(ctx)}"
+    )
+
+
+def _limits(ctx: Ctx) -> str:
+    """«Межі дня для планування: ДНІ, ГГ:ХХ–ГГ:ХХ.» з документа `planning/limits` акаунта, мовчки (картка 31;
+    architecture 3.1, 4.3 крок 4; форма — `_saved_limits` у `src/mamamemory/planning/__init__.py` гілки
+    `backup/before-rewrite-2026-12-17`: `days` — числа днів, 0 — понеділок; `start_local`, `end_local` — `HH:MM`).
+    Документа немає чи він не в цій формі — `config.PLANNING_*` (усі дні, 08:00–21:00). Нічого не пише."""
+    saved = _saved_limits(ctx.account.get(LIMITS_PATH))
+    days, start, end = saved or (config.PLANNING_DAYS, config.PLANNING_START_LOCAL, config.PLANNING_END_LOCAL)
+    names = "усі дні" if len(days) == len(clock.WEEKDAYS) else ", ".join(clock.WEEKDAYS[value] for value in days)
+    return f"Межі дня для планування: {names}, {start}–{end}."
+
+
+def _saved_limits(doc: dict[str, Any] | None) -> tuple[tuple[int, ...], str, str] | None:
+    """(дні, початок, кінець) збереженого документа, як старий `_saved_limits`; немає чи не в цій формі — None."""
+    if doc is None:
+        return None
+    try:
+        days = tuple(sorted({int(value) for value in doc["days"]}))
+        low, high = time.fromisoformat(str(doc["start_local"])), time.fromisoformat(str(doc["end_local"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not days or not all(0 <= value <= 6 for value in days) or low >= high:
+        return None
+    return days, f"{low:%H:%M}", f"{high:%H:%M}"
 
 
 def _focus(ctx: Ctx) -> str:

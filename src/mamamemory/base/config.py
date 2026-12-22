@@ -25,6 +25,12 @@ DEFAULT_VOICE = "Charon"
 TALK_KEEP_DAYS = 30
 """Скільки днів після ходу лежать розмова й хід (`expire_at` під TTL): число агента — власник днів не називав
 (docs/architecture.md 3.2, 9.3 Є-6); легко змінити."""
+PLANNING_DAYS = (0, 1, 2, 3, 4, 5, 6)
+PLANNING_START_LOCAL = "08:00"
+PLANNING_END_LOCAL = "21:00"
+"""Межі дня для «сплануй тиждень», коли документа `planning/limits` немає: усі дні (0 — понеділок), 08:00–21:00 —
+технічне значення (docs/architecture.md 3.1, 4.3 крок 4, 9.3 Є-16 закрито; це ж значення вже лежить у мами й
+власника); ніхто про нього не питає."""
 LOCAL_REVISION = "local"
 """Ревізія поза Cloud Run: `K_REVISION` ставить лише Cloud Run."""
 
