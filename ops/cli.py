@@ -1,9 +1,11 @@
-"""Пульт: команда `mm` — читає профіль `deploy/dev.toml`, ставить його `[env]` і секрети `[secrets]` у змінні
-середовища й кличе продукт.
+"""Пульт: команда `mm` — читає профіль (файл зі змінної `MM_PROFILE`, без неї `deploy/dev.toml`), ставить його
+`[env]` і секрети `[secrets]` у змінні середовища й кличе продукт.
 
-Джерело: docs/architecture.md — 2.13 «Пульт», 2.1 «Основа» («Справжній запуск»), «Спільні домовленості»
-(«Налаштування», «Вивід `mm`»), 6.2, 9.2 П2, розділ 8, картки 01 і 02.
-Значень секретів `mm` не друкує ніде; `mm about` без `--ready` секретів не читає.
+Джерело: docs/architecture.md — 2.13 «Пульт» (зокрема «Продукція»), 2.1 «Основа» («Справжній запуск»),
+«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01, 02 і 03.
+Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
+Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
+(лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
 """
 
 import argparse
@@ -22,9 +24,13 @@ from google.cloud import firestore_admin_v1, secretmanager
 
 from mamamemory.base import config
 from mamamemory.store import files
+from mamamemory.store.account import firestore_client
 from ops import probes
+from ops.inspect import inspect
 
 PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
+"""Профіль за замовчуванням; інший називає змінна `MM_PROFILE` (2.13 «Продукція»)."""
+PROD_BUCKET = "pocket-lawyer-431614-mamamemory-files"
 DATABASE_LOCATION = "europe-west3"
 """Де має бути база: «Firestore (названа база, Native, `europe-west3`)» (2.2)."""
 
@@ -32,8 +38,18 @@ _SERVICE_ERRORS = (api_exceptions.GoogleAPICallError, auth_exceptions.GoogleAuth
 
 
 def _profile() -> dict[str, Any]:
-    with PROFILE.open("rb") as file:
+    path = Path(os.environ["MM_PROFILE"]) if os.environ.get("MM_PROFILE") else PROFILE
+    with path.open("rb") as file:
         return tomllib.load(file)
+
+
+def _is_production(profile: Mapping[str, Any]) -> bool:
+    """Чи називає профіль продукційну базу чи бакет; без `FILES_BUCKET` бакет — продукційний (як у `config.load`)."""
+    env = profile.get("env", {})
+    project = str(env.get("GCP_PROJECT", ""))
+    bucket = str(env.get("FILES_BUCKET") or config.prod_bucket(project))
+    database = str(env.get("FIRESTORE_DATABASE", ""))
+    return database == config.PROD_DATABASE or bucket in (PROD_BUCKET, config.prod_bucket(project))
 
 
 def _apply_env(profile: Mapping[str, Any]) -> None:
@@ -170,8 +186,34 @@ def _store_probe(args: argparse.Namespace) -> int:
     return probes.store_probe_clean() if args.clean else probes.store_probe()
 
 
+def _inspect(args: argparse.Namespace) -> int:
+    """Форми даних без змісту. З продукційним профілем — без `config.load()` (він відмовив би): проєкт і база —
+    з профілю; з dev-профілем — через `config.load()` з усіма його відмовами."""
+    if args.production:
+        env = args.profile.get("env", {})
+        project, database = str(env.get("GCP_PROJECT", "")), str(env.get("FIRESTORE_DATABASE", ""))
+    else:
+        try:
+            settings = config.load()
+        except config.ConfigRefused as refused:
+            print(f"налаштування не прийнято: {refused}")
+            return 1
+        project, database = settings.gcp_project, settings.firestore_database
+    print(f"база: {database}")
+    try:
+        return inspect(firestore_client(project, database))
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except _SERVICE_ERRORS as error:
+        print(f"Firestore: не прочитано — {_reason(error)}")
+        return 1
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(prog="mm", description="Пульт «Маминої пам'яті»: dev-профіль deploy/dev.toml")
+    parser = argparse.ArgumentParser(
+        prog="mm", description="Пульт «Маминої пам'яті»: профіль зі змінної MM_PROFILE, без неї deploy/dev.toml"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     about = commands.add_parser("about", help="чинні назви (база, бакет, регіон, моделі, голос) і чотири відмови")
     about.add_argument(
@@ -185,11 +227,21 @@ def main() -> None:
     )
     probe.add_argument("--clean", action="store_true", help="видалити все під accounts/probe-* і сказати, скільки")
     probe.set_defaults(run=_store_probe)
+    inspect_command = commands.add_parser(
+        "inspect", help="форми даних: числа, назви полів, типи, значення з нинішнього набору — без змісту; лише читає"
+    )
+    inspect_command.set_defaults(run=_inspect)
     args = parser.parse_args()
     profile = _profile()
-    _apply_env(profile)
     args.profile = profile
+    args.production = _is_production(profile)
     args.secrets = {}
-    if not (args.command == "about" and not args.ready):
+    if args.production:
+        if args.command != "inspect":
+            print("відмова: продукційний профіль — лише mm inspect")
+            sys.exit(1)
+        sys.exit(args.run(args))
+    _apply_env(profile)
+    if args.command != "inspect" and not (args.command == "about" and not args.ready):
         args.secrets = _apply_secrets(profile)
     sys.exit(args.run(args))
