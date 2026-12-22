@@ -183,6 +183,8 @@ def _bucket_ready(settings: config.Settings) -> bool:
 
 
 def _store_probe(args: argparse.Namespace) -> int:
+    if args.file is not None:
+        return probes.file_probe(args.file, args.keep)
     return probes.store_probe_clean() if args.clean else probes.store_probe()
 
 
@@ -220,12 +222,16 @@ def main() -> None:
         "--ready", action="store_true", help="ще й чи справжні dev-база, бакет і секрети відповідають (без значень)"
     )
     about.set_defaults(run=_about)
-    store = commands.add_parser("store", help="Сховище: проби справжнього Firestore")
+    store = commands.add_parser("store", help="Сховище: проби справжнього Firestore і dev-бакета")
     store_commands = store.add_subparsers(dest="store_command", required=True)
     probe = store_commands.add_parser(
         "probe", help="запис, читання, транзакція й видалення під accounts/probe-МІТКА/ у dev-базі"
     )
     probe.add_argument("--clean", action="store_true", help="видалити все під accounts/probe-* і сказати, скільки")
+    probe.add_argument(
+        "--file", type=Path, help="справжній файл у dev-бакеті під probe-МІТКА/: put, open_own, дві відмови, прибрати"
+    )
+    probe.add_argument("--keep", action="store_true", help="з --file: лишити файл і надрукувати його id і gs_uri")
     probe.set_defaults(run=_store_probe)
     inspect_command = commands.add_parser(
         "inspect", help="форми даних: числа, назви полів, типи, значення з нинішнього набору — без змісту; лише читає"
