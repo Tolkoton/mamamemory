@@ -14,13 +14,23 @@
 «Час», «Межа запуску»), 2.13 «Пульт» («Продукція»), 3.2, 3.5, 6.5, 9.1 ризики 3 і 8, 9.2 П1, П9, П12, 9.3 Є-6 і
 Є-37, розділ 8 рядок 35. Ходи читаються проєкцією (`select`) лише полів `TURN_FIELDS`: `contents` і `response`
 з бази не виходять.
+
+`mm turns export` (`export_turns`) — зміст ходів однієї розмови у файл для розбору скарги; на екран — лише
+«ходів: N» і шлях. Джерело: docs/architecture.md — «Спільні домовленості» («Журнал», «Вивід `mm`»), 2.13 «Пульт»
+(«Продукція»), 3.2 («Зміст ходів — особисті дані»), 3.5, 6.5, 9.1 ризик 15, 9.3 Є-6, розділ 8 рядок 35а;
+«Траси можеш читати. …» [власник, 2026-11-20], «Почитай трасу, встанови, чому так глючить, і давай подумаємо, що ми
+будемо зробити.» [власник, 2026-11-27]. Лише читає; у журнал нічого не пише.
 """
 
+import base64
+import json
 import math
+import os
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from google.cloud import firestore
@@ -402,3 +412,71 @@ def _price_note() -> str:
         return NO_PRICE
     price_in, price_out = PRICE_PER_MILLION
     return f"${price_in} вхід і ${price_out} вихід за мільйон токенів (docs/facts.md)"
+
+
+PROJECT = Path(__file__).resolve().parent.parent
+"""Тека проєкту: усередині неї зміст розмов пишеться лише в `.cache/` (вона в `.gitignore`)."""
+CACHE = PROJECT / ".cache"
+EXPORT_FIELDS = ("kind", "state", "at", "contents", "response", "calls", "tools", "seconds", "error", "revision")
+"""Поля ходу у файлі вивантаження (3.2), після id ходу."""
+NOT_IN_GIT = "зміст розмов не пишеться туди, звідки його бере git"
+NO_TALK = "розмову не знайдено"
+
+
+def export_target(out: Path) -> Path | None:
+    """Куди писати: поза текою проєкту — куди сказано; усередині — лише в `.cache/`; інакше None (відмова)."""
+    target = out.expanduser().resolve()
+    if target.is_relative_to(PROJECT) and not target.is_relative_to(CACHE):
+        return None
+    return target
+
+
+def export_turns(client: firestore.Client, talk: str, out: Path) -> int:
+    """Пише в `out` JSON-список ходів розмови `talk` (за `at`): id ходу і поля `EXPORT_FIELDS`; час — рядком ISO 8601,
+    байти — base64. На екран — лише «ходів: N» і шлях; ні змісту, ні id акаунта, ні повідомлень помилок. Код 1 —
+    `out` у теці проєкту поза `.cache/` (нічого не прочитано) або розмова знайшлась не рівно під одним акаунтом
+    (файл не пишеться)."""
+    target = export_target(out)
+    if target is None:
+        print(f"відмова: {NOT_IN_GIT}")
+        return 1
+    found = [
+        reference
+        for sub in account_ids(client)
+        if (reference := client.collection(ROOT).document(sub).collection(TALKS).document(talk)).get().exists
+    ]
+    if len(found) != 1:
+        print(NO_TALK)
+        return 1
+    snapshots = sorted(found[0].collection(TURNS).stream(), key=lambda snapshot: _order(snapshot.to_dict() or {}))
+    records = [
+        {"id": snapshot.id, **{key: _plain((snapshot.to_dict() or {}).get(key)) for key in EXPORT_FIELDS}}
+        for snapshot in snapshots
+    ]
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as file:
+        json.dump(records, file, ensure_ascii=False, indent=1)
+    print(f"ходів: {len(records)}")
+    print(f"файл: {target}")
+    return 0
+
+
+def _order(data: dict[str, Any]) -> tuple[int, float]:
+    """Ключ сортування за `at`; хід без чинного `at` — наприкінці."""
+    value = data.get("at")
+    return (0, value.timestamp()) if isinstance(value, datetime) else (1, 0.0)
+
+
+def _plain(value: Any) -> Any:
+    """Значення Firestore → JSON: Timestamp і час — ISO 8601, байти (thought signatures) — base64, решта — як є."""
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, bytes):
+        return base64.b64encode(value).decode("ascii")
+    if isinstance(value, dict):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(item) for item in value]
+    if value is None or isinstance(value, str | int | float | bool):
+        return value
+    return str(value)

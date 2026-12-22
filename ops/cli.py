@@ -13,9 +13,11 @@
 `mm plans list` — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», картка 23; `mm plans probe` — 2.5, 2.13,
 «Межа запуску», 9.2 П6, П7, П8, картка 24; рядки карток планів у `mm say` і `mm call` — запис без мітки лише видом
 і часом, текст моделі після інструментів планів — лише довжиною, «Вивід `mm`», картка 25).
-Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
-Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
-(лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
+`mm turns export` — 3.2 («Зміст ходів — особисті дані»), 6.5, 9.1 ризик 15, картка 35а.
+Значень секретів `mm` не друкує ніде; `mm about` без `--ready`, `mm inspect` і `mm turns export` секретів не читають.
+Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконуються лише `mm inspect`
+(лише читання форм) і `mm turns export` (лише читання однієї розмови), інша команда — відмова з кодом 1. Це
+запобіжник від помилки, а не межа прав.
 """
 
 import argparse
@@ -56,7 +58,7 @@ from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
 from mamamemory.talk import loop, turn
 from ops import probes, smoke
-from ops.inspect import inspect, turns
+from ops.inspect import NO_TALK, NOT_IN_GIT, export_target, export_turns, inspect, turns
 
 PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
 """Профіль за замовчуванням; інший називає змінна `MM_PROFILE` (2.13 «Продукція»)."""
@@ -240,19 +242,26 @@ def _model_read(args: argparse.Namespace) -> int:
         return 1
 
 
-def _inspect(args: argparse.Namespace) -> int:
-    """Форми даних без змісту. З продукційним профілем — без `config.load()` (він відмовив би): проєкт і база —
-    з профілю; з dev-профілем — через `config.load()` з усіма його відмовами."""
+def _database(args: argparse.Namespace) -> tuple[str, str] | None:
+    """(проєкт, база). З продукційним профілем — без `config.load()` (він відмовив би): з профілю; з dev-профілем —
+    через `config.load()` з усіма його відмовами (None — не прийнято, причина надрукована)."""
     if args.production:
         env = args.profile.get("env", {})
-        project, database = str(env.get("GCP_PROJECT", "")), str(env.get("FIRESTORE_DATABASE", ""))
-    else:
-        try:
-            settings = config.load()
-        except config.ConfigRefused as refused:
-            print(f"налаштування не прийнято: {refused}")
-            return 1
-        project, database = settings.gcp_project, settings.firestore_database
+        return str(env.get("GCP_PROJECT", "")), str(env.get("FIRESTORE_DATABASE", ""))
+    try:
+        settings = config.load()
+    except config.ConfigRefused as refused:
+        print(f"налаштування не прийнято: {refused}")
+        return None
+    return settings.gcp_project, settings.firestore_database
+
+
+def _inspect(args: argparse.Namespace) -> int:
+    """Форми даних без змісту; база — `_database`."""
+    named = _database(args)
+    if named is None:
+        return 1
+    project, database = named
     print(f"база: {database}")
     try:
         client = firestore_client(project, database)
@@ -262,6 +271,44 @@ def _inspect(args: argparse.Namespace) -> int:
         return 1
     except _SERVICE_ERRORS as error:
         print(f"Firestore: не прочитано — {_reason(error)}")
+        return 1
+
+
+TURNS_EXPORT_HELP = (
+    "зміст ходів однієї розмови у файл JSON для розбору скарги; на екран — лише «ходів: N» і шлях; лише читає. "
+    "Власник: «Траси можеш читати. …» (2026-11-20); «Почитай трасу, встанови, чому так глючить, і давай подумаємо, "
+    "що ми будемо зробити.» (2026-11-27). На продукції запускає Сонько за окремим запитом на конкретну скаргу "
+    "(власника чи мами або збій у числах); файл — поза текою проєкту з правами 700; відповідь — лише «ходів: N» і "
+    "шлях; файл читає головна сесія, якій власник приніс скаргу; зміст — ніколи в git, Trello, --note. У теці "
+    "проєкту файл пишеться лише в .cache/"
+)
+
+
+def _turns_export(args: argparse.Namespace) -> int:
+    """Вивантаження ходів розмови `--talk` у `--out` (`ops/inspect.py`, `export_turns`); база — `_database`.
+    Ні змісту, ні id акаунта, ні повідомлень помилок не друкує: лише вид і код."""
+    if export_target(args.out) is None:
+        print(f"відмова: {NOT_IN_GIT}")
+        return 1
+    if not turn.ID.fullmatch(args.talk):
+        print(NO_TALK)
+        return 1
+    named = _database(args)
+    if named is None:
+        return 1
+    try:
+        return export_turns(firestore_client(*named), args.talk, args.out)
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    except OSError as error:
+        print(f"файл не записано: {type(error).__name__}")
         return 1
 
 
@@ -1422,6 +1469,14 @@ def main() -> None:
         "рядок на день, прострочені expire_at; лише читає, без змісту",
     )
     inspect_command.set_defaults(run=_inspect)
+    turns_command = commands.add_parser("turns", help="Ходи розмов: вивантаження однієї розмови для розбору скарги")
+    turns_commands = turns_command.add_subparsers(dest="turns_command", required=True)
+    turns_export = turns_commands.add_parser("export", help=TURNS_EXPORT_HELP, description=TURNS_EXPORT_HELP)
+    turns_export.add_argument("--talk", metavar="Т", required=True, help="id розмови")
+    turns_export.add_argument(
+        "--out", metavar="ФАЙЛ", type=Path, required=True, help="куди писати: поза текою проєкту або в .cache/"
+    )
+    turns_export.set_defaults(run=_turns_export)
     words = commands.add_parser("words", help="чи немає в текстах для мами жодного рядка зі списку заборонених")
     words.add_argument("--list", action="store_true", help="ще й усі тексти й списки слів з джерелами")
     words.set_defaults(run=_words)
@@ -1526,11 +1581,11 @@ def main() -> None:
     args.production = _is_production(profile)
     args.secrets = {}
     if args.production:
-        if args.command != "inspect":
-            print("відмова: продукційний профіль — лише mm inspect")
+        if args.command not in ("inspect", "turns"):
+            print("відмова: продукційний профіль — лише mm inspect і mm turns export")
             sys.exit(1)
         sys.exit(args.run(args))
     _apply_env(profile)
-    if args.command not in ("inspect", "words", "clock") and not (args.command == "about" and not args.ready):
+    if args.command not in ("inspect", "turns", "words", "clock") and not (args.command == "about" and not args.ready):
         args.secrets = _apply_secrets(profile)
     sys.exit(args.run(args))
