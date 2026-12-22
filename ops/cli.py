@@ -56,7 +56,7 @@ from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
 from mamamemory.talk import loop, turn
 from ops import probes, smoke
-from ops.inspect import inspect
+from ops.inspect import inspect, turns
 
 PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
 """Профіль за замовчуванням; інший називає змінна `MM_PROFILE` (2.13 «Продукція»)."""
@@ -255,7 +255,8 @@ def _inspect(args: argparse.Namespace) -> int:
         project, database = settings.gcp_project, settings.firestore_database
     print(f"база: {database}")
     try:
-        return inspect(firestore_client(project, database))
+        client = firestore_client(project, database)
+        return turns(client) if args.turns else inspect(client)
     except config.ConfigRefused as refused:
         print(f"відмова: {refused}")
         return 1
@@ -1413,6 +1414,12 @@ def main() -> None:
     read.set_defaults(run=_model_read)
     inspect_command = commands.add_parser(
         "inspect", help="форми даних: числа, назви полів, типи, значення з нинішнього набору — без змісту; лише читає"
+    )
+    inspect_command.add_argument(
+        "--turns",
+        action="store_true",
+        help="замість форм — числа ходів: види, секунди p50 і p90, стани, збої за видом, виклики й токени, "
+        "рядок на день, прострочені expire_at; лише читає, без змісту",
     )
     inspect_command.set_defaults(run=_inspect)
     words = commands.add_parser("words", help="чи немає в текстах для мами жодного рядка зі списку заборонених")
