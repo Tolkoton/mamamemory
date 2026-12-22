@@ -1,7 +1,8 @@
 """Запити сторінок: `GET /`, `/manifest.webmanifest`, `/static/{name}`, `/privacy`; вхід і вихід —
 `GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`; хід відкриття — `GET /api/open`
 (картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1); сказане — `POST /api/say` (картка 13: 2.7, 2.11 «Запити»); натиск — `POST /api/press` (картка 16: 2.6, 2.11
-«Запити»).
+«Запити»); фото чи файл — `POST /api/file` (картка 19: 2.11 «Запити», «Химери Cloud Run» — тіло ≤ 32 MiB, 4.5;
+основа — `_upload`, `_body_at_most` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -23,6 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 
 from mamamemory.base import log
 from mamamemory.base.config import Settings
+from mamamemory.folders import intake
 from mamamemory.gate import consent
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
@@ -208,6 +210,45 @@ async def press(request: Request) -> Response:
         log.event("error", kind="NotHere", path=request.url.path, status=404)
         return Response(status_code=404)
     return JSONResponse(answer)
+
+
+@router.post("/api/file")
+async def upload(request: Request) -> Response:
+    """Хід `file` для акаунта сесії (картка 19; 2.11 «Запити», 4.5 крок 2): тіло — сам файл, `Content-Type` = MIME,
+    `talk` і `turn` (id ходу = id матеріалу) — параметри адреси → `{items, live}`. Тіло понад 20 MB далі межі не
+    читається; тип, порожній, завеликий — `BadFile` (400 зі словами від `api/app.py`), нічого не записано. Інший хід
+    цієї розмови ще йде — 409 і `{"busy": true}`; id не той — 400 без тіла."""
+    claims: session.SessionClaims = request.state.session
+    params = request.query_params
+    data = await _body_at_most(request, intake.MAX_BYTES + 1)
+    deadlines = request.app.state.deadlines
+    try:
+        answer = await run_in_threadpool(
+            loop.file,
+            Account(claims.sub),
+            params.get("talk") or "",
+            params.get("turn") or "",
+            data,
+            request.headers.get("content-type"),
+            deadlines.call_s,
+            deadlines.turn_s,
+        )
+    except turn.BadId as bad:
+        log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
+        return Response(status_code=400)
+    except turn.Busy:
+        return JSONResponse({"busy": True}, status_code=409)
+    return JSONResponse(answer)
+
+
+async def _body_at_most(request: Request, limit: int) -> bytes:
+    """Тіло в пам'ять, але не більше `limit` байтів — решту не читає (старий `_body_at_most`)."""
+    received = bytearray()
+    async for chunk in request.stream():
+        received += chunk
+        if len(received) >= limit:
+            break
+    return bytes(received)
 
 
 @router.get("/manifest.webmanifest")

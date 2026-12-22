@@ -1,5 +1,6 @@
 """Gemini на Vertex AI `eu`: один крок розмови з інструментами, читання фото чи PDF з `gs://`, короткий опис,
-простий текст за підказкою (`write_text` — опис папки, картка 18), повтор на 5xx і на зламаний крок у межах дедлайну. Єдиний модуль, що імпортує `google-genai`.
+простий текст за підказкою (`write_text` — опис папки, картка 18), повтор на 5xx і на зламаний крок у межах дедлайну;
+повідомлення людини з частиною-фото як `gs://` (`said`, картка 19). Єдиний модуль, що імпортує `google-genai`.
 
 Джерело: docs/architecture.md — 2.4 «Моделі» (усі химери Gemini — тут і лише тут), 2.8 (підказки читання й опису),
 «Спільні домовленості» («Налаштування», «Інструмент для моделі», «Збій для мами», «Межа запуску»), 9.2 П1 і П3;
@@ -154,6 +155,13 @@ def step(
         http_options=_timeout(call_deadline),
     )
     return _generate(config.load().model_talk, contents, generation, deadline)
+
+
+def said(text: str, file: tuple[str, str] | None = None) -> types.Content:
+    """Повідомлення людини кроку розмови; `file` — `(gs_uri, mime)` фото, яке модель бачить у ході внесення: частина
+    `Part.from_uri` перед текстом (файл моделі — лише як `gs://`, 2.4; картка 19)."""
+    parts = [types.Part.from_uri(file_uri=file[0], mime_type=file[1])] if file else []
+    return types.Content(role="user", parts=[*parts, types.Part(text=text)])
 
 
 def _timeout(call_deadline: datetime | None) -> types.HttpOptions | None:

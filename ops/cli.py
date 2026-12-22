@@ -7,7 +7,8 @@
 `mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»; `mm model ask` і `mm model read` — 2.4
 «Справжній запуск», картка 12; `mm open` і `--talk`, `--turn` у `mm call` — 2.7, 2.11 «Справжній запуск»,
 картка 09; `mm say` — 2.7 «Справжній запуск», картка 13; `mm press` — 2.6 «Справжній запуск», 2.13 «Запобіжник
-міток», картка 16; `no`, слово згоди в `mm say`, примітки моделі й хвилини від показу — картка 17).
+міток», картка 16; `no`, слово згоди в `mm say`, примітки моделі й хвилини від показу — картка 17; `mm file` — 2.8
+«Справжній запуск», 9.2 П3 і П17, картка 19).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -20,6 +21,7 @@ import functools
 import html
 import io
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -804,6 +806,166 @@ def _press(args: argparse.Namespace) -> int:
     return 0
 
 
+EXTRA_TYPES = {".heic": "image/heic", ".webp": "image/webp"}
+"""MIME за розширенням, яких `mimetypes` цієї версії Python може не знати."""
+REQUEST_LIMIT_S = 60
+"""Дедлайн запиту, проти якого міряється хід внесення (2.11, П17)."""
+
+
+def _file(args: argparse.Namespace) -> int:
+    """Хід `file` для акаунта власника в dev-базі — та сама функція, що в `POST /api/file`, з дедлайнами Сервера;
+    MIME — за розширенням. Розмова без `--talk` — `file-` + id ходу: та сама команда вдруге — той самий хід. Друкує
+    id, вид, розмір, довжини тексту, опису й назви папки, папка чи питання (так/ні), виклики інструментів, види
+    елементів, секунди ходу проти 60 с, чи відповідь збережена, копії. Текст, опис, назви й тексти елементів — лише
+    для файлів з `poc/out/` (вигадані дані); з інших — лише довжини («Вивід `mm`»)."""
+    path: Path = args.file
+    mime = EXTRA_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    turn_id = args.turn or _new_id("file")
+    talk = args.talk or f"file-{turn_id}"[:64]
+    shown = path.resolve().is_relative_to(probes.FICTIONAL)
+    print(f"розмова: {talk}; хід (id матеріалу): {turn_id}")
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        print(f"відмова: файл не прочитано ({type(error).__name__})")
+        return 1
+    print(f"файл: {path.name}; байтів {len(data)}; тип {mime}; вигадані дані — {'так' if shown else 'ні'}")
+    logged: list[dict[str, Any]] = []
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        account = Account(found[0])
+        settings = config.load()
+        material_path = f"materials/{turn_id}" if turn.ID.fullmatch(turn_id) else None
+        before = len(account.list("materials"))
+        generation = _generation(account, turn_id)
+        limits = app.deadlines(settings)
+        started = datetime.now(UTC)
+        captured = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(captured):
+                answer = loop.file(account, talk, turn_id, data, mime, limits.call_s, limits.turn_s)
+        finally:
+            seconds = (datetime.now(UTC) - started).total_seconds()
+            logged = _parse_log(captured.getvalue())
+    except errors.BadFile as bad:
+        text = texts.BAD_FILE.get(bad.reason, texts.FAILED).text
+        print(f"відмова: BadFile {bad.reason} — «{text}»")
+        wrote = [
+            what
+            for what, there in (
+                ("матеріал", material_path is not None and account.get(material_path) is not None),
+                ("об'єкт у бакеті", _generation(account, turn_id) is not None),
+                ("розмова", turn.ID.fullmatch(talk) is not None and account.get(f"{turn.TALKS}/{talk}") is not None),
+            )
+            if there
+        ]
+        print("нічого не записано — " + ("так" if not wrote else "ні: є " + ", ".join(wrote)))
+        return 0 if not wrote else 1
+    except turn.BadId as bad:
+        print(f"відмова: неприйнятний id ({bad})")
+        return 1
+    except turn.Busy:
+        print("ще записую (busy)")
+        return 1
+    except errors.Failure as failure:
+        print(f"збій: {type(failure).__name__}")
+        _print_turn(logged)
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore чи Cloud Storage: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    stored = any(line.get("event") == "turn" and line.get("stored") for line in logged)
+    if stored:
+        print("зі збереженої, моделі не кликали")
+    material = questions.material(account, turn_id)
+    if material is None:
+        print("матеріалу немає")
+        return 1
+    print(
+        f"матеріал: id {material.material_id}; вид {material.kind}; mime {material.mime}; state {material.state}; "
+        f"asked {material.asked}; довжина тексту {len(material.text)}; довжина опису {len(material.summary or '')}"
+    )
+    if shown:
+        print(f"текст (перші {probes.SHOWN_CHARS} знаків, вигадані дані): {material.text[: probes.SHOWN_CHARS]}")
+        print(f"опис (вигадані дані): {material.summary}")
+    folder = None
+    if material.case_id and "/" not in material.case_id:
+        folder = str((account.get(f"cases/{material.case_id}") or {}).get("name") or "")
+    name = folder if folder is not None else material.pending_case
+    print(
+        f"папка: {'так' if folder is not None else 'ні'}; питання про нову папку: "
+        f"{'так' if material.state == 'pending' else 'ні'}; довжина назви папки {len(name or '')}"
+        + (f"; назва (вигадані дані): {name}" if shown and name else "")
+    )
+    after = len(account.list("materials"))
+    regenerated = _generation(account, turn_id)
+    print(
+        f"матеріалів у dev-базі: до {before}, після {after}; об'єкт у бакеті є — "
+        f"{'так' if regenerated is not None else 'ні'}"
+        + (
+            ""
+            if generation is None
+            else f"; той самий, не переписаний — {'так' if regenerated == generation else 'ні'}"
+        )
+    )
+    _print_turn(logged)
+    for line in _tool_answers(account, talk, turn_id) if shown else _tool_lengths(account, talk, turn_id):
+        print(line)
+    for item in answer.get("items") or []:
+        text = str(item.get("text", ""))
+        actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
+        print(f"елемент: id {item.get('id')}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
+        print(f"  текст: {text.replace(chr(10), ' / ')}" if shown else f"  довжина тексту: {len(text)}")
+    print(f"live: {answer.get('live')}")
+    record = account.get(f"{turn.TALKS}/{talk}/{turn.TURNS}/{turn_id}") or {}
+    saved = record.get("state") == turn.DONE and record.get("response") == answer
+    turn_seconds = next((line.get("seconds") for line in logged if line.get("event") == "turn"), None)
+    print(f"секунди ходу: {turn_seconds} проти {REQUEST_LIMIT_S} с; секунди команди: {seconds:.2f}")
+    print(f"відповідь збережена — {'так' if saved else 'ні'}")
+    return 0
+
+
+def _generation(account: Account, material_id: str) -> int | None:
+    """Покоління об'єкта `{sub}/{material_id}` у dev-бакеті (None — об'єкта немає чи id не сегмент)."""
+    try:
+        name = files.object_name(account.sub, material_id)
+    except ValueError:
+        return None
+    blob = files.storage_client().bucket(config.load().files_bucket).get_blob(name)
+    return None if blob is None else int(blob.generation)
+
+
+def _tool_lengths(account: Account, talk: str, turn_id: str) -> list[str]:
+    """Відповіді інструментів ходу без змісту: назва, ключі й довжини рядків (для файлів власника)."""
+    record = account.get(f"{turn.TALKS}/{talk}/{turn.TURNS}/{turn_id}") or {}
+    lines = []
+    for content in record.get("contents") or []:
+        for part in (content.get("parts") or []) if isinstance(content, dict) else []:
+            response = part.get("function_response") if isinstance(part, dict) else None
+            if not isinstance(response, dict):
+                continue
+            fields = []
+            for key, value in (response.get("response") or {}).items():
+                if isinstance(value, str):
+                    fields.append(f"{key}: {len(value)} знаків")
+                elif isinstance(value, list | dict):
+                    fields.append(f"{key}: {len(value)} шт.")
+                else:
+                    fields.append(f"{key} {json.dumps(value)}")
+            lines.append(f"відповідь інструмента {response.get('name')}: {'; '.join(fields) or '—'}")
+    return lines
+
+
 def _print_turn(logged: list[dict[str, Any]]) -> None:
     """Кроки ходу з рядка журналу `turn`: секунди й токени кожного виклику моделі й викликані інструменти."""
     for line in logged:
@@ -1000,6 +1162,15 @@ def main() -> None:
     )
     press_command.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
     press_command.set_defaults(run=_press)
+    file_command = commands.add_parser(
+        "file",
+        help="хід file для акаунта власника в dev-базі: внесення фото чи файла, справжня модель; текст і опис — лише "
+        "для файлів з poc/out/",
+    )
+    file_command.add_argument("file", type=Path, metavar="ФАЙЛ")
+    file_command.add_argument("--talk", metavar="Т", help="id розмови; без нього — file-<id ходу>")
+    file_command.add_argument("--turn", metavar="Т1", help="id ходу (він же id матеріалу); без нього — новий")
+    file_command.set_defaults(run=_file)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

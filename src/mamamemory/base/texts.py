@@ -49,9 +49,14 @@ MIC_DENIED = Text("Не вдалося ввімкнути мікрофон. По
 SPEAK_FAILED = Text("Не вдалося озвучити.", "architecture 4.9 п. 5")
 SIGN_IN_AGAIN = Text("Щоб {action}, увійди знову.", f"essence E-06; architecture 4.9 п. 3; {_TY}")
 SIGN_IN = Text("Увійти", "essence E-06; architecture «Збій для мами»")
-BAD_FILE: dict[str, Text] = {}
-"""Текст збою `BadFile` за її `reason` (`errors.BAD_FILE_REASONS`); тексти кладуть картки файлів і голосу, а
-причина без тексту звучить як `FAILED`."""
+_E49 = "essence E-49; architecture 2.8, «Збій для мами»; «723. Так.» [власник, 2026-11-07]"
+BAD_FILE: dict[str, Text] = {
+    # картка 19: E-49 на «ти» («Надішліть» → «Надішли»)
+    "type": Text("Такий файл я не читаю. Надішли фото або PDF.", f"{_E49}; {_TY}"),
+    "empty": Text("Файл порожній.", _E49),
+    "too_big": Text("Файл завеликий — до 20 MB.", _E49),
+}
+"""Текст збою `BadFile` за її `reason` (`errors.BAD_FILE_REASONS`); причина без тексту звучить як `FAILED`."""
 
 # Підказка на першому відкритті (E-16, 4.1 крок 3)
 GUIDE = Text(
@@ -203,7 +208,8 @@ BANNED = Words(
 
 
 def all_texts() -> dict[str, Text]:
-    """Кожен сталий текст за назвою; сторінка входу дає два: `НАЗВА.text` і `НАЗВА.button`."""
+    """Кожен сталий текст за назвою; сторінка входу дає два: `НАЗВА.text` і `НАЗВА.button`, таблиця текстів —
+    `НАЗВА.ключ`."""
     found: dict[str, Text] = {}
     for name, value in globals().items():
         if name.startswith("_"):
@@ -213,6 +219,8 @@ def all_texts() -> dict[str, Text]:
         elif isinstance(value, Page):
             found[f"{name}.text"] = value.text
             found[f"{name}.button"] = value.button
+        elif isinstance(value, dict):
+            found.update({f"{name}.{key}": text for key, text in value.items() if isinstance(text, Text)})
     return found
 
 

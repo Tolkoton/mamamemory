@@ -1,5 +1,5 @@
 """Цикл моделі розмови: інструкція, історія, фраза → до 8 кроків з інструментами → відповідь `{items, live}`;
-хід `say`.
+хід `say` і хід `file` (картка 19: внесене фото чи файл стає ходом розмови — 2.7, 3.2, 4.5 кроки 3–7).
 
 Джерело: docs/architecture.md — 2.7 «Розмова» (веде цикл до 8 кроків інструментів, складає відповідь однієї
 форми), 2.4 «Моделі», «Спільні домовленості» («Хід і відповідь», «Інструмент для моделі», «Збій для мами»,
@@ -28,22 +28,24 @@ from mamamemory.base.errors import Failure, ModelFailed, TooSlow
 from mamamemory.gate import questions
 from mamamemory.models import gemini
 from mamamemory.models.gemini import Ctx
-from mamamemory.store.account import Account
+from mamamemory.store.account import Account, Material
 from mamamemory.talk import history, instruction, tools
 from mamamemory.talk.turn import TALKS
+from mamamemory.talk.turn import file as turn_file
 from mamamemory.talk.turn import say as turn_say
 
 MAX_STEPS = 8
 TOOL_RESULT_CHARS = 20_000
 
 
-def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
+def run(ctx: Ctx, said: str, record: dict[str, Any], file: tuple[str, str] | None = None) -> dict[str, Any]:
     """Хід моделі на фразу `said`; у `record` ходу дописує `contents`, `calls` (секунди й токени кожного виклику
-    моделі, назви викликаних у ньому інструментів) і `tools`."""
+    моделі, назви викликаних у ньому інструментів) і `tools`. `file` — `(gs_uri, mime)` фото ходу внесення: модель
+    бачить його частиною `gs://`, а в збережених `contents` лишається лише текст `said` (3.2, картка 19)."""
     system = instruction.build(ctx)
     contents = history.history(ctx.account, ctx.talk)
     said = "".join(f"[{note}]\n" for note in take_notes(ctx.account, ctx.talk)) + said
-    contents.append(types.Content(role="user", parts=[types.Part(text=said)]))
+    contents.append(gemini.said(said, file))
     record["contents"].append(history.said(said))
     live = _kept(ctx.account, ctx.talk)
     for _ in range(MAX_STEPS):
@@ -190,3 +192,50 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
         return run(ctx, text, record)
 
     return turn_say(account, talk, turn, text, work)
+
+
+FILE_LINE = "Людина надіслала {what}. id матеріалу: {id}; вид: {kind}; опис: {summary}"
+READ_LINE = "\nПочаток прочитаного:\n{text}"
+READ_START_CHARS = 2_000
+"""Повідомлення людини в ході внесення (картка 19; 2.7, 3.2 «Історія для моделі», 4.5 п. 4): для фото — рядок з id,
+видом і описом (саме фото модель бачить частиною `gs://`); для PDF і тексту — ще й перші 2 000 знаків прочитаного."""
+
+
+def file_line(material: Material) -> str:
+    """Рядок про внесений матеріал для моделі й для збережених `contents` ходу."""
+    photo = material.kind == "photo"
+    line = FILE_LINE.format(
+        what="фото" if photo else "файл",
+        id=material.material_id,
+        kind=material.kind,
+        summary=material.summary or "(опису немає)",
+    )
+    return line if photo else line + READ_LINE.format(text=material.text[:READ_START_CHARS])
+
+
+def file(
+    account: Account, talk: str, turn: str, data: bytes, mime: str | None, call_s: int, turn_s: int
+) -> dict[str, Any]:
+    """Хід `file` (картка 19): `turn.file` — тип і розмір, внесення (`folders/intake.py`), тоді цикл моделі з
+    рядком `file_line`; фото модель бачить частиною `gs://` лише в цьому ході. Модель кладе матеріал у наявну папку
+    (`material_move`), для нової назви — питання про папку для внесеного (картка 18а), або питає, куди. Дедлайн
+    ходу (`turn_s`) — на внесення й модель разом."""
+    turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
+
+    def model(record: dict[str, Any], material: Material) -> dict[str, Any]:
+        zone = str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
+        ctx = Ctx(
+            account=account,
+            talk=talk,
+            turn=turn,
+            now=clock.now(zone),
+            zone=zone,
+            turn_deadline=turn_deadline,
+            call_s=call_s,
+        )
+        attached = None
+        if material.kind == "photo" and material.gs_uri and material.mime:
+            attached = (material.gs_uri, material.mime)
+        return run(ctx, file_line(material), record, attached)
+
+    return turn_file(account, talk, turn, data, mime, model, deadline=turn_deadline)

@@ -9,7 +9,8 @@
 перед моделлю питає Згоду (картка 17) — 2.7 («перед моделлю дивиться, чи фраза — точне слово згоди чи відмови під
 живим питанням»). Хід `open` показує питання про папку для внесеного (картка 18а) — 4.1 (крок 3), 3.2 (абзац
 «Питання про папку для внесеного», `talks.live`), 9.3 Є-22; docs/essence.md — E-52; число — `_waiting` у
-`src/mamamemory/assistant.py` гілки `backup/before-rewrite-2026-12-17`; `press` приймає й id `m:…`.
+`src/mamamemory/assistant.py` гілки `backup/before-rewrite-2026-12-17`; `press` приймає й id `m:…`. Хід `file`
+(картка 19) — 2.7 (хід — і файл), 2.8, 3.1 (id файла = id ходу), 3.2 (`kind` ходу `file`), 4.5 кроки 2–4.
 
 Не робить: моделі сам не кличе (її хід дає `talk/loop.py`), у Google не ходить, `zone` розмови не пише,
 `lead/…` не читає й не пише.
@@ -22,8 +23,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from mamamemory.base import clock, config, log, texts
+from mamamemory.folders import intake
 from mamamemory.gate import consent, questions
-from mamamemory.store.account import Account
+from mamamemory.store.account import Account, Material
 
 TALKS = "talks"
 TURNS = "turns"
@@ -203,6 +205,30 @@ def say(account: Account, talk: str, turn: str, text: str, model: Work) -> dict[
         return model(record)
 
     return run_turn(account, talk, turn, "say", work)
+
+
+def file(
+    account: Account,
+    talk: str,
+    turn: str,
+    data: bytes,
+    mime: str | None,
+    model: Callable[[dict[str, Any], Material], dict[str, Any]],
+    *,
+    deadline: datetime,
+) -> dict[str, Any]:
+    """Хід `file` (картка 19; 2.7, 3.2 `kind` ходу `file`, 4.5 кроки 2–4): id ходу = id матеріалу. Тип і розмір —
+    ще до ходу (`BadFile`, нічого не записано); у ході — `intake.take_file` (спершу оригінал і запис, потім текст і
+    опис, урок 47), тоді `model(record, матеріал)` — цикл моделі; повтор з тим самим id — збережена відповідь."""
+    intake.check(data, mime)
+    check_id(talk, "talk")
+    check_id(turn, "turn")
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        material = intake.take_file(account, turn, data, mime or "", now=datetime.now(UTC), deadline=deadline)
+        return model(record, material)
+
+    return run_turn(account, talk, turn, "file", work)
 
 
 def guide_item() -> dict[str, Any]:
