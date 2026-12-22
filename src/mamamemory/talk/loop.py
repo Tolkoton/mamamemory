@@ -141,6 +141,8 @@ def _run_tool(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
     try:
         return tool.run(ctx, args)
     except Failure:
+        # збій для мами — наверх, моделі не віддається; зокрема `SignInAgain("показати план")` з читання Google
+        # (картка 25): хід закінчується ним, і Сервер відповідає 401 зі словами
         raise
     except Exception as error:  # noqa: BLE001 — будь-який виняток інструмента стає `{"error"}` моделі (картка 13)
         return {"error": f"{type(error).__name__}: {error}"}

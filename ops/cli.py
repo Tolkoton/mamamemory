@@ -11,7 +11,8 @@
 «Справжній запуск», 9.2 П3 і П17, картка 19; рядки `d:…` у `mm say`, `mm press`, `mm call` — описи лише довжиною,
 двійкове тіло `mm call` — тип і байти, `d:… show` у `mm press`, бакет у `mm store probe --clean` — картка 20;
 `mm plans list` — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», картка 23; `mm plans probe` — 2.5, 2.13,
-«Межа запуску», 9.2 П6, П7, П8, картка 24).
+«Межа запуску», 9.2 П6, П7, П8, картка 24; рядки карток планів у `mm say` і `mm call` — запис без мітки лише видом
+і часом, текст моделі після інструментів планів — лише довжиною, «Вивід `mm`», картка 25).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -48,6 +49,7 @@ from mamamemory.api import app
 from mamamemory.base import clock, config, errors, texts
 from mamamemory.folders import listing
 from mamamemory.gate import consent, questions
+from mamamemory.plans import cards as plans_cards
 from mamamemory.plans import read as plans_read
 from mamamemory.signin import oauth, session
 from mamamemory.store import files
@@ -658,7 +660,7 @@ def _say(args: argparse.Namespace) -> int:
     for line in _tool_answers(account, talk, turn_id):
         print(line)
     used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
-    _print_items(answer.get("items") or [], model_text_hidden=bool(used & FILE_TOOLS))
+    _print_items(answer.get("items") or [], model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)))
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
     return 0
@@ -852,6 +854,9 @@ SHOWN_KEYS = ("shown_to_user", "error", "descriptions", "question")
 FILE_TOOLS = frozenset({"folder_list", "documents_list", "document_show", "offer_choice"})
 """Інструменти, після яких текст моделі може переказувати описи файлів власника: такий текст `mm say` друкує лише
 довжиною (картка 20, «Вивід `mm`»)."""
+PLANS_TOOLS = frozenset({"calendar_list", "tasks_list", "show_schedule", "show_tasks"})
+"""Інструменти, після яких текст моделі може переказувати назви записів власника без мітки: такий текст `mm say`
+друкує лише довжиною (картка 25, «Вивід `mm`»)."""
 PLAIN_WORDS = frozenset(
     {texts.NO_FOLDER.text, texts.NO_FOLDER_WORD.text, texts.NOTES_ONLY.text, *(t.text for t in texts.KIND.values())}
 )
@@ -896,12 +901,15 @@ def _print_items(items: list[Any], model_text_hidden: bool) -> None:
         print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}")
         if kind == "document":
             print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
-        elif kind == "text" and model_text_hidden and str(item.get("id")) != listing.FILES:
+        elif kind == "text" and model_text_hidden and not _app_item(str(item.get("id"))):
             print(f"  довжина тексту моделі: {len(text)}")
         else:
             print(f"  текст: {text.replace(chr(10), ' / ')}")
         rows = [row for row in item.get("rows") or [] if isinstance(row, dict)]
         if not rows:
+            continue
+        if str(item.get("id")).startswith((plans_cards.SCHEDULE, plans_cards.TASKS)):
+            _print_plans_rows(rows, str(item.get("id")).startswith(plans_cards.TASKS))
             continue
         files_rows = [row for row in rows if str(row.get("id") or "").startswith(listing.DOCUMENT_ROW)]
         plain = sum(1 for row in files_rows if _row_shown(row, kind).split(" · ")[-2] in PLAIN_WORDS)
@@ -910,6 +918,45 @@ def _print_items(items: list[Any], model_text_hidden: bool) -> None:
         for row in rows:
             row_actions = ", ".join(str(action.get("label")) for action in row.get("actions") or []) or "—"
             print(f"  рядок: id {row.get('id')}; дії {row_actions}; {_row_shown(row, kind)}")
+
+
+def _app_item(item_id: str) -> bool:
+    """Елемент застосунку з текстом із `texts.py` (картка файлів чи планів), не текст моделі."""
+    return item_id == listing.FILES or item_id.startswith((plans_cards.SCHEDULE, plans_cards.TASKS))
+
+
+def _print_plans_rows(rows: list[dict[str, Any]], tasks_card: bool) -> None:
+    """Рядки картки планів: рядки застосунку (`p:…`) і записи з міткою запуску — як є; запис без мітки — лише вид
+    і час («подія без мітки · 10:00», «задача без мітки · до 21 листопада»), без назви й id (картка 25)."""
+    mark = hashlib.sha256(json.dumps(rows, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:12]
+    labeled = 0
+    in_tasks = tasks_card
+    for row in rows:
+        row_id, text = str(row.get("id") or ""), str(row.get("text") or "")
+        row_actions = ", ".join(str(action.get("label")) for action in row.get("actions") or []) or "—"
+        if row_id.startswith(plans_cards.APP_ROW):
+            in_tasks = in_tasks or row_id == plans_cards.DUE_ROW
+            print(f"  рядок: id {row_id}; дії {row_actions}; {text}")
+            continue
+        if in_tasks:
+            title, dash, due = text.rpartition(" — ")
+            if not dash:
+                title, due = text, ""
+            when = due if due.startswith(texts.DUE.text.format(day="")) else "без терміну"
+            kind = "задача"
+        else:
+            all_day = texts.ALL_DAY.text + " "
+            if text.startswith(all_day):
+                when, title = texts.ALL_DAY.text, text.removeprefix(all_day)
+            else:
+                when, _, title = text.partition(" ")
+            kind = "подія"
+        if LABEL.match(title):
+            labeled += 1
+            print(f"  рядок: id {row_id}; дії {row_actions}; {text}")
+        else:
+            print(f"  рядок: {kind} без мітки; дії {row_actions}; {when}")
+    print(f"  рядків {len(rows)}, з них з міткою запуску {labeled}; відбиток {mark}")
 
 
 def _tool_answers(account: Account, talk: str, turn_id: str) -> list[str]:

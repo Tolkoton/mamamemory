@@ -15,21 +15,23 @@
 (картка 20) — 2.7 («натиск на документ показує його без моделі»), 2.11 (`GET /api/card`), «Спільні домовленості»
 («Хід і відповідь»), 4.7 кроки 2–3; docs/essence.md — E-57, E-59. Пояс календаря в `talks/{talk}.zone` на ході
 `say` (картка 23) — 3.2 (поле `zone`: «читається на першому сказаному ході розмови»), 2.5; docs/essence.md — урок 29.
+`card` для `plans:…` і `tasks:…` будує картку планів наново з Google (картка 25) — 2.11 (`GET /api/card`), 2.5.
 
 Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
-у Google ходить лише по пояс календаря (`plans/read.py`, хід `say`); `lead/…` не читає й не пише.
+у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`) і по картку планів (`card`); `lead/…` не
+читає й не пише.
 """
 
 import re
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from mamamemory.base import clock, config, log, texts
+from mamamemory.base import clock, config, errors, log, texts
 from mamamemory.folders import intake, listing
 from mamamemory.gate import apply, consent, questions
-from mamamemory.plans import read
+from mamamemory.plans import cards, read
 from mamamemory.store.account import Account, Material
 
 TALKS = "talks"
@@ -220,11 +222,14 @@ def _show(account: Account, talk: str, turn: str, material_id: str, action: str)
 
 def card(account: Account, item_id: str, talk: str | None, deadline: datetime) -> dict[str, Any] | None:
     """Чинний стан елемента за id (`GET /api/card`, картка 20; «Хід і відповідь»): `files` — картка «Папки й
-    файли»; `m:{id}` — питання про папку матеріалу (картка 18а); id питання — елемент з `questions/{id}` у його
+    файли»; `plans:…` і `tasks:…` — картка планів, наново з Google (картка 25, `_plans_card`); `m:{id}` — питання
+    про папку матеріалу (картка 18а); id питання — елемент з `questions/{id}` у його
     нинішньому стані (`shown` до 10 хвилин — живе з «Так» і «Ні»); `guide` — «Що я вмію»; інакше None. Пояс дат —
     `talks/{talk}.zone`, якщо розмову названо й пояс там є."""
     if item_id == listing.FILES:
         return listing.files_card(account, _zone(account, talk), deadline)
+    if item_id.startswith((cards.SCHEDULE, cards.TASKS)):
+        return _plans_card(account, item_id, talk, cards.monotonic_deadline(deadline))
     if item_id == "guide":
         return guide_item()
     if item_id.startswith(questions.MATERIAL):
@@ -239,6 +244,29 @@ def card(account: Account, item_id: str, talk: str | None, deadline: datetime) -
         actions = [dict(action) for action in questions.ACTIONS]
         return questions.item(item_id, "live", questions.step_text(question), actions)
     return apply.summary(question, item_id)
+
+
+def _plans_card(account: Account, item_id: str, talk: str | None, deadline: float) -> dict[str, Any] | None:
+    """Картка `plans:{хід}:{перший день}:{останній день}` чи `tasks:{хід}` наново з Google тими самими функціями
+    `plans/cards.py` (картка 25); пояс — `read_zone` (не прочитався — `talks/{talk}.zone`); 401 —
+    `SignInAgain("показати план")`. Id не тієї форми — None."""
+    if item_id.startswith(cards.TASKS):
+        turn = item_id.removeprefix(cards.TASKS)
+        return cards.tasks_card(account, turn, deadline) if ID.fullmatch(turn) else None
+    parts = item_id.removeprefix(cards.SCHEDULE).split(":")
+    if len(parts) != 3 or ID.fullmatch(parts[0]) is None:
+        return None
+    try:
+        start_day, end_day = date.fromisoformat(parts[1]), date.fromisoformat(parts[2])
+    except ValueError:
+        return None
+    try:
+        zone = read.read_zone(account, deadline)
+    except errors.SignInAgain as error:
+        raise errors.SignInAgain(cards.SIGN_IN_ACTION) from error
+    except errors.GoogleFailed:
+        zone = _zone(account, talk)
+    return cards.schedule_card(account, parts[0], start_day, end_day, zone, deadline)
 
 
 def _zone(account: Account, talk: str | None) -> str:

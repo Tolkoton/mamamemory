@@ -172,6 +172,38 @@ NO_TITLE = Text(
     "назви)»), 9.3 Є-31 («Усі рядки без стелі…» [власник, 2026-12-19]): мовчки з картки нічого не зникає",
 )
 
+# Картки «плани» і «Задачі в списку» (E-24, E-25, E-40; architecture 2.5, 2.7; J-1 S3–S6, S12; J-2 S1–S2; картка
+# 25). Основа — `HEADERS`, `TASKS_HEADER`, `LIST_HEADER`, `NO_OPEN_TASKS`, `NOTHING_ROW`, `TASKS_FAILED`,
+# `CALENDAR_FAILED`, `_card_item`, `_task_line` у `src/mamamemory/planning/schedule.py` гілки
+# `backup/before-rewrite-2026-12-17`; «спробуйте» → «спробуй»
+_E24 = "essence E-24; docs/journeys/J-1-shcho-v-mene.md {state}; старий `{old}`"
+_E25 = "essence E-25; «2 список» [власник, 2026-11-27]; docs/journeys/J-1-shcho-v-mene.md {state}; старий `{old}`"
+ON_TODAY = Text("На сьогодні", _E24.format(state="S3", old="HEADERS"))
+ON_TOMORROW = Text("На завтра", _E24.format(state="S3", old="HEADERS"))
+ON_WEEK = Text("На цей тиждень", _E24.format(state="S3, крок 5", old="HEADERS"))
+ON_NEXT_WEEK = Text("На наступний тиждень", _E24.format(state="S3", old="HEADERS"))
+NO_TIME_TASKS = Text("Задачі без часу", _E24.format(state="S3, крок 5, AC-2", old="TASKS_HEADER"))
+ALL_DAY = Text("весь день", _E24.format(state="S3", old="_card_item"))
+NOTHING_IN_PERIOD = Text("{header} в календарі нічого немає.", _E24.format(state="S4", old="show"))
+NOTHING_IN_CALENDAR = Text("В календарі нічого немає.", _E24.format(state="S4", old="NOTHING_ROW"))
+CALENDAR_FAILED = Text(
+    "Не вдалося прочитати календар, спробуй ще раз.", _E24.format(state="S5", old="CALENDAR_FAILED") + "; " + _TY
+)
+TASKS_NOT_READ = Text("Задачі зараз не вдалося прочитати.", _E24.format(state="S12", old="—"))
+TASKS_TITLE = Text("Задачі в списку", _E25.format(state="S3, крок 6", old="LIST_HEADER"))
+DUE = Text("до {day}", _E25.format(state="S3", old="_task_line") + " («з терміном «до 21 листопада»»)")
+NO_OPEN_TASKS = Text("Відкритих задач немає.", _E25.format(state="S4", old="NO_OPEN_TASKS"))
+TASKS_FAILED = Text(
+    "Не вдалося прочитати задачі, спробуй ще раз.", _E25.format(state="S5", old="TASKS_FAILED") + "; " + _TY
+)
+DONE_MARK = Text("✓", "essence E-40; architecture 9.3 Є-23; «Галочка хрестик…», «✓ ✗ праворуч» [власник, 2026-12-03]")
+DELETE_MARK = Text("✗", "essence E-40; architecture 9.3 Є-23; «Галочка хрестик…», «✓ ✗ праворуч» [власник, 2026-12-03]")
+THINKING = Text(
+    "Думаю…",
+    "docs/journeys/J-1-shcho-v-mene.md S2 і J-2-zminyty-chy-vydalyty.md S2 («своє повідомлення праворуч, «Думаю…»»; "
+    "натиск ✓ ✗ — S1 → S2); architecture 2.12 (кнопка одразу стає реплікою з дієсловом)",
+)
+
 YES = Text("Так", "essence E-17, E-20; architecture 2.6; «Ні має бути кнопкою» [власник, 2026-12-04]")
 NO = Text("Ні", "essence E-20; architecture 2.6; «Ні має бути кнопкою» [власник, 2026-12-04]")
 DECLINED = Text(
