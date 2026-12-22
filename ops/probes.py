@@ -1,8 +1,8 @@
 """Проби справжніх сервісів: `mm store probe` питає dev-базу Firestore, а з `--file` — dev-бакет, і друкує
-їхні відповіді (П2).
+їхні відповіді (П2); `mm model ask` і `mm model read` питають Gemini у Vertex AI `eu` (П1, П3).
 
-Джерело: docs/architecture.md — 2.2 «Сховище» («Справжній запуск»), 2.13 «Пульт», 6.2, 9.2 П2, розділ 8 рядки 02
-і 04; docs/essence.md E-60.
+Джерело: docs/architecture.md — 2.2 «Сховище» і 2.4 «Моделі» («Справжній запуск»), 2.13 «Пульт», «Вивід `mm`»,
+6.2, 9.2 П1, П2 і П3, розділ 8 рядки 02, 04 і 12; docs/essence.md E-60.
 Пише лише під `accounts/probe-МІТКА/` і об'єктами `probe-МІТКА/…`; змісту людей не читає й не друкує, змісту
 файла не друкує (лише довжина, sha256, тип). Видалення — лише тут, клієнтом зі `store`: у продукті видалення немає.
 """
@@ -10,11 +10,13 @@
 import hashlib
 import mimetypes
 import secrets
-from datetime import UTC, datetime
+import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from mamamemory.base import config
+from mamamemory.models import gemini
 from mamamemory.store import files
 from mamamemory.store.account import ROOT, Account, account_ids, firestore_client
 
@@ -116,6 +118,73 @@ def file_probe(path: Path, keep: bool) -> int:
     ok = blob is not None and same and refusals_same and removed
     print("проба: усе відповіло як очікувано" if ok else "проба: відповідь не та, що очікувано")
     return 0 if ok else 1
+
+
+FICTIONAL = Path(__file__).resolve().parent.parent / "poc" / "out"
+"""Файли з вигаданими даними: лише для них `mm model read` друкує прочитаний текст і опис («Вивід `mm`»)."""
+SHOWN_CHARS = 300
+
+
+def _deadline() -> datetime:
+    return datetime.now(UTC) + timedelta(seconds=config.load().request_timeout_s)
+
+
+def model_ask(phrase: str) -> int:
+    """Один крок моделі розмови з однією фразою, без інструкції й без інструментів (П1)."""
+    contents: list[Any] = [{"role": "user", "parts": [{"text": phrase}]}]
+    started = time.monotonic()
+    response = gemini.step(contents, None, [], _deadline())
+    seconds = time.monotonic() - started
+    usage = response.usage_metadata
+    content = response.candidates[0].content if response.candidates else None
+    text = "".join(part.text or "" for part in (content.parts or []) if not part.thought) if content else ""
+    print(f"модель: {config.load().model_talk} (location {config.load().vertex_location})")
+    print(f"секунд: {seconds:.1f}")
+    print(
+        f"токени: вхід {usage.prompt_token_count if usage else None}, вихід "
+        f"{usage.candidates_token_count if usage else None}, роздуми {usage.thoughts_token_count if usage else None}"
+    )
+    print(f"відповідь: {text}")
+    return 0 if text.strip() else 1
+
+
+def model_read(path: Path) -> int:
+    """Файл у dev-бакет під `probe-МІТКА/`, `read_file`, тоді `summarize`, прибирання (П3). Текст і опис друкує
+    лише для файлів з `poc/out/`; з інших — лише тип, секунди, довжини, так/ні."""
+    settings = config.load()
+    data = path.read_bytes()
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    kind = "фото" if mime.startswith("image/") else "файл"
+    shown = path.resolve().is_relative_to(FICTIONAL)
+    label = secrets.token_hex(4)
+    sub = PROBE_PREFIX + label
+    material_id = "m-" + secrets.token_hex(8)
+    print(f"мітка: {label}")
+    print(f"файл: {path.name}, байтів {len(data)}, тип {mime}, вид {kind}")
+    deadline = _deadline()
+    bucket = files.storage_client().bucket(settings.files_bucket)
+    gs_uri = files.put(sub, material_id, data, mime)
+    try:
+        print(f"put: {gs_uri}")
+        started = time.monotonic()
+        text = gemini.read_file(gs_uri, mime, deadline)
+        read_seconds = time.monotonic() - started
+        print(f"read_file ({settings.model_read}): секунд {read_seconds:.1f}, знаків прочитано {len(text)}")
+        started = time.monotonic()
+        summary = gemini.summarize(text, kind, mime, deadline)
+        summary_seconds = time.monotonic() - started
+        print(
+            f"summarize ({settings.model_read}): секунд {summary_seconds:.1f}, довжина опису {len(summary)}, "
+            f"опис є — {'так' if summary else 'ні'}"
+        )
+        if shown:
+            print(f"текст (перші {SHOWN_CHARS} знаків, вигадані дані): {text[:SHOWN_CHARS]}")
+            print(f"опис (вигадані дані): {summary}")
+    finally:
+        bucket.blob(files.object_name(sub, material_id)).delete(timeout=settings.call_timeout_s)
+        removed = bucket.get_blob(files.object_name(sub, material_id)) is None
+        print(f"delete: об'єкт прибрано — {'так' if removed else 'ні'}")
+    return 0 if text and summary and removed else 1
 
 
 def store_probe_clean() -> int:

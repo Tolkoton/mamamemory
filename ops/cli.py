@@ -4,7 +4,8 @@
 Джерело: docs/architecture.md — 2.13 «Пульт» (зокрема «Продукція»), 2.1 «Основа» («Справжній запуск»),
 «Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01–08
 (`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»; `mm signin probe` і
-`mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»).
+`mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»; `mm model ask` і `mm model read` — 2.4
+«Справжній запуск», картка 12).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -200,6 +201,26 @@ def _store_probe(args: argparse.Namespace) -> int:
     if args.file is not None:
         return probes.file_probe(args.file, args.keep)
     return probes.store_probe_clean() if args.clean else probes.store_probe()
+
+
+def _model_ask(args: argparse.Namespace) -> int:
+    try:
+        return probes.model_ask(" ".join(args.phrase))
+    except (config.ConfigRefused, errors.ModelFailed) as error:
+        print(f"відмова: {type(error).__name__}: {error}")
+        return 1
+
+
+def _model_read(args: argparse.Namespace) -> int:
+    try:
+        return probes.model_read(args.file)
+    except (config.ConfigRefused, errors.ModelFailed) as error:
+        print(f"відмова: {type(error).__name__}: {error}")
+        return 1
+    except (OSError, *_SERVICE_ERRORS) as error:
+        # повідомлення сервісу може нести зміст запиту — лише вид
+        print(f"відмова: {type(error).__name__}")
+        return 1
 
 
 def _inspect(args: argparse.Namespace) -> int:
@@ -556,6 +577,20 @@ def main() -> None:
     )
     probe.add_argument("--keep", action="store_true", help="з --file: лишити файл і надрукувати його id і gs_uri")
     probe.set_defaults(run=_store_probe)
+    model = commands.add_parser("model", help="Моделі: справжній Gemini у Vertex AI eu")
+    model_commands = model.add_subparsers(dest="model_command", required=True)
+    ask = model_commands.add_parser(
+        "ask", help="один крок моделі розмови з однією фразою: модель, секунди, токени, текст відповіді"
+    )
+    ask.add_argument("phrase", metavar="ФРАЗА", nargs="+", help="власна фраза з міткою запуску; слова — через пробіл")
+    ask.set_defaults(run=_model_ask)
+    read = model_commands.add_parser(
+        "read",
+        help="файл у dev-бакет під probe-МІТКА/, читання й опис моделлю читання, прибрати; текст і опис — "
+        "лише для файлів з poc/out/",
+    )
+    read.add_argument("file", type=Path, metavar="ФАЙЛ")
+    read.set_defaults(run=_model_read)
     inspect_command = commands.add_parser(
         "inspect", help="форми даних: числа, назви полів, типи, значення з нинішнього набору — без змісту; лише читає"
     )
