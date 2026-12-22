@@ -2,14 +2,17 @@
 `[env]` і секрети `[secrets]` у змінні середовища й кличе продукт.
 
 Джерело: docs/architecture.md — 2.13 «Пульт» (зокрема «Продукція»), 2.1 «Основа» («Справжній запуск»),
-«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01, 02, 03, 05 і 06.
+«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01–07
+(`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
 """
 
 import argparse
+import base64
 import functools
+import json
 import os
 import sys
 import tomllib
@@ -26,8 +29,8 @@ from google.cloud import firestore_admin_v1, secretmanager
 from mamamemory.base import clock, config, texts
 from mamamemory.signin import session
 from mamamemory.store import files
-from mamamemory.store.account import firestore_client
-from ops import probes
+from mamamemory.store.account import Account, account_ids, firestore_client
+from ops import probes, smoke
 from ops.inspect import inspect
 
 PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
@@ -35,6 +38,8 @@ PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
 PROD_BUCKET = "pocket-lawyer-431614-mamamemory-files"
 DATABASE_LOCATION = "europe-west3"
 """Де має бути база: «Firestore (названа база, Native, `europe-west3`)» (2.2)."""
+GOOGLE_PATH = "private/google"
+"""Токени Google людини (3.1)."""
 
 _SERVICE_ERRORS = (api_exceptions.GoogleAPICallError, auth_exceptions.GoogleAuthError)
 
@@ -272,6 +277,114 @@ def _signin_accepts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _smoke(args: argparse.Namespace) -> int:
+    """Відповіді без входу: `--local` — свій сервер у цьому процесі; `--at dev` — `BASE_URL` профілю."""
+    if args.at is None:
+        try:
+            with smoke.local_server() as base_url:
+                print("сервер: локальний, у цьому процесі")
+                return smoke.smoke(base_url)
+        except (config.ConfigRefused, smoke.NoAnswer) as error:
+            print(f"сервер не піднявся: {error}")
+            return 1
+    base_url = str(args.profile.get("env", {}).get("BASE_URL", "")) if args.at == "dev" else args.at
+    if not base_url:
+        print("у профілі немає BASE_URL")
+        return 1
+    print(f"сервер: {'dev' if args.at == 'dev' else 'названа адреса'}")
+    return smoke.smoke(base_url)
+
+
+NO_OWNER = "немає акаунта власника в dev-базі"
+SOMEONE_ELSE = "токени Google має ще хтось"
+
+
+def dev_account(profile: Mapping[str, Any]) -> tuple[str, str] | str:
+    """Акаунт власника, скопійований Соньком з живої бази в dev-базу 2026-12-19: (id, адреса з його `id_token`) або
+    причина відмови. Рівно один акаунт dev-бази має `private/google`, і id його документа дорівнює значенню секрету
+    `[ops] account_secret`. Ні id, ні адреси не друкує; акаунтів не створює."""
+    secret_name = profile.get("ops", {}).get("account_secret")
+    if not secret_name:
+        return "у профілі немає [ops] account_secret"
+    value, reason = _read_secret(secret_name)
+    if value is None:
+        return f"секрет акаунта не прочитано: {reason}"
+    owner = value.decode("utf-8", errors="replace").strip()
+    settings = config.load()
+    client = firestore_client(settings.gcp_project, settings.firestore_database)
+    with_google = [sub for sub in account_ids(client) if Account(sub).get(GOOGLE_PATH) is not None]
+    if owner not in with_google:
+        return NO_OWNER
+    if len(with_google) != 1:
+        return SOMEONE_ELSE
+    email = _email(Account(owner).get(GOOGLE_PATH) or {})
+    if email is None:
+        return "у токені входу власника немає адреси"
+    return owner, email
+
+
+def _email(google: Mapping[str, Any]) -> str | None:
+    """Адреса з `id_token`, розібраного без перевірки підпису (його вже перевірив вхід, коли клав токен)."""
+    token = google.get("id_token")
+    if not isinstance(token, str) or token.count(".") != 2:
+        return None
+    middle = token.split(".")[1]
+    try:
+        claims = json.loads(base64.urlsafe_b64decode(middle + "=" * (-len(middle) % 4)))
+    except ValueError:
+        return None
+    email = claims.get("email") if isinstance(claims, dict) else None
+    return email if isinstance(email, str) and email else None
+
+
+def _call(args: argparse.Namespace) -> int:
+    """Справжній сервер у цьому процесі й один справжній HTTP-запит без переходу за 302; з `--signed` — з cookie
+    акаунта власника. Код 0 — сервер відповів будь-яким кодом."""
+    body = None
+    if args.body is not None:
+        try:
+            json.loads(args.body)
+        except ValueError:
+            print("ТІЛО не JSON")
+            return 1
+        body = args.body.encode("utf-8")
+    cookie = None
+    try:
+        if args.signed:
+            found = dev_account(args.profile)
+            if isinstance(found, str):
+                print(f"відмова: {found}")
+                return 1
+            sub, email = found
+            cookie = session.issue_session(sub, email, datetime.now(UTC))
+            print("cookie: акаунт власника в dev-базі (значення не друкується)")
+        with smoke.local_server() as base_url:
+            answer = smoke.fetch(base_url, args.method.upper(), args.path, body=body, cookie=cookie)
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    except smoke.NoAnswer as error:
+        print(f"сервер не відповів: {error}")
+        return 1
+    print(f"код: {answer.status}")
+    print(f"Location: {answer.header('Location')}")
+    print(f"Cache-Control: {answer.header('Cache-Control')}")
+    for line in answer.headers.get_all("Set-Cookie") or []:
+        name, _, rest = line.partition("=")
+        attributes = [part.strip() for part in rest.split(";")[1:]]
+        print(f"Set-Cookie: {name.strip()}; {'; '.join(attributes)}")
+    print("тіло:")
+    print(answer.body.decode("utf-8", errors="replace"))
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="mm", description="Пульт «Маминої пам'яті»: профіль зі змінної MM_PROFILE, без неї deploy/dev.toml"
@@ -309,6 +422,19 @@ def main() -> None:
     )
     accepts.add_argument("cookie", metavar="КУКА", help="значення cookie mm_session (не друкується)")
     accepts.set_defaults(run=_signin_accepts)
+    smoke_command = commands.add_parser("smoke", help="відповіді сервера без входу: коди, Location, кеш, тип")
+    where = smoke_command.add_mutually_exclusive_group(required=True)
+    where.add_argument("--local", action="store_true", help="свій сервер на вільному порту localhost у цьому процесі")
+    where.add_argument("--at", metavar="АДРЕСА", help="викладена адреса; dev — BASE_URL профілю")
+    smoke_command.set_defaults(run=_smoke)
+    call = commands.add_parser(
+        "call", help="справжній сервер у цьому процесі й один HTTP-запит без переходу за 302; cookie не друкує"
+    )
+    call.add_argument("method", metavar="МЕТОД")
+    call.add_argument("path", metavar="ШЛЯХ")
+    call.add_argument("body", metavar="ТІЛО", nargs="?", help="JSON")
+    call.add_argument("--signed", action="store_true", help="з cookie акаунта власника в dev-базі")
+    call.set_defaults(run=_call)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

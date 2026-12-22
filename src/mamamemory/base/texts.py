@@ -51,6 +51,9 @@ MIC_DENIED = Text(
 SPEAK_FAILED = Text("Не вдалося озвучити.", "architecture 4.9 п. 5")
 SIGN_IN_AGAIN = Text("Щоб {action}, увійди знову.", f"essence E-06; architecture 4.9 п. 3; {_TY}")
 SIGN_IN = Text("Увійти", "essence E-06; architecture «Збій для мами»")
+BAD_FILE: dict[str, Text] = {}
+"""Текст збою `BadFile` за її `reason` (`errors.BAD_FILE_REASONS`); тексти кладуть картки файлів і голосу, а
+причина без тексту звучить як `FAILED`."""
 
 # Сторінки входу (E-03, J-4; «Все так» [власник, 2026-11-19])
 _J4 = "essence E-03; J-4 {step}, «Все так» [власник, 2026-11-19]; " + _TY
