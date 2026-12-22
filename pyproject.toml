@@ -7,6 +7,7 @@ dependencies = [
     "google-cloud-firestore",
     "google-cloud-storage",
     "google-auth",
+    "tzdata",
 ]
 
 [project.scripts]

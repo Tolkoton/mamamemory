@@ -1,0 +1,137 @@
+"""Сталі тексти для мами, три списки слів і точний список заборонених старих рядків — біля кожного джерело.
+
+Джерело: docs/architecture.md — «Спільні домовленості» («Хто що каже мамі», «Збій для мами», перевірки),
+2.1 «Основа», 4.8, 4.9, розділ 8 рядок 05; docs/essence.md — E-03, E-05, E-06, E-17, E-18, E-21, E-22;
+docs/journeys/J-4-uviity-i-vyity.md (S3, S4, S6, S7, S8; «Все так» 2026-11-19). Старі тексти — `SIGN_IN_PAGES`
+і `SIGNED_OUT_PAGE` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`.
+
+Усі тексти — «ти» і чоловічий рід: «можна на ти» [власник, 2026-11-13]; «голос чоловічий, значить рід чоловічий»
+[власник, 2026-11-27]. Граматику судить власник, а не команда: `mm words` шукає лише рядки зі списку `BANNED`.
+Тексту без джерела тут немає — де тексту немає, говорить модель.
+"""
+
+from dataclasses import dataclass
+
+_TY = "«можна на ти» [власник, 2026-11-13]; «голос чоловічий, значить рід чоловічий» [власник, 2026-11-27]"
+
+
+@dataclass(frozen=True)
+class Text:
+    """Сталий текст для мами і звідки він."""
+
+    text: str
+    source: str
+
+
+@dataclass(frozen=True)
+class Page:
+    """Сторінка входу: текст і напис єдиної кнопки."""
+
+    text: Text
+    button: Text
+
+
+@dataclass(frozen=True)
+class Words:
+    """Список слів і звідки він."""
+
+    words: tuple[str, ...]
+    source: str
+
+
+# Збої (E-21, 4.9)
+FAILED = Text("Не вдалося, спробуй ще раз.", f"essence E-21; architecture 4.9 п. 1, 4; {_TY}")
+CHANGE_FAILED = Text("Не вдалося змінити, спробуй ще раз.", f"essence E-21 (J-2); {_TY}")
+NO_INTERNET = Text("Немає інтернету. Спробуй, коли з'явиться.", f"essence E-21; architecture 4.9 п. 5; {_TY}")
+NOT_SENT = Text("Не надіслано", "essence E-21 (J-1 S9, S10)")
+NOT_HEARD = Text("Не почув. Натисни 🎤 і скажи ще раз.", f"essence E-21; architecture 4.9 п. 5; {_TY}")
+MIC_DENIED = Text(
+    "Не вдалося ввімкнути мікрофон. Попроси допомогти дозволити мікрофон.", f"essence E-21 (J-1); {_TY}"
+)
+SPEAK_FAILED = Text("Не вдалося озвучити.", "architecture 4.9 п. 5")
+SIGN_IN_AGAIN = Text("Щоб {action}, увійди знову.", f"essence E-06; architecture 4.9 п. 3; {_TY}")
+SIGN_IN = Text("Увійти", "essence E-06; architecture «Збій для мами»")
+
+# Сторінки входу (E-03, J-4; «Все так» [власник, 2026-11-19])
+_J4 = "essence E-03; J-4 {step}, «Все так» [власник, 2026-11-19]; " + _TY
+_AGAIN = "Увійти ще раз"
+PAGE_SCOPES = Page(
+    Text(
+        "Без обох галочок я не бачу твого календаря й задач. Натисни «Увійти ще раз» і постав обидві галочки.",
+        _J4.format(step="S3"),
+    ),
+    Text(_AGAIN, _J4.format(step="S3")),
+)
+PAGE_CANCELLED = Page(
+    Text(
+        "Вхід скасовано. Натисни «Увійти»; на попередженні Google — маленьке «Advanced», як в інструкції.",
+        _J4.format(step="S4"),
+    ),
+    Text("Увійти", _J4.format(step="S4")),
+)
+PAGE_SLOW = Page(
+    Text("Вхід тривав задовго. Натисни «Увійти ще раз».", _J4.format(step="S7")),
+    Text(_AGAIN, _J4.format(step="S7")),
+)
+PAGE_FAILED = Page(
+    Text("Вхід не вдався. Натисни «Увійти ще раз».", _J4.format(step="S8")),
+    Text(_AGAIN, _J4.format(step="S8")),
+)
+PAGE_SIGNED_OUT = Page(
+    Text("Ти вийшла.", "essence E-05; J-4 S6 («Ви вийшли.» на «ти»), «Все так» [власник, 2026-11-19]; " + _TY),
+    Text("Увійти", "essence E-05; J-4 S6, «Все так» [власник, 2026-11-19]"),
+)
+
+# Списки слів — у нижньому регістрі, без розділових знаків
+CONSENT_WORDS = Words(("так", "да", "записуй", "запиши"), "essence E-17 (розбіжність 1: що приймає викладений код)")
+REFUSAL_WORDS = Words(("ні", "стоп", "не треба", "скасуй", "відміни"), "essence E-18; architecture 4.8 п. 1")
+REPEAT_WORDS = Words(("повтори", "що", "яку саме", "зачекай"), "essence E-18; architecture 4.8 п. 2")
+
+BANNED = Words(
+    (
+        "справа",
+        "справи",
+        "справу",
+        "Без справи",
+        "Натисніть",
+        "Скажіть",
+        "Спробуйте",
+        "Попросіть",
+        "увійдіть",
+        "поставте",
+        "вашого",
+        "Ви вийшли",
+        "Не почула",
+        "Поклала",
+        "Записала",
+        "Видалила",
+    ),
+    "architecture «Спільні домовленості» (перевірки, «Хто що каже мамі»); essence E-22; старі тексти E-03, E-06, "
+    f"E-21 і J-4; {_TY}",
+)
+"""Точний список заборонених старих рядків; `mm words` шукає їх у кожному тексті без різниці регістру."""
+
+
+def all_texts() -> dict[str, Text]:
+    """Кожен сталий текст за назвою; сторінка входу дає два: `НАЗВА.text` і `НАЗВА.button`."""
+    found: dict[str, Text] = {}
+    for name, value in globals().items():
+        if name.startswith("_"):
+            continue
+        if isinstance(value, Text):
+            found[name] = value
+        elif isinstance(value, Page):
+            found[f"{name}.text"] = value.text
+            found[f"{name}.button"] = value.button
+    return found
+
+
+def word_lists() -> dict[str, Words]:
+    """Три списки слів і список заборонених за назвою."""
+    return {name: value for name, value in globals().items() if isinstance(value, Words)}
+
+
+def banned_in(text: str) -> list[str]:
+    """Які рядки зі списку `BANNED` є в тексті, без різниці регістру."""
+    lowered = text.casefold()
+    return [line for line in BANNED.words if line.casefold() in lowered]

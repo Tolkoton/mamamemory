@@ -2,7 +2,7 @@
 `[env]` і секрети `[secrets]` у змінні середовища й кличе продукт.
 
 Джерело: docs/architecture.md — 2.13 «Пульт» (зокрема «Продукція»), 2.1 «Основа» («Справжній запуск»),
-«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01, 02 і 03.
+«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01, 02, 03 і 05.
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -22,7 +22,7 @@ from google.api_core import exceptions as api_exceptions
 from google.auth import exceptions as auth_exceptions
 from google.cloud import firestore_admin_v1, secretmanager
 
-from mamamemory.base import config
+from mamamemory.base import clock, config, texts
 from mamamemory.store import files
 from mamamemory.store.account import firestore_client
 from ops import probes
@@ -212,6 +212,39 @@ def _inspect(args: argparse.Namespace) -> int:
         return 1
 
 
+def _words(args: argparse.Namespace) -> int:
+    """Тексти для мами проти списку заборонених; з `--list` — ще й усі тексти й списки слів з джерелами."""
+    all_texts = texts.all_texts()
+    if args.list:
+        for name, text in all_texts.items():
+            print(f"{name}: «{text.text}» — {text.source}")
+        for name, words in texts.word_lists().items():
+            print(f"{name}: {', '.join('«' + word + '»' for word in words.words)} — {words.source}")
+    found = [(name, line) for name, text in all_texts.items() for line in texts.banned_in(text.text)]
+    for name, line in found:
+        print(f"заборонений рядок «{line}» у {name}")
+    if found:
+        return 1
+    print(f"заборонених рядків немає: {len(all_texts)} текстів")
+    return 0
+
+
+def _clock(args: argparse.Namespace) -> int:
+    """«Зараз» і таблиця днів у поясі `[ops] zone` профілю."""
+    zone = args.profile.get("ops", {}).get("zone")
+    if not zone:
+        print("у профілі немає [ops] zone")
+        return 1
+    print(f"пояс: {zone}")
+    print(f"зараз: {clock.now(zone).isoformat(timespec='seconds')}")
+    utc = clock.utc_now()
+    local = clock.to_local(utc, zone)
+    print(f"зараз UTC: {utc} → місцевий {local} → назад у UTC {clock.to_utc(local, zone)}")
+    for name, day in clock.days(zone):
+        print(f"{name} — {day.isoformat()}")
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="mm", description="Пульт «Маминої пам'яті»: профіль зі змінної MM_PROFILE, без неї deploy/dev.toml"
@@ -237,6 +270,11 @@ def main() -> None:
         "inspect", help="форми даних: числа, назви полів, типи, значення з нинішнього набору — без змісту; лише читає"
     )
     inspect_command.set_defaults(run=_inspect)
+    words = commands.add_parser("words", help="чи немає в текстах для мами жодного рядка зі списку заборонених")
+    words.add_argument("--list", action="store_true", help="ще й усі тексти й списки слів з джерелами")
+    words.set_defaults(run=_words)
+    clock_command = commands.add_parser("clock", help="«зараз» і таблиця днів на 8 днів у поясі [ops] zone профілю")
+    clock_command.set_defaults(run=_clock)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile
@@ -248,6 +286,6 @@ def main() -> None:
             sys.exit(1)
         sys.exit(args.run(args))
     _apply_env(profile)
-    if args.command != "inspect" and not (args.command == "about" and not args.ready):
+    if args.command not in ("inspect", "words", "clock") and not (args.command == "about" and not args.ready):
         args.secrets = _apply_secrets(profile)
     sys.exit(args.run(args))

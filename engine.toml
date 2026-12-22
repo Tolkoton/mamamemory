@@ -32,3 +32,8 @@ hint = "Виправ типи в названих рядках; mypy.ini не п
 name = "lint-imports"
 run = "uv run lint-imports"
 hint = "Імпорт іде лише згори вниз (api → talk → gate → plans, folders, work, voice → signin, models → store → base), і продукт не імпортує ops: перенеси код у нижчий модуль, а не змінюй .importlinter."
+
+[[check]]
+name = "words"
+run = "uv run mm words"
+hint = "Перепиши названий текст у src/mamamemory/base/texts.py на «ти» і в чоловічому роді, без «справа»; список BANNED не скорочуй."
