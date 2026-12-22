@@ -1,9 +1,12 @@
-"""Запити сторінок: `GET /`, `/manifest.webmanifest`, `/static/{name}`, `/privacy`.
+"""Запити сторінок: `GET /`, `/manifest.webmanifest`, `/static/{name}`, `/privacy`; вхід і вихід —
+`GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`.
 
-Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 3.1 (абзац «Cookie»), 4.1 (кроки 1–2); docs/essence.md —
-E-01, E-04; основа — `_shell`, `_renew_session`, `_set_cookie`, `_manifest`, `_privacy` у
-`src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`. Manifest і значки — ті самі файли й адреси,
-що в живій ревізії (значок на маминому телефоні).
+Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
+«Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
+урок 33; docs/journeys/J-4-uviity-i-vyity.md (S2–S4, S6–S8, відхилення 2a–2c, 3a); основа — `_shell`,
+`_renew_session`, `_set_cookie`, `_manifest`, `_privacy`, `_login`, `_callback`, `_logout`, `_signed_out`,
+`_sign_in_failed` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`. Manifest і значки — ті
+самі файли й адреси, що в живій ревізії (значок на маминому телефоні). Вихід токена в Google не відкликає.
 
 Сесію перевіряє middleware ще до маршрутизації і кладе в `request.state.session` (`SessionClaims` або причина
 відмови).
@@ -13,14 +16,20 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
+from mamamemory.base import log
 from mamamemory.base.config import Settings
-from mamamemory.signin import session
+from mamamemory.signin import oauth, pages, session
+from mamamemory.store.account import Account
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 WEB_STATIC = WEB / "static"
-TO_LOGIN = "/auth/login"
+TO_LOGIN = pages.TO_LOGIN
+SIGNED_OUT = "/auth/signed-out"
+LOGIN_COOKIE_S = 34560000
+"""Межа браузера 400 днів для `mm_login`: «задовго» видно будь-коли, вік входу перевіряє сервер (як у живій
+ревізії)."""
 _FROM_WEB = (".js", ".css")
 _TYPES = {".js": "text/javascript", ".css": "text/css"}
 
@@ -37,15 +46,76 @@ def screen(request: Request) -> Response:
     renewed = session.renew_session(claims, datetime.now(UTC))
     if renewed is not None:
         settings: Settings = request.app.state.settings
-        response.set_cookie(
-            session.SESSION_COOKIE,
-            renewed,
-            max_age=settings.session_max_age_s,
-            secure=True,
-            httponly=True,
-            samesite="lax",
-        )
+        _set_cookie(response, session.SESSION_COOKIE, renewed, settings.session_max_age_s)
     return response
+
+
+@router.get("/auth/login")
+def login(request: Request) -> Response:
+    """302 на Google; `mm_login` несе `state`, `verifier` і чи це вхід після виходу (`again=1`)."""
+    again = request.query_params.get("again") == "1"
+    url, state, verifier = oauth.login_url(again)
+    response = RedirectResponse(url, status_code=302)
+    value = session.issue_login(state, verifier, datetime.now(UTC), again)
+    _set_cookie(response, session.LOGIN_COOKIE, value, LOGIN_COOKIE_S)
+    return response
+
+
+@router.get("/auth/callback")
+def callback(request: Request) -> Response:
+    """Повернення з Google, перший рядок згори: скасовано; помилка Google чи без коду; немає `mm_login` (чинна
+    сесія — на головну); задовго; чужий `state` (без запиту до Google); обмін і перевірки. Вдалося — `mm_session`,
+    `mm_login` знято, 302 на `/`. `mm_login` з `state` іншої спроби лишається."""
+    params = request.query_params
+    now = datetime.now(UTC)
+    login_claims = session.read_login(request.cookies.get(session.LOGIN_COOKIE))
+    another_attempt = login_claims is not None and login_claims.state != params.get("state")
+    if params.get("error") == "access_denied":
+        return _sign_in_failed(request, pages.CANCELLED, "SignInCancelled", keep_login=another_attempt)
+    if params.get("error") or not params.get("code"):
+        return _sign_in_failed(
+            request, pages.FAILED, "SignInError", keep_login=another_attempt, google=params.get("error")
+        )
+    if login_claims is None:
+        if isinstance(request.state.session, session.SessionClaims):
+            return RedirectResponse("/", status_code=302)
+        return _sign_in_failed(request, pages.FAILED, "NotSignedIn")
+    if login_claims.too_old(now):
+        return _sign_in_failed(request, pages.SLOW, "LoginTooSlow")
+    if params.get("state") != login_claims.state:
+        return _sign_in_failed(request, pages.FAILED, "OAuthStateMismatch", keep_login=True)
+    try:
+        sub, email = oauth.finish_login(params["code"], login_claims.verifier)
+    except oauth.MissingScopes:
+        return _sign_in_failed(request, pages.SCOPES, "MissingScopes")
+    except oauth.GoogleRefused as refused:
+        return _sign_in_failed(request, pages.FAILED, "GoogleRefused", google=refused.error)
+    except oauth.LoginFailed as failed:
+        return _sign_in_failed(request, pages.FAILED, failed.kind)
+    response = RedirectResponse("/", status_code=302)
+    settings: Settings = request.app.state.settings
+    _set_cookie(response, session.SESSION_COOKIE, session.issue_session(sub, email, now), settings.session_max_age_s)
+    _delete_cookie(response, session.LOGIN_COOKIE)
+    return response
+
+
+@router.post("/auth/logout")
+def logout(request: Request) -> Response:
+    """Чинна сесія — час виходу акаунта (гасить усі раніше видані cookie); cookie сесії знято, коли запит її
+    приніс; 303 на сторінку після виходу. Токена в Google не відкликає."""
+    response = RedirectResponse(SIGNED_OUT, status_code=303)
+    if request.cookies.get(session.SESSION_COOKIE) is None:
+        return response
+    claims = request.state.session
+    if isinstance(claims, session.SessionClaims):
+        session.sign_out(Account(claims.sub), datetime.now(UTC))
+    _delete_cookie(response, session.SESSION_COOKIE)
+    return response
+
+
+@router.get("/auth/signed-out")
+def signed_out() -> Response:
+    return HTMLResponse(pages.signed_out_page(), headers=pages.HEADERS)
 
 
 @router.get("/manifest.webmanifest")
@@ -67,6 +137,29 @@ def static(name: str) -> Response:
 @router.get("/privacy")
 def privacy() -> Response:
     return FileResponse(WEB / "privacy.html", media_type="text/html")
+
+
+def _sign_in_failed(
+    request: Request, reason: str, kind: str, *, keep_login: bool = False, google: str | None = None
+) -> Response:
+    """Сторінка невдачі з кнопкою на вхід і рядок журналу `error` (вид і `error` Google); `mm_login` знято, крім
+    іншої спроби."""
+    fields = {"google": google} if google else {}
+    log.event("error", kind=kind, path=request.url.path, status=200, **fields)
+    login_claims = session.read_login(request.cookies.get(session.LOGIN_COOKIE))
+    again = login_claims is not None and login_claims.again
+    response = HTMLResponse(pages.failed_page(reason, again), headers=pages.HEADERS)
+    if not keep_login:
+        _delete_cookie(response, session.LOGIN_COOKIE)
+    return response
+
+
+def _set_cookie(response: Response, name: str, value: str, max_age_s: int) -> None:
+    response.set_cookie(name, value, max_age=max_age_s, secure=True, httponly=True, samesite="lax")
+
+
+def _delete_cookie(response: Response, name: str) -> None:
+    response.delete_cookie(name, secure=True, httponly=True, samesite="lax")
 
 
 def _plain_file(folder: Path, name: str) -> Path | None:

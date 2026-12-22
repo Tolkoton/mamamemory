@@ -39,8 +39,15 @@ class NoAnswer(Exception):
     """Сервер не відповів; у тексті — вид збою, без адрес і cookie."""
 
 
-def fetch(base_url: str, method: str, path: str, body: bytes | None = None, cookie: str | None = None) -> Answer:
-    """Один справжній HTTP-запит; за `Location` не йде."""
+def fetch(
+    base_url: str,
+    method: str,
+    path: str,
+    body: bytes | None = None,
+    cookie: str | None = None,
+    login_cookie: str | None = None,
+) -> Answer:
+    """Один справжній HTTP-запит; за `Location` не йде. `cookie` — `mm_session`, `login_cookie` — `mm_login`."""
     parts = urllib.parse.urlsplit(base_url)
     connection_class = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     if parts.hostname is None:
@@ -49,8 +56,9 @@ def fetch(base_url: str, method: str, path: str, body: bytes | None = None, cook
     headers = {}
     if body is not None:
         headers["Content-Type"] = "application/json"
-    if cookie is not None:
-        headers["Cookie"] = f"mm_session={cookie}"
+    cookies = [f"{name}={value}" for name, value in (("mm_session", cookie), ("mm_login", login_cookie)) if value]
+    if cookies:
+        headers["Cookie"] = "; ".join(cookies)
     try:
         connection.request(method, parts.path.rstrip("/") + path, body=body, headers=headers)
         response = connection.getresponse()

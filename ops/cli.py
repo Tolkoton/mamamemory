@@ -2,8 +2,9 @@
 `[env]` і секрети `[secrets]` у змінні середовища й кличе продукт.
 
 Джерело: docs/architecture.md — 2.13 «Пульт» (зокрема «Продукція»), 2.1 «Основа» («Справжній запуск»),
-«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01–07
-(`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»).
+«Спільні домовленості» («Налаштування», «Вивід `mm`»), 3.5, 6.2, 9.2 П2 і П11, розділ 8, картки 01–08
+(`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»; `mm signin probe` і
+`mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -11,12 +12,18 @@
 
 import argparse
 import base64
+import contextlib
 import functools
+import html
+import io
 import json
 import os
+import re
+import secrets
 import sys
 import tomllib
-from collections.abc import Mapping
+import urllib.parse
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -26,8 +33,8 @@ from google.api_core import exceptions as api_exceptions
 from google.auth import exceptions as auth_exceptions
 from google.cloud import firestore_admin_v1, secretmanager
 
-from mamamemory.base import clock, config, texts
-from mamamemory.signin import session
+from mamamemory.base import clock, config, errors, texts
+from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
 from ops import probes, smoke
@@ -38,7 +45,7 @@ PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
 PROD_BUCKET = "pocket-lawyer-431614-mamamemory-files"
 DATABASE_LOCATION = "europe-west3"
 """Де має бути база: «Firestore (названа база, Native, `europe-west3`)» (2.2)."""
-GOOGLE_PATH = "private/google"
+GOOGLE_PATH = oauth.GOOGLE_PATH
 """Токени Google людини (3.1)."""
 
 _SERVICE_ERRORS = (api_exceptions.GoogleAPICallError, auth_exceptions.GoogleAuthError)
@@ -277,6 +284,141 @@ def _signin_accepts(args: argparse.Namespace) -> int:
     return 0
 
 
+def _signin_probe(args: argparse.Namespace) -> int:
+    """Справжній сервер у цьому процесі: `/auth/login`, тоді `/auth/callback` з кодом, якого Google не видавав
+    (справжній `oauth2.googleapis.com/token` відповідає), і з чужим `state` (до Google не йде). Друкує коди,
+    тексти сторінок і що відповів Google — з рядка `error` сервера; cookie, `state` і коду не друкує."""
+    try:
+        with smoke.local_server() as base_url:
+            return _probe_login(base_url)
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except smoke.NoAnswer as error:
+        print(f"сервер не відповів: {error}")
+        return 1
+
+
+def _probe_login(base_url: str) -> int:
+    started = smoke.fetch(base_url, "GET", "/auth/login")
+    location = urllib.parse.urlsplit(started.header("Location"))
+    query = urllib.parse.parse_qs(location.query)
+    state = query.get("state", [""])[0]
+    login_cookie = _set_cookie_value(started, session.LOGIN_COOKIE)
+    print(
+        f"GET /auth/login: {started.status}; Location: {location.scheme}://{location.netloc}{location.path}; "
+        f"prompt {query.get('prompt', ['—'])[0]!r}; state {'є' if state else 'немає'}; "
+        f"mm_login {'є' if login_cookie else 'немає'}"
+    )
+    if started.status != 302 or not state or not login_cookie:
+        print("вхід не почався")
+        return 1
+    unissued = {"code": "probe-" + secrets.token_urlsafe(24), "state": state}
+    foreign = {"code": "probe-" + secrets.token_urlsafe(24), "state": secrets.token_urlsafe(32)}
+    code = 0
+    for label, params, kind, expected_google in (
+        ("невиданий код, свій state", unissued, "GoogleRefused", oauth.INVALID_GRANT),
+        ("чужий state", foreign, "OAuthStateMismatch", None),
+    ):
+        path = "/auth/callback?" + urllib.parse.urlencode(params)
+        request = functools.partial(smoke.fetch, base_url, "GET", path, login_cookie=login_cookie)
+        answer, logged = _with_server_log(request)
+        text, button, href = _page_parts(answer.body)
+        kept = "знято" if _set_cookie_value(answer, session.LOGIN_COOKIE) == "" else "не знято"
+        print(f"GET /auth/callback ({label}): {answer.status}; сторінка «{text}»; кнопка «{button}» → {href}")
+        print(f"  mm_login: {kept}; Cache-Control: {answer.header('Cache-Control')}")
+        errors_logged = [line for line in logged if line.get("event") == "error"]
+        for line in errors_logged:
+            answered = line.get("google")
+            print(f"  рядок error сервера: kind {line.get('kind')}; Google відповів: {answered or '—'}")
+        if not errors_logged:
+            print("  рядка error сервер не написав")
+        if kind == "OAuthStateMismatch" and all("google" not in line for line in errors_logged):
+            print("  запиту до Google не було")
+        ok = (
+            answer.status == 200
+            and text == texts.PAGE_FAILED.text.text
+            and len(errors_logged) == 1
+            and errors_logged[0].get("kind") == kind
+            and errors_logged[0].get("google") == expected_google
+        )
+        print(
+            f"  {'так' if ok else 'НЕ ТАК'}: чекали «{texts.PAGE_FAILED.text.text}», kind {kind}, "
+            f"Google {expected_google or '—'}"
+        )
+        if not ok:
+            code = 1
+    return code
+
+
+def _with_server_log(call: Callable[[], smoke.Answer]) -> tuple[smoke.Answer, list[dict[str, Any]]]:
+    """Виконує запит, перехоплюючи рядки журналу сервера (він пише в stdout цього ж процесу)."""
+    captured = io.StringIO()
+    with contextlib.redirect_stdout(captured):
+        answer = call()
+    lines: list[dict[str, Any]] = []
+    for raw in captured.getvalue().splitlines():
+        try:
+            record = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(record, dict):
+            lines.append(record)
+    return answer, lines
+
+
+def _set_cookie_value(answer: smoke.Answer, name: str) -> str | None:
+    """Значення cookie з `Set-Cookie` відповіді; знято (`Max-Age=0`) — порожній рядок; немає — None."""
+    for line in answer.headers.get_all("Set-Cookie") or []:
+        found, _, rest = line.partition("=")
+        if found.strip() == name:
+            value, *attributes = rest.split(";")
+            if any(attribute.strip().lower() == "max-age=0" for attribute in attributes):
+                return ""
+            return value.strip().strip('"')
+    return None
+
+
+def _page_parts(body: bytes) -> tuple[str, str, str]:
+    """(текст, напис кнопки, куди вона веде) сторінки входу."""
+    page = body.decode("utf-8", errors="replace")
+    text = re.search(r"<p>(.*?)</p>", page, re.DOTALL)
+    link = re.search(r'<a href="([^"]*)">(.*?)</a>', page, re.DOTALL)
+    return (
+        html.unescape(text.group(1)) if text else "—",
+        html.unescape(link.group(2)) if link else "—",
+        html.unescape(link.group(1)) if link else "—",
+    )
+
+
+def _whoami(args: argparse.Namespace) -> int:
+    """Акаунт власника в dev-базі і справжнє оновлення його доступу Google; без адрес, id і токенів."""
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        oauth.google_session(Account(found[0]))
+    except errors.SignInAgain:
+        print("доступ у dev згас")
+        return 1
+    except errors.GoogleFailed as failed:
+        print(f"Google не оновив доступ: {failed}")
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    print("діє за акаунт власника")
+    return 0
+
+
 def _smoke(args: argparse.Namespace) -> int:
     """Відповіді без входу: `--local` — свій сервер у цьому процесі; `--at dev` — `BASE_URL` профілю."""
     if args.at is None:
@@ -415,13 +557,23 @@ def main() -> None:
     words.set_defaults(run=_words)
     clock_command = commands.add_parser("clock", help="«зараз» і таблиця днів на 8 днів у поясі [ops] zone профілю")
     clock_command.set_defaults(run=_clock)
-    signin = commands.add_parser("signin", help="Вхід: перевірка cookie на dev-ключі й dev-базі")
+    signin = commands.add_parser("signin", help="Вхід: перевірка cookie на dev-ключі й dev-базі, проба повернення")
     signin_commands = signin.add_subparsers(dest="signin_command", required=True)
     accepts = signin_commands.add_parser(
         "accepts", help="«приймаю» чи «відмова: підпис / вік / вихід» для значення cookie mm_session"
     )
     accepts.add_argument("cookie", metavar="КУКА", help="значення cookie mm_session (не друкується)")
     accepts.set_defaults(run=_signin_accepts)
+    signin_probe = signin_commands.add_parser(
+        "probe",
+        help="справжній сервер: /auth/login, тоді /auth/callback з невиданим кодом (відповідає справжній Google) "
+        "і з чужим state; коди, тексти сторінок, відповідь Google",
+    )
+    signin_probe.set_defaults(run=_signin_probe)
+    whoami = commands.add_parser(
+        "whoami", help="«діє за акаунт власника» — акаунт у dev-базі й справжнє оновлення доступу Google; або причина"
+    )
+    whoami.set_defaults(run=_whoami)
     smoke_command = commands.add_parser("smoke", help="відповіді сервера без входу: коди, Location, кеш, тип")
     where = smoke_command.add_mutually_exclusive_group(required=True)
     where.add_argument("--local", action="store_true", help="свій сервер на вільному порту localhost у цьому процесі")

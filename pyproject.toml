@@ -9,6 +9,7 @@ dependencies = [
     "google-cloud-firestore",
     "google-cloud-storage",
     "google-auth",
+    "requests",
     "itsdangerous",
     "tzdata",
 ]

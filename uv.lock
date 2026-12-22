@@ -902,6 +902,7 @@ dependencies = [
     { name = "google-cloud-firestore" },
     { name = "google-cloud-storage" },
     { name = "itsdangerous" },
+    { name = "requests" },
     { name = "tzdata" },
     { name = "uvicorn" },
 ]
@@ -923,6 +924,7 @@ requires-dist = [
     { name = "google-cloud-firestore" },
     { name = "google-cloud-storage" },
     { name = "itsdangerous" },
+    { name = "requests" },
     { name = "tzdata" },
     { name = "uvicorn" },
 ]
