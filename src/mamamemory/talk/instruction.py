@@ -10,11 +10,15 @@
 `SYSTEM` — текст старого `SYSTEM` дослівно, з поправками картки 14: «справа» → «папка», «ти», чоловічий рід,
 назви інструментів з таблиці 2.7; прибрано три речення, що суперечать новій будові; додано «без Markdown» і речення
 переліку «Речення інструкції, а не код». Біля кожного зміненого, прибраного чи доданого рядка — джерело.
-«Фокус» і «Що де лежить» дописують пізніші картки.
+Блок «Фокус» (картка 15) — після таблиці днів, у формі `render` і `_focus` з `src/mamamemory/memory.py` тієї ж
+гілки: найновіший запис «працюю над» (architecture 2.7, 2.9; essence E-64). «Що де лежить» дописує пізніша картка.
 """
+
+from zoneinfo import ZoneInfo
 
 from mamamemory.base import clock
 from mamamemory.models.gemini import Ctx
+from mamamemory.work import entries
 
 _LINES = (
     # дослівно зі старого `SYSTEM`
@@ -108,8 +112,17 @@ SYSTEM = "\n".join(_LINES)
 
 
 def build(ctx: Ctx) -> str:
-    """`SYSTEM`, потім «Зараз: …» і таблиця днів; `ctx.now` — «зараз» у поясі `ctx.zone` (`clock.now`)."""
+    """`SYSTEM`, потім «Зараз: …», таблиця днів і «Фокус»; `ctx.now` — «зараз» у поясі `ctx.zone` (`clock.now`)."""
     local = ctx.now
     day = clock.WEEKDAYS[local.weekday()]
     days = "; ".join(f"{name} — {date.isoformat()}" for name, date in clock.days(ctx.zone))
-    return f"{SYSTEM}\n\nЗараз: {day} {local:%Y-%m-%d %H:%M} ({ctx.zone}).\nДні: {days}."
+    return f"{SYSTEM}\n\nЗараз: {day} {local:%Y-%m-%d %H:%M} ({ctx.zone}).\nДні: {days}.{_focus(ctx)}"
+
+
+def _focus(ctx: Ctx) -> str:
+    """«## Фокус» і найновіший запис «працюю над» у поясі розмови (старий `_focus`); записів немає — порожньо."""
+    found = entries.recent(ctx.account)
+    if not found:
+        return ""
+    at = found[0].at.astimezone(ZoneInfo(ctx.zone))
+    return f"\n\n## Фокус\nЗараз: {found[0].text} ({at.day} {clock.MONTHS[at.month - 1]}, {at:%H:%M})"
