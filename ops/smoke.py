@@ -4,6 +4,8 @@
 Джерело: docs/architecture.md — 2.11 «Сервер», 2.13 «Пульт», 6.1, 6.2, розділ 8 («Справжній запуск», «Екран»);
 docs/essence.md — E-01, E-04, урок 33.
 Лише читає: запити без cookie (у `mm call --signed` cookie дає `ops/cli.py`); значень cookie не друкує.
+`--at` шле `Authorization: Bearer` з токеном ідентичності облікових даних сервера (dev-сервіс закритий для анонімних
+запитів, 6.2); токена не друкує.
 """
 
 import http.client
@@ -17,6 +19,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 import uvicorn
+from google.auth import exceptions as auth_exceptions
+from google.auth.transport.requests import Request
+from google.oauth2 import id_token as google_id_token
 
 from mamamemory.api.app import create_app
 
@@ -46,8 +51,10 @@ def fetch(
     body: bytes | None = None,
     cookie: str | None = None,
     login_cookie: str | None = None,
+    bearer: str | None = None,
 ) -> Answer:
-    """Один справжній HTTP-запит; за `Location` не йде. `cookie` — `mm_session`, `login_cookie` — `mm_login`."""
+    """Один справжній HTTP-запит; за `Location` не йде. `cookie` — `mm_session`, `login_cookie` — `mm_login`,
+    `bearer` — токен ідентичності для закритого сервісу."""
     parts = urllib.parse.urlsplit(base_url)
     connection_class = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     if parts.hostname is None:
@@ -59,6 +66,8 @@ def fetch(
     cookies = [f"{name}={value}" for name, value in (("mm_session", cookie), ("mm_login", login_cookie)) if value]
     if cookies:
         headers["Cookie"] = "; ".join(cookies)
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
     try:
         connection.request(method, parts.path.rstrip("/") + path, body=body, headers=headers)
         response = connection.getresponse()
@@ -67,6 +76,15 @@ def fetch(
         raise NoAnswer(type(error).__name__) from None
     finally:
         connection.close()
+
+
+def identity_token(audience: str) -> str:
+    """Токен ідентичності облікових даних сервера для `audience`; у збої — `NoAnswer` з видом, без змісту."""
+    try:
+        token = google_id_token.fetch_id_token(Request(), audience)
+    except auth_exceptions.GoogleAuthError as error:
+        raise NoAnswer(f"токена ідентичності немає: {type(error).__name__}") from None
+    return str(token)
 
 
 @contextmanager
@@ -104,9 +122,9 @@ PAGES = (
 ICON_STATUS = 200
 
 
-def smoke(base_url: str) -> int:
+def smoke(base_url: str, bearer: str | None = None) -> int:
     """Друкує код, `Location`, `Cache-Control` і тип кожної відповіді, з manifest — `start_url`; 1 — сервер не
-    відповів чи код не той."""
+    відповів чи код не той. `bearer` — токен ідентичності для закритого сервісу (не друкується)."""
     code = 0
     icons: list[str] = []
     checks = list(PAGES)
@@ -115,7 +133,7 @@ def smoke(base_url: str) -> int:
         path, expected = checks[index]
         index += 1
         try:
-            answer = fetch(base_url, "GET", path)
+            answer = fetch(base_url, "GET", path, bearer=bearer)
         except NoAnswer as error:
             print(f"GET {path}: не відповів — {error}")
             code = 1

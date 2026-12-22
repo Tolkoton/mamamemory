@@ -420,7 +420,8 @@ def _whoami(args: argparse.Namespace) -> int:
 
 
 def _smoke(args: argparse.Namespace) -> int:
-    """Відповіді без входу: `--local` — свій сервер у цьому процесі; `--at dev` — `BASE_URL` профілю."""
+    """Відповіді без входу: `--local` — свій сервер у цьому процесі; `--at dev` — `BASE_URL` профілю; `--at` шле
+    токен ідентичності облікових даних сервера (audience — `BASE_URL`), токена не друкує."""
     if args.at is None:
         try:
             with smoke.local_server() as base_url:
@@ -429,12 +430,19 @@ def _smoke(args: argparse.Namespace) -> int:
         except (config.ConfigRefused, smoke.NoAnswer) as error:
             print(f"сервер не піднявся: {error}")
             return 1
-    base_url = str(args.profile.get("env", {}).get("BASE_URL", "")) if args.at == "dev" else args.at
-    if not base_url:
+    audience = str(args.profile.get("env", {}).get("BASE_URL", ""))
+    base_url = audience if args.at == "dev" else args.at
+    if not audience:
         print("у профілі немає BASE_URL")
         return 1
     print(f"сервер: {'dev' if args.at == 'dev' else 'названа адреса'}")
-    return smoke.smoke(base_url)
+    try:
+        bearer = smoke.identity_token(audience)
+    except smoke.NoAnswer as error:
+        print(error)
+        return 1
+    print("токен ідентичності: є (audience — BASE_URL профілю)")
+    return smoke.smoke(base_url, bearer=bearer)
 
 
 NO_OWNER = "немає акаунта власника в dev-базі"
