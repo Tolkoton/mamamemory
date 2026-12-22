@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -30,6 +31,9 @@ ATTEMPTS = 3
 PAUSES_S = (2, 4)
 """Паузи перед другою й третьою спробою (урок 1)."""
 MALFORMED = ("MALFORMED_RESPONSE", "MALFORMED_FUNCTION_CALL")
+TIMEOUTS = (httpx.TimeoutException, httpx2.TimeoutException)
+"""Таймаут HTTP-виклику: `google-genai` 3.x ходить через `httpx2`, якщо він є, інакше через `httpx`; сам SDK без
+`retry_options` не повторює."""
 
 
 @dataclass(frozen=True)
@@ -87,7 +91,7 @@ def _generate(
             reason = f"ServerError {error.code}"
         except genai_errors.APIError as error:
             raise ModelFailed(f"{type(error).__name__} {error.code}") from None
-        except httpx.TimeoutException:
+        except TIMEOUTS:
             raise ModelFailed(f"понад {call_timeout_s} с") from None
         else:
             if not _broken(response):
