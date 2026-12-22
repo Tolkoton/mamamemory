@@ -1,0 +1,28 @@
+# Dev-профіль Пульта (`uv run mm …`): dev-база, dev-бакет, dev-адреса; продукційного профілю в репозиторії немає.
+# Джерело: docs/architecture.md — «Спільні домовленості» («Налаштування»), 2.13, 3.5, 6.2;
+# OAUTH_CLIENT_ID (нинішній клієнт «Mama memory», другого немає) і BASE_URL (адреса dev-сервісу) —
+# docs/answers.md, «Що відповів оператор».
+
+[env]
+GCP_PROJECT = "pocket-lawyer-431614"
+FIRESTORE_DATABASE = "mamamemory-dev"
+FILES_BUCKET = "pocket-lawyer-431614-mamamemory-dev-files"
+REGION = "europe-west3"
+VERTEX_LOCATION = "eu"
+TTS_ENDPOINT = "eu-texttospeech.googleapis.com"
+SESSION_MAX_AGE_S = "34560000"
+LOGIN_MAX_AGE_S = "1800"
+REQUEST_TIMEOUT_S = "60"
+CALL_TIMEOUT_S = "15"
+OAUTH_CLIENT_ID = "1017046526541-879u2297bel12b5tkh2fmn6fljc2q32k.apps.googleusercontent.com"
+BASE_URL = "https://mamamemory-dev-1017046526541.europe-west3.run.app"
+
+# Назви секретів у Secret Manager: змінна середовища = секрет. Значень тут немає.
+[secrets]
+SESSION_KEY = "mamamemory-dev-session-key"
+OAUTH_CLIENT_SECRET = "mamamemory-oauth-client-secret"
+
+[ops]
+# У секреті — id акаунта власника, скопійованого в dev-базу; саме значення в профіль не пишеться.
+account_secret = "mamamemory-dev-account"
+zone = "Europe/Berlin"

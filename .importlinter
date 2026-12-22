@@ -1,0 +1,24 @@
+[importlinter]
+root_packages =
+    mamamemory
+    ops
+
+[importlinter:contract:layers]
+name = Хто кого кличе: згори вниз, ніколи навпаки (docs/architecture.md, розділ 2)
+type = layers
+layers =
+    mamamemory.api
+    mamamemory.talk
+    mamamemory.gate
+    mamamemory.plans | mamamemory.folders | mamamemory.work | mamamemory.voice
+    mamamemory.signin | mamamemory.models
+    mamamemory.store
+    mamamemory.base
+
+[importlinter:contract:product-not-ops]
+name = Продукт не імпортує Пульт (docs/architecture.md, 2.13)
+type = forbidden
+source_modules =
+    mamamemory
+forbidden_modules =
+    ops
