@@ -1,0 +1,128 @@
+"""Цикл моделі розмови: інструкція, історія, фраза → до 8 кроків з інструментами → відповідь `{items, live}`;
+хід `say`.
+
+Джерело: docs/architecture.md — 2.7 «Розмова» (веде цикл до 8 кроків інструментів, складає відповідь однієї
+форми), 2.4 «Моделі», «Спільні домовленості» («Хід і відповідь», «Інструмент для моделі», «Збій для мами»,
+«Журнал», «Час»), 2.11 (виклик моделі 15 с, хід 30 с), 3.2 (`talks/{talk}.zone`, поля ходу); docs/essence.md —
+E-13, уроки 2–4; основа — `_loop`, `_cut`, `_shown`, сталі `MAX_STEPS`, `TOOL_RESULT_CHARS` у
+`src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17`.
+
+Виклики кроку виконуються по одному (паралельних викликів моделі немає — урок 2), відповіді йдуть одним `Content`
+(урок 4). Виняток інструмента чи невідома назва — `{"error": "…"}` моделі; збій для мами (`errors.Failure`)
+іде вгору, до Сервера. `zone` розмови цей модуль не пише.
+"""
+
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from google.genai import types
+
+from mamamemory.base import clock
+from mamamemory.base.errors import Failure, ModelFailed, TooSlow
+from mamamemory.models import gemini
+from mamamemory.models.gemini import Ctx
+from mamamemory.store.account import Account
+from mamamemory.talk import history, instruction, tools
+from mamamemory.talk.turn import TALKS, run_turn
+
+MAX_STEPS = 8
+TOOL_RESULT_CHARS = 20_000
+
+
+def run(ctx: Ctx, said: str, record: dict[str, Any]) -> dict[str, Any]:
+    """Хід моделі на фразу `said`; у `record` ходу дописує `contents`, `calls` (секунди й токени кожного виклику
+    моделі, назви викликаних у ньому інструментів) і `tools`."""
+    system = instruction.build(ctx)
+    contents = history.history(ctx.account, ctx.talk)
+    contents.append(types.Content(role="user", parts=[types.Part(text=said)]))
+    record["contents"].append(history.said(said))
+    for _ in range(MAX_STEPS):
+        response = _step(ctx, contents, system, record)
+        model = response.candidates[0].content if response.candidates else None
+        parts = (model.parts or []) if model else []
+        if model is None or not parts:
+            raise ModelFailed("порожня відповідь")
+        contents.append(model)
+        record["contents"].append(history.entry(model))
+        calls = [part.function_call for part in parts if part.function_call]
+        record["calls"][-1]["tools"] = [str(call.name or "") for call in calls]
+        if not calls:
+            text = "".join(part.text for part in parts if part.text and not part.thought).strip()
+            if not text and not ctx.items:
+                raise ModelFailed("порожня відповідь")
+            items = list(ctx.items)
+            if text:
+                items.append(
+                    {"id": ctx.turn, "kind": "text", "state": "live", "text": text, "actions": [], "speech": text}
+                )
+            return {"items": items, "live": None}
+        results = []
+        for call in calls:
+            ctx.call += 1
+            name = str(call.name or "")
+            record["tools"].append(name)
+            results.append(history.cut(_run_tool(ctx, name, dict(call.args or {})), TOOL_RESULT_CHARS))
+        answer = gemini.answers(calls, results)
+        contents.append(answer)
+        record["contents"].append(history.answered(answer))
+    raise ModelFailed(f"{MAX_STEPS} кроків без тексту")
+
+
+def _step(
+    ctx: Ctx, contents: list[types.Content], system: str, record: dict[str, Any]
+) -> types.GenerateContentResponse:
+    """Один крок моделі; час ходу вийшов — `TooSlow`. Секунди й токени — у `record["calls"]`."""
+    if datetime.now(UTC) >= ctx.turn_deadline:
+        raise TooSlow("час ходу вийшов")
+    started = time.monotonic()
+    try:
+        response = gemini.step(list(contents), system, tools.TOOLS, ctx.turn_deadline)
+    except ModelFailed:
+        if datetime.now(UTC) >= ctx.turn_deadline:
+            raise TooSlow("час ходу вийшов") from None
+        raise
+    usage = response.usage_metadata
+    record["calls"].append(
+        {
+            "seconds": round(time.monotonic() - started, 3),
+            "tokens_in": usage.prompt_token_count if usage else None,
+            "tokens_out": usage.candidates_token_count if usage else None,
+            "tokens_thought": usage.thoughts_token_count if usage else None,
+            "tools": [],
+        }
+    )
+    return response
+
+
+def _run_tool(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    tool = tools.BY_NAME.get(name)
+    if tool is None:
+        return {"error": f"немає інструмента {name!r}"}
+    try:
+        return tool.run(ctx, args)
+    except Failure:
+        raise
+    except Exception as error:  # noqa: BLE001 — будь-який виняток інструмента стає `{"error"}` моделі (картка 13)
+        return {"error": f"{type(error).__name__}: {error}"}
+
+
+def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: int) -> dict[str, Any]:
+    """Хід `say`: `run_turn(…, "say", …)`; пояс — `talks/{talk}.zone`, якщо є, інакше `clock.DEFAULT_ZONE`;
+    `call_s` і `turn_s` — дедлайни виклику моделі й ходу від Сервера."""
+    turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        zone = str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
+        ctx = Ctx(
+            account=account,
+            talk=talk,
+            turn=turn,
+            now=clock.now(zone),
+            zone=zone,
+            turn_deadline=turn_deadline,
+            call_s=call_s,
+        )
+        return run(ctx, text, record)
+
+    return run_turn(account, talk, turn, "say", work)

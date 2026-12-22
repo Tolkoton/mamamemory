@@ -6,7 +6,7 @@
 (`mm call --signed` — абзаци 2.13 «Від чийого імені» і «Чому це не гачок для перевірки»; `mm signin probe` і
 `mm whoami` — 2.3 «Справжній запуск», 2.13 «Доступ власника»; `mm model ask` і `mm model read` — 2.4
 «Справжній запуск», картка 12; `mm open` і `--talk`, `--turn` у `mm call` — 2.7, 2.11 «Справжній запуск»,
-картка 09).
+картка 09; `mm say` — 2.7 «Справжній запуск», картка 13).
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready` і `mm inspect` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконується лише `mm inspect`
 (лише читання форм), інша команда — відмова з кодом 1. Це запобіжник від помилки, а не межа прав.
@@ -35,11 +35,12 @@ from google.api_core import exceptions as api_exceptions
 from google.auth import exceptions as auth_exceptions
 from google.cloud import firestore_admin_v1, secretmanager
 
+from mamamemory.api import app
 from mamamemory.base import clock, config, errors, texts
 from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
-from mamamemory.talk import turn
+from mamamemory.talk import loop, turn
 from ops import probes, smoke
 from ops.inspect import inspect
 
@@ -267,11 +268,9 @@ def _words(args: argparse.Namespace) -> int:
 
 
 def _clock(args: argparse.Namespace) -> int:
-    """«Зараз» і таблиця днів у поясі `[ops] zone` профілю."""
-    zone = args.profile.get("ops", {}).get("zone")
-    if not zone:
-        print("у профілі немає [ops] zone")
-        return 1
+    """«Зараз» і таблиця днів у поясі `clock.DEFAULT_ZONE` — тому самому, що бере розмова без `talks/{talk}.zone`
+    (картка 13); `[ops] zone` профілю — лише примітка."""
+    zone = clock.DEFAULT_ZONE
     print(f"пояс: {zone}")
     print(f"зараз: {clock.now(zone).isoformat(timespec='seconds')}")
     utc = clock.utc_now()
@@ -571,6 +570,79 @@ def _open(args: argparse.Namespace) -> int:
     return 0
 
 
+def _say(args: argparse.Namespace) -> int:
+    """Хід `say` для акаунта власника в dev-базі — та сама функція, що в `POST /api/say`, з дедлайнами Сервера:
+    id розмови й ходу, кроки з викликами інструментів, секунди, токени і кожен елемент; повтор того самого ходу —
+    «зі збереженої, моделі не кликали». Рядок журналу — без id акаунта."""
+    talk = args.talk or _new_id("say")
+    turn_id = args.turn or _new_id("say")
+    print(f"розмова: {talk}; хід: {turn_id}")
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        account = Account(found[0])
+        limits = app.deadlines(config.load())
+        started = datetime.now(UTC)
+        captured = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(captured):
+                answer = loop.say(account, talk, turn_id, " ".join(args.phrase), limits.call_s, limits.turn_s)
+        finally:
+            seconds = (datetime.now(UTC) - started).total_seconds()
+            logged = _parse_log(captured.getvalue())
+    except turn.Busy:
+        print("ще записую (busy)")
+        return 1
+    except errors.Failure as failure:
+        print(f"збій: {type(failure).__name__}: {failure}")
+        _print_turn(logged)
+        return 1
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+    stored = any(line.get("event") == "turn" and line.get("stored") for line in logged)
+    if stored:
+        print("зі збереженої, моделі не кликали")
+    _print_turn(logged)
+    for item in answer.get("items") or []:
+        text = str(item.get("text", "")).replace("\n", " / ")
+        actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
+        print(f"елемент: id {item.get('id')}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
+        print(f"  текст: {text}")
+    print(f"live: {answer.get('live')}")
+    print(f"секунди команди: {seconds:.2f}")
+    return 0
+
+
+def _print_turn(logged: list[dict[str, Any]]) -> None:
+    """Кроки ходу з рядка журналу `turn`: секунди й токени кожного виклику моделі й викликані інструменти."""
+    for line in logged:
+        if line.get("event") != "turn":
+            continue
+        calls = line.get("calls") or []
+        for number, call in enumerate(calls, start=1):
+            print(
+                f"крок {number}: секунд {call.get('seconds')}; токени вхід {call.get('tokens_in')}, вихід "
+                f"{call.get('tokens_out')}, роздуми {call.get('tokens_thought')}; інструменти "
+                f"{', '.join(call.get('tools') or []) or '—'}"
+            )
+        total_in = sum(int(call.get("tokens_in") or 0) for call in calls)
+        total_out = sum(int(call.get("tokens_out") or 0) for call in calls)
+        total_thought = sum(int(call.get("tokens_thought") or 0) for call in calls)
+        print(f"кроків: {len(calls)}; токени разом: вхід {total_in}, вихід {total_out}, роздуми {total_thought}")
+        print(f"секунди ходу: {line.get('seconds')}")
+    _print_log(logged)
+
+
 def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str, Any]:
     """Id розмови й ходу (`--talk`, `--turn`, без них — нові випадкові): у GET — параметрами запиту, у POST —
     полями тіла (якщо тіло — JSON-об'єкт або його немає)."""
@@ -723,6 +795,16 @@ def main() -> None:
         help="хід open нової розмови для акаунта власника в dev-базі: вид, стан, перший рядок, live, секунди",
     )
     open_command.set_defaults(run=_open)
+    say_command = commands.add_parser(
+        "say",
+        help="хід say для акаунта власника в dev-базі: справжня модель, кроки, інструменти, секунди, токени, елементи",
+    )
+    say_command.add_argument(
+        "phrase", metavar="ФРАЗА", nargs="+", help="власна фраза з міткою запуску; слова — через пробіл"
+    )
+    say_command.add_argument("--talk", metavar="Т", help="id розмови; без нього — нова розмова")
+    say_command.add_argument("--turn", metavar="Т1", help="id ходу; без нього — новий випадковий")
+    say_command.set_defaults(run=_say)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile

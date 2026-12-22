@@ -1,6 +1,6 @@
 """Запити сторінок: `GET /`, `/manifest.webmanifest`, `/static/{name}`, `/privacy`; вхід і вихід —
 `GET /auth/login`, `/auth/callback`, `/auth/signed-out`, `POST /auth/logout`; хід відкриття — `GET /api/open`
-(картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1).
+(картка 09: 2.7, 4.1 крок 3, 4.9 пункт 1); сказане — `POST /api/say` (картка 13: 2.7, 2.11 «Запити»).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -17,13 +17,14 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi import APIRouter, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 from mamamemory.base import log
 from mamamemory.base.config import Settings
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
-from mamamemory.talk import turn
+from mamamemory.talk import loop, turn
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 WEB_STATIC = WEB / "static"
@@ -130,6 +131,39 @@ def open_talk(request: Request) -> Response:
     params = request.query_params
     try:
         answer = turn.open_talk(Account(claims.sub), params.get("talk") or "", params.get("turn") or "")
+    except turn.BadId as bad:
+        log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
+        return Response(status_code=400)
+    except turn.Busy:
+        return JSONResponse({"busy": True}, status_code=409)
+    return JSONResponse(answer)
+
+
+@router.post("/api/say")
+async def say(request: Request) -> Response:
+    """Хід `say` для акаунта сесії: тіло `{talk, turn, text}` → `{items, live}`; інший хід цієї розмови ще йде —
+    409 і `{"busy": true}`; id не той, тіло не JSON-об'єкт чи порожній текст — 400 без тіла. Дедлайни виклику
+    моделі й ходу — з `Deadlines` застосунку (картка 13)."""
+    claims: session.SessionClaims = request.state.session
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    text = body.get("text") if isinstance(body, dict) else None
+    if not isinstance(body, dict) or not isinstance(text, str) or not text.strip():
+        log.event("error", kind="BadBody", path=request.url.path, status=400)
+        return Response(status_code=400)
+    deadlines = request.app.state.deadlines
+    try:
+        answer = await run_in_threadpool(
+            loop.say,
+            Account(claims.sub),
+            str(body.get("talk") or ""),
+            str(body.get("turn") or ""),
+            text,
+            deadlines.call_s,
+            deadlines.turn_s,
+        )
     except turn.BadId as bad:
         log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
         return Response(status_code=400)

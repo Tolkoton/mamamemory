@@ -25,4 +25,5 @@ OAUTH_CLIENT_SECRET = "mamamemory-oauth-client-secret"
 [ops]
 # У секреті — id акаунта власника, скопійованого в dev-базу; саме значення в профіль не пишеться.
 account_secret = "mamamemory-dev-account"
+# Лише примітка: пояс бере `clock.DEFAULT_ZONE` у продукті (і `mm clock` теж), а не цей рядок (картка 13).
 zone = "Europe/Berlin"

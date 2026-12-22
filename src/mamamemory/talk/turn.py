@@ -31,8 +31,8 @@ RUNNING = "running"
 DONE = "done"
 FAILED = "failed"
 
-Work = Callable[[], dict[str, Any]]
-"""Складає відповідь ходу `{items, live}`."""
+Work = Callable[[dict[str, Any]], dict[str, Any]]
+"""Складає відповідь ходу `{items, live}`; у переданий запис ходу кладе `contents`, `calls`, `tools`."""
 
 
 class BadId(ValueError):
@@ -108,7 +108,7 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
     }
     account.set(turn_path, record)
     try:
-        response = work()
+        response = work(record)
     except Exception as error:
         seconds = round(time.monotonic() - started, 3)
         account.set(turn_path, {**record, "state": FAILED, "seconds": seconds, "error": type(error).__name__})
@@ -118,8 +118,8 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
             **base,
             revision=settings.revision,
             seconds=seconds,
-            calls=[],
-            tools=[],
+            calls=record["calls"],
+            tools=record["tools"],
             items=[],
             error=type(error).__name__,
         )
@@ -145,17 +145,20 @@ def open_talk(account: Account, talk: str, turn: str) -> dict[str, Any]:
     """Хід `open`: уперше — підказка (і запис `settings/guide_shown`), далі — порожня розмова; без моделі й
     без Google."""
 
-    def work() -> dict[str, Any]:
+    def work(record: dict[str, Any]) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
         if account.get(GUIDE_SHOWN) is None:
-            guide = texts.GUIDE.text
-            items.append(
-                {"id": "guide", "kind": "guide", "state": "live", "text": guide, "actions": [], "speech": guide}
-            )
+            items.append(guide_item())
             account.set(GUIDE_SHOWN, {"shown": clock.utc_now()})
         return {"items": items, "live": None}
 
     return run_turn(account, talk, turn, "open", work)
+
+
+def guide_item() -> dict[str, Any]:
+    """Елемент «Що я вмію» — одна функція для відкриття й інструмента `guide` (картка 13)."""
+    guide = texts.GUIDE.text
+    return {"id": "guide", "kind": "guide", "state": "live", "text": guide, "actions": [], "speech": guide}
 
 
 def _replay(base: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:

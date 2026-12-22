@@ -6,6 +6,8 @@
 docs/essence.md — E-13, E-55, уроки 1–5; основа — старий `integrations/ai.py` (гілка
 `backup/before-rewrite-2026-12-17`): `lead_step`, `run_tools`, `_malformed`, `_content_once_more_on_5xx`.
 
+`Ctx` (картка 13) лежить тут, поруч із `Tool`, щоб модулі з інструментами не імпортували `talk`.
+
 Не робить: не виконує інструментів і не веде цикл розмови (це Розмова); не розпізнає звук (це картка голосу);
 паралельних викликів моделі розмови немає.
 """
@@ -14,8 +16,8 @@ import functools
 import json
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
-from datetime import UTC, datetime
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -26,6 +28,7 @@ from google.genai import types
 
 from mamamemory.base import config
 from mamamemory.base.errors import ModelFailed
+from mamamemory.store.account import Account
 
 ATTEMPTS = 3
 PAUSES_S = (2, 4)
@@ -36,6 +39,27 @@ TIMEOUTS = (httpx.TimeoutException, httpx2.TimeoutException)
 `retry_options` не повторює."""
 
 
+@dataclass
+class Ctx:
+    """Що бачить інструмент під час ходу (модулі з інструментами не імпортують `talk`): акаунт, id розмови й
+    ходу, номер виклику інструмента в ході з 1 (для id того, що пишеться одразу, — 3.1), «зараз» і пояс людини,
+    дедлайн ходу й межа одного виклику моделі, елементи відповіді ходу `items`, які інструменти додають."""
+
+    account: Account
+    talk: str
+    turn: str
+    now: datetime
+    zone: str
+    turn_deadline: datetime
+    call_s: int
+    call: int = 0
+    items: list[dict[str, Any]] = field(default_factory=list)
+
+    def call_deadline(self) -> datetime:
+        """Дедлайн одного виклику моделі: `call_s` від зараз, але не пізніше дедлайну ходу."""
+        return min(datetime.now(UTC) + timedelta(seconds=self.call_s), self.turn_deadline)
+
+
 @dataclass(frozen=True)
 class Tool:
     """Інструмент для моделі: `parameters` — JSON schema аргументів; `run(ctx, args) -> dict`, помилка —
@@ -44,7 +68,7 @@ class Tool:
     name: str
     description: str
     parameters: dict[str, Any]
-    run: Callable[[Any, dict[str, Any]], dict[str, Any]]
+    run: Callable[[Ctx, dict[str, Any]], dict[str, Any]]
 
 
 @functools.cache

@@ -46,12 +46,17 @@ class Deadlines:
     request_s: int
 
 
+def deadlines(settings: config.Settings) -> Deadlines:
+    """Дедлайни з налаштувань — і для сервера, і для `mm say` (той самий хід поза HTTP)."""
+    return Deadlines(settings.call_timeout_s, TURN_TIMEOUT_S, settings.request_timeout_s)
+
+
 def create_app() -> FastAPI:
     """Застосунок; налаштування читаються тут, під час виклику, а не при імпорті."""
     settings = config.load()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
-    app.state.deadlines = Deadlines(settings.call_timeout_s, TURN_TIMEOUT_S, settings.request_timeout_s)
+    app.state.deadlines = deadlines(settings)
     app.add_exception_handler(errors.Failure, _failure_handler)
     app.middleware("http")(_every_request)
     app.include_router(routes.router)

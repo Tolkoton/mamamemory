@@ -71,6 +71,17 @@ class Account:
             _check_segment(segment, "сегмент шляху")
         return "/".join([ROOT, self.sub, *segments])
 
+    def list(self, collection: str) -> list[tuple[str, dict[str, Any]]]:
+        """Документи однієї колекції під акаунтом: `[(id, вміст)]`; шлях `collection` веде до колекції
+        (непарна кількість сегментів), вкладених колекцій не читає."""
+        segments = collection.split("/")
+        if len(segments) % 2 != 1:
+            raise ValueError(f"шлях має вести до колекції (непарна кількість сегментів): {collection!r}")
+        for segment in segments:
+            _check_segment(segment, "сегмент шляху")
+        full = "/".join([ROOT, self.sub, *segments])
+        return [(snapshot.id, snapshot.to_dict() or {}) for snapshot in _client().collection(full).stream()]
+
     def get(self, path: str) -> dict[str, Any] | None:
         snapshot = _client().document(self.path(path)).get()
         if not snapshot.exists:

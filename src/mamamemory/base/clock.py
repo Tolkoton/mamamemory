@@ -13,6 +13,9 @@ from zoneinfo import ZoneInfo
 
 WEEKDAYS = ("понеділок", "вівторок", "середа", "четвер", "пʼятниця", "субота", "неділя")
 DAYS_AHEAD = 8
+DEFAULT_ZONE = "Europe/Berlin"
+"""Пояс, поки розмова не знає поясу календаря людини (`talks/{talk}.zone`): «пояс за замовчуванням
+`Europe/Berlin` [арх.]» (architecture, «Налаштування»); картка 13."""
 
 
 def now(zone: str) -> datetime:
