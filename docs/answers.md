@@ -91,7 +91,7 @@
   є відповіді не ті, що чекали
   ```
 - Розклад (б): встановлено в cron (`*/5 * * * * /usr/bin/python3 /home/lao/sonko/mamamemory-dev-deploy-cron.py >> /home/lao/sonko/mamamemory-dev-deploy.log 2>&1`), журнал — `/home/lao/sonko/mamamemory-dev-deploy.log`, стан — `/home/lao/sonko/mamamemory-dev-deploy.state`.
-- TTL (в): не вмикався згідно з поправкою 2 запиту.
+- TTL (в): увімкнено на групах колекцій questions, talks, turns у базі mamamemory-dev (state: CREATING); у базі продукції mamamemory не вмикався (Listed 0 items).
 - Звірка cookie (г): `mm signin accepts` повернув `приймаю` (новий код приймає cookie старого коду з гілки `backup/before-rewrite-2026-12-17` на dev-ключі). Тимчасовий файл ключа та окремий клон видалено.
 - Дозвіл на виклик закритого сервісу (ґ): додано роль `roles/run.invoker` для service account сервера `sonny-subscriber@pocket-lawyer-431614.iam.gserviceaccount.com` на `mamamemory-dev`.
 
