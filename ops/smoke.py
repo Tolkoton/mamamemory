@@ -52,9 +52,10 @@ def fetch(
     cookie: str | None = None,
     login_cookie: str | None = None,
     bearer: str | None = None,
+    content_type: str = "application/json",
 ) -> Answer:
     """Один справжній HTTP-запит; за `Location` не йде. `cookie` — `mm_session`, `login_cookie` — `mm_login`,
-    `bearer` — токен ідентичності для закритого сервісу."""
+    `bearer` — токен ідентичності для закритого сервісу, `content_type` — тип тіла (файл у `mm call --file`)."""
     parts = urllib.parse.urlsplit(base_url)
     connection_class = http.client.HTTPSConnection if parts.scheme == "https" else http.client.HTTPConnection
     if parts.hostname is None:
@@ -62,7 +63,7 @@ def fetch(
     connection = connection_class(parts.hostname, parts.port, timeout=REQUEST_WAIT_S)
     headers = {}
     if body is not None:
-        headers["Content-Type"] = "application/json"
+        headers["Content-Type"] = content_type
     cookies = [f"{name}={value}" for name, value in (("mm_session", cookie), ("mm_login", login_cookie)) if value]
     if cookies:
         headers["Cookie"] = "; ".join(cookies)
@@ -116,6 +117,7 @@ PAGES = (
     ("/manifest.webmanifest", 200),
     ("/static/app.js", 200),
     ("/static/items.js", 200),
+    ("/static/plus.js", 200),
     ("/static/app.css", 200),
     ("/privacy", 200),
     ("/docs", 404),

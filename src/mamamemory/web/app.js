@@ -14,8 +14,12 @@
 // місці (4.2 крок 7, E-27; «видалити і перерендерити список. Все.» [власник, 2026-11-23]); строк питання 10 хвилин
 // і звірка при поверненні з фону (3.2, 4.8 п. 4, урок 40); питання `m:…` строком не гасне (3.2). Кнопка в картці
 // прибирає з поля лише щойно розпізнаний і не правлений текст (Є-29).
+// Картка 22: хід з файлом (`sendFile`, кличе plus.js) — той самий запит, повтор, збої й відповідь, що для ➤ і
+// натиску; тіло — сам файл з його MIME, `talk` і `turn` — параметри адреси (2.11, 4.5 крок 2); поки хід чекає
+// відповіді, ＋ сірий, як ➤ (2.12: «решта сіріє»).
 
 import { drawItem } from "./items.js";
+import { startPlus } from "./plus.js";
 
 const TO_LOGIN = "/auth/login";
 
@@ -42,6 +46,9 @@ const QUESTION_MS = 10 * 60 * 1000;
 const MATERIAL = "m:";
 /** Ключ `sessionStorage`: текст поля й id розмови перед «Увійти» (Є-34). */
 const RETURN_KEY = "mm_sign_in_return";
+const JSON_TYPE = "application/json";
+/** Файл без типу від телефона — сервер відмовить словами `BadFile` (тип). */
+const OCTET_TYPE = "application/octet-stream";
 
 /** Що екран поклав перед «Увійти»: `{talk, draft}` один раз; інакше `null`. */
 function takeReturn() {
@@ -103,6 +110,7 @@ export function showGuide(text) {
 
 const draft = document.getElementById("draft");
 const send = document.getElementById("send");
+const add = document.getElementById("add");
 let waiting = false;
 /** Текст поля щойно розпізнаний і ще не правлений (позначку ставить 🎤, правка з клавіатури її знімає; Є-29). */
 let heard = false;
@@ -112,9 +120,10 @@ export function markHeard() {
   heard = true;
 }
 
-/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2). */
+/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2); ＋ сірий, поки хід чекає відповіді. */
 function updateSend() {
   send.disabled = waiting || draft.value.trim() === "";
+  add.disabled = waiting;
 }
 
 /** Поки йде запит, усі кнопки розмови сірі й не відповідають; позначка `held` — що ввімкнути потім. */
@@ -198,13 +207,13 @@ function afterAnswer(answer) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Хід `POST path` з тілом `body` (id ходу в ньому один на всі повтори), однаково для ➤ і натиску:
+/** Хід `POST path` з тілом `body` типу `type` (id ходу один на всі повтори), однаково для ➤, натиску й файла:
  *  `fetch` кинув — одразу ще раз; удруге — `{offline: true}`; «ще записую» (409 `{busy: true}` з talk/turn.py) —
  *  знову кожні 2 с, доки від першого надсилання не мине 60 с, тоді `{failed: true}`; 401 без `error` — на вхід
  *  (`null`); `{items, live}` чи `{error: {kind, text}}` — як є; решта — `{failed: true}`. */
-async function turnRequest(path, body) {
+async function turnRequest(path, body, type) {
   const started = Date.now();
-  const options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const options = { method: "POST", headers: { "Content-Type": type }, body };
   let unanswered = 0;
   for (;;) {
     const left = REQUEST_S * 1000 - (Date.now() - started);
@@ -340,7 +349,7 @@ async function sendDraft() {
   draft.value = "";
   heard = false;
   begin();
-  const answer = await turnRequest("/api/say", { talk, turn: crypto.randomUUID(), text });
+  const answer = await turnRequest("/api/say", JSON.stringify({ talk, turn: crypto.randomUUID(), text }), JSON_TYPE);
   if (!answer) return;
   if (answer.offline) draft.value = draft.value ? `${text} ${draft.value}` : text;
   place(answer, mine, thinking, false);
@@ -357,9 +366,27 @@ async function press(item, row, action) {
   const { mine, thinking } = mineWith(action.label, action.verb || "");
   begin();
   const body = { talk, turn: crypto.randomUUID(), item: row ? row.id : item.id, action: action.id };
-  const answer = await turnRequest("/api/press", body);
+  const answer = await turnRequest("/api/press", JSON.stringify(body), JSON_TYPE);
   if (!answer) return;
   place(answer, mine, thinking, true);
+}
+
+/** Хід з файлом (plus.js): її репліка `label` праворуч, під нею `verb`; `POST /api/file?talk=…&turn=id` з тілом —
+ *  самим файлом і його MIME (`id` — id ходу й матеріалу, той самий на всіх повторах); відповідь стає на місце
+ *  `verb`. Повертає, коли запит скінчився. */
+export async function sendFile(file, id, label, verb) {
+  if (waiting) return;
+  const { mine, thinking } = mineWith(label, verb);
+  begin();
+  const path = `/api/file?talk=${encodeURIComponent(talk)}&turn=${encodeURIComponent(id)}`;
+  const answer = await turnRequest(path, file, file.type || OCTET_TYPE);
+  if (!answer) return;
+  place(answer, mine, thinking, false);
+}
+
+/** Слова для мами `text` як `notice` у кінці розмови (plus.js: «Фото не дійшло…»). */
+export function showNotice(text) {
+  conversation.append(noticeNode(text));
 }
 
 /** Хід `open`: id ходу новий на кожен запит; `items` малюються за `kind`, живе питання чи меню (`live`) — живе. */
@@ -455,4 +482,5 @@ document.addEventListener("visibilitychange", () => {
 
 if (back && typeof back.draft === "string") draft.value = back.draft;
 updateSend();
+startPlus();
 open();

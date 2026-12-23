@@ -184,6 +184,31 @@ WHICH_DOCUMENT = Text(
     + " (старий `FOUND_SEVERAL` без «Знайшла кілька.»: рядки показує застосунок)",
 )
 
+# ＋ і документ на екрані (картка 22): `web/plus.js` бере їх дослівно. Основа — `LOST_TEXT` у
+# `src/mamamemory/web/picker.js` і `OPEN_FAILED` у `src/mamamemory/web/documents.js` гілки
+# `backup/before-rewrite-2026-12-17`; «Натисніть», «спробуйте», «спитайте» → «Натисни», «спробуй», «спитай»
+SENDING = Text(
+    "Надсилаю…",
+    "essence E-49 («Надсилаю…», праворуч «📎 ім'я файла»); architecture 4.5 крок 2; "
+    + _J3_SHOW.format(state="крок 10"),
+)
+PHOTO_LOST = Text(
+    "Фото не дійшло: поки була відкрита камера, телефон перезапустив застосунок. Натисни ＋ і спробуй ще раз.",
+    "essence E-54, урок 39; architecture 2.12 («один раз «Фото не дійшло…»»), 4.5 крок 1; "
+    + _J3_SHOW.format(state="10c, AC-16")
+    + "; «Значить, я нажав камеру, зробив фотку, потім не було нічого.» [власник, 2026-12-04]; "
+    + _TY,
+)
+OPEN_FULL = Text(
+    "Відкрити на весь екран",
+    "essence E-57, E-60; architecture 2.12, 4.7 крок 2; " + _J3_SHOW.format(state="S3, кроки 3–4"),
+)
+CLOSE = Text("Закрити", "essence E-60; " + _J3_SHOW.format(state="S4, кроки 4–5"))
+OPEN_FAILED = Text(
+    "Не вдалося відкрити документ. Спробуй ще раз чи спитай «які в мене файли?».",
+    "essence E-60; " + _J3_SHOW.format(state="S7, 3a, AC-13") + "; " + _TY,
+)
+
 # Подія чи задача без назви (картка 23)
 NO_TITLE = Text(
     "(без назви)",

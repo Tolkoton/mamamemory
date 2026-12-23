@@ -5,8 +5,10 @@
 // назви — «✓ ✗ праворуч» [власник, 2026-12-03]; лише textContent), 2.7 (`guide()` — «Що я вмію» вгорі); docs/journeys/
 // J-3-pokazaty-dokument.md S5 (кожен документ натискається), S11 (рядок файла — велика кнопка, заголовок папки не
 // натискається). Своїх слів і своїх кнопок тут немає. Обробку натиску будує наступна картка.
+// Картка 22: `document` — фото чи підпис і «Відкрити на весь екран» малює `documentNodes` з plus.js (J-3 S3).
 
 import { showGuide } from "./app.js";
+import { documentNodes } from "./plus.js";
 
 /** Кнопка дії: підпис — `label`; елемент не живий — сіра й `disabled`. */
 function button(action, live, className, onPress) {
@@ -73,6 +75,8 @@ export function drawItem(item, onAction) {
     node.append(paragraph(item.text, "item-title"));
   } else if (item.kind === "notice") {
     node.append(paragraph(item.text, "notice-text"));
+  } else if (item.kind === "document") {
+    node.append(...documentNodes(item));
   } else {
     node.append(paragraph(item.text, "item-text"));
   }

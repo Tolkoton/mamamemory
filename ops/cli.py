@@ -14,7 +14,8 @@
 «Межа запуску», 9.2 П6, П7, П8, картка 24; рядки карток планів у `mm say` і `mm call` — запис без мітки лише видом
 і часом, текст моделі після інструментів планів — лише довжиною, «Вивід `mm`», картка 25).
 `mm turns export` — 3.2 («Зміст ходів — особисті дані»), 6.5, 9.1 ризик 15, картка 35а. `--then` у `mm call` (другий
-запит з тією самою cookie) і адреса власника в тілі як «АДРЕСА» — 2.12, «Вивід `mm`», картка 10.
+запит з тією самою cookie) і адреса власника в тілі як «АДРЕСА» — 2.12, «Вивід `mm`», картка 10. `--file` у `mm call`
+(тіло — файл, як шле екран; вивід без змісту, як `mm file`) — 2.11, 4.5 крок 2, «Вивід `mm`», картка 22.
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready`, `mm inspect` і `mm turns export` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконуються лише `mm inspect`
 (лише читання форм) і `mm turns export` (лише читання однієї розмови), інша команда — відмова з кодом 1. Це
@@ -1165,7 +1166,7 @@ def _file(args: argparse.Namespace) -> int:
     елементів, секунди ходу проти 60 с, чи відповідь збережена, копії. Текст, опис, назви й тексти елементів — лише
     для файлів з `poc/out/` (вигадані дані); з інших — лише довжини («Вивід `mm`»)."""
     path: Path = args.file
-    mime = EXTRA_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    mime = _mime_of(path)
     turn_id = args.turn or _new_id("file")
     talk = args.talk or f"file-{turn_id}"[:64]
     shown = path.resolve().is_relative_to(probes.FICTIONAL)
@@ -1281,6 +1282,29 @@ def _file(args: argparse.Namespace) -> int:
     return 0
 
 
+def _mime_of(path: Path) -> str:
+    """MIME файла за розширенням (`EXTRA_TYPES`, тоді `mimetypes`); невідоме — `application/octet-stream`."""
+    return EXTRA_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+
+
+def _material_shown(account: Account, material_id: str) -> None:
+    """Матеріал файла, як друкує `mm file`, без тексту, опису й назви папки: id, вид, MIME, стан, чи є папка, чи є
+    питання про нову папку (картка 22)."""
+    material = questions.material(account, material_id)
+    if material is None:
+        print("матеріалу немає")
+        return
+    in_folder = bool(material.case_id) and "/" not in (material.case_id or "")
+    folder = in_folder and account.get(f"cases/{material.case_id}") is not None
+    print(
+        f"матеріал: id {material.material_id}; вид {material.kind}; mime {material.mime}; state {material.state}; "
+        f"asked {material.asked}"
+    )
+    print(
+        f"папка: {'так' if folder else 'ні'}; питання про нову папку: {'так' if material.state == 'pending' else 'ні'}"
+    )
+
+
 def _generation(account: Account, material_id: str) -> int | None:
     """Покоління об'єкта `{sub}/{material_id}` у dev-бакеті (None — об'єкта немає чи id не сегмент)."""
     try:
@@ -1333,12 +1357,12 @@ def _print_turn(logged: list[dict[str, Any]]) -> None:
 
 
 def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str, Any]:
-    """Id розмови й ходу (`--talk`, `--turn`, без них — нові випадкові): у GET — параметрами запиту, у POST —
-    полями тіла (якщо тіло — JSON-об'єкт або його немає)."""
+    """Id розмови й ходу (`--talk`, `--turn`, без них — нові випадкові): у GET і з `--file` — параметрами запиту, як
+    шле екран (картка 22), у POST — полями тіла (якщо тіло — JSON-об'єкт або його немає)."""
     talk = args.talk or _new_id("call")
     turn_id = args.turn or _new_id("call")
     print(f"розмова: {talk}; хід: {turn_id}")
-    if args.method.upper() == "GET":
+    if args.method.upper() == "GET" or args.file is not None:
         parts = urllib.parse.urlsplit(path)
         query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
         query = [(key, value) for key, value in query if key not in ("talk", "turn")]
@@ -1354,18 +1378,35 @@ def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str,
 def _call(args: argparse.Namespace) -> int:
     """Справжній сервер у цьому процесі й один справжній HTTP-запит без переходу за 302; з `--signed` — з cookie
     акаунта власника. Id розмови й ходу — з `--talk` і `--turn` або нові. Код 0 — сервер відповів будь-яким
-    кодом. Рядки журналу сервера друкуються без id акаунта."""
+    кодом. Рядки журналу сервера друкуються без id акаунта. З `--file` (картка 22) тіло — байти файла, `Content-Type`
+    — за розширенням, `talk` і `turn` — параметри адреси, як шле екран; друкує, як `mm file`: id, вид, розмір, папка
+    чи питання (так/ні), без тексту, опису й назви папки."""
     parsed: Any = None
+    if args.body is not None and args.file is not None:
+        print("відмова: ТІЛО і --file разом не вживаються")
+        return 1
     if args.body is not None:
         try:
             parsed = json.loads(args.body)
         except ValueError:
             print("ТІЛО не JSON")
             return 1
+    if args.file is not None and not args.turn:
+        args.turn = _new_id("call")
     path, parsed = _with_turn_ids(args, args.path, parsed)
     body = None if parsed is None else json.dumps(parsed, ensure_ascii=False).encode("utf-8")
+    content_type = "application/json"
+    if args.file is not None:
+        try:
+            body = args.file.read_bytes()
+        except OSError as error:
+            print(f"відмова: файл не прочитано ({type(error).__name__})")
+            return 1
+        content_type = _mime_of(args.file)
+        print(f"файл: {args.file.name}; байтів {len(body)}; тип {content_type}")
     cookie = None
     email = None
+    sub = None
     then: tuple[smoke.Answer, list[dict[str, Any]]] | None = None
     try:
         if args.signed:
@@ -1377,12 +1418,17 @@ def _call(args: argparse.Namespace) -> int:
             cookie = session.issue_session(sub, email, datetime.now(UTC))
             print("cookie: акаунт власника в dev-базі (значення не друкується)")
         with smoke.local_server() as base_url:
-            request = functools.partial(smoke.fetch, base_url, args.method.upper(), path, body=body, cookie=cookie)
+            request = functools.partial(
+                smoke.fetch, base_url, args.method.upper(), path, body=body, cookie=cookie, content_type=content_type
+            )
             answer, logged = _with_server_log(request)
             if args.then is not None:
                 then_method, then_path = args.then
                 then_request = functools.partial(smoke.fetch, base_url, then_method.upper(), then_path, cookie=cookie)
                 then = _with_server_log(then_request)
+            if args.file is not None:
+                _print_file_answer(answer, logged, None if sub is None else Account(sub), args.turn)
+                return 0
     except config.ConfigRefused as refused:
         print(f"відмова: {refused}")
         return 1
@@ -1426,6 +1472,38 @@ def _print_answer(answer: smoke.Answer, logged: list[dict[str, Any]], email: str
     else:
         # двійкове тіло (оригінал файла, картка 20) — лише тип і кількість байтів, не вміст
         print(f"тіло: двійкове; Content-Type {content_type}; байтів {len(body)}")
+    _print_log(logged)
+
+
+def _print_file_answer(
+    answer: smoke.Answer, logged: list[dict[str, Any]], account: Account | None, material_id: str
+) -> None:
+    """Відповідь `mm call --file` без змісту: код; відповідь ходу — id, вид, стан, дії й довжина тексту кожного
+    елемента (у ньому назва папки чи слова моделі про файл власника), `live`; збій — вид і довжина тексту; з
+    `--signed` — матеріал, як друкує `mm file` (`_material_shown`); журнал сервера без id акаунта."""
+    print(f"код: {answer.status}")
+    try:
+        parsed = json.loads(answer.body) if answer.body else None
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+        print("тіло: відповідь ходу")
+        for item in parsed["items"]:
+            if not isinstance(item, dict):
+                continue
+            actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
+            print(f"елемент: id {item.get('id')}; kind {item.get('kind')}; state {item.get('state')}; дії {actions}")
+            print(f"  довжина тексту: {len(str(item.get('text', '')))}")
+        print(f"live: {parsed.get('live')}")
+    elif isinstance(parsed, dict) and isinstance(parsed.get("error"), dict):
+        error = parsed["error"]
+        print(f"тіло: збій {error.get('kind')}; довжина тексту {len(str(error.get('text', '')))}")
+    elif isinstance(parsed, dict) and parsed.get("busy"):
+        print("тіло: ще записую (busy)")
+    else:
+        print(f"тіло: тип {answer.header('Content-Type')}; байтів {len(answer.body)}")
+    if account is not None:
+        _material_shown(account, material_id)
     _print_log(logged)
 
 
@@ -1581,6 +1659,13 @@ def main() -> None:
         nargs=2,
         metavar=("МЕТОД", "ШЛЯХ"),
         help="другий запит до того самого сервера з тією самою cookie (картка 10: вихід, тоді GET /)",
+    )
+    call.add_argument(
+        "--file",
+        type=Path,
+        metavar="ФАЙЛ",
+        help="тіло — байти файла, Content-Type за розширенням, talk і turn — параметри адреси, як шле екран "
+        "(картка 22); друкує id, вид, розмір, папка чи питання — без тексту, опису й назви папки",
     )
     call.set_defaults(run=_call)
     open_command = commands.add_parser(
