@@ -72,6 +72,29 @@
 - `OAUTH_CLIENT_ID` живого застосунку (не секрет: стоїть в адресі входу): `1017046526541-879u2297bel12b5tkh2fmn6fljc2q32k.apps.googleusercontent.com`. Секрет клієнта — Secret Manager `mamamemory-oauth-client-secret`.
 - Адреса повернення в клієнті одна — `https://mamamemory-2mfebgg56q-ey.a.run.app/auth/callback`. На інші адреси (dev-сервіс, тег `next`, localhost) Google відповідає `redirect_uri_mismatch`; дописати адресу можна лише руками в Cloud Console, і план на це не спирається.
 
+### 2026-12-23 — запит 2: dev-сервіс (виконано)
+- Адреса сервісу: `https://mamamemory-dev-1017046526541.europe-west3.run.app` (збігається з `BASE_URL`).
+- Ревізія: нова `mamamemory-dev-00001-csj`, digest `europe-west3-docker.pkg.dev/pocket-lawyer-431614/cloud-run-source-deploy/mamamemory-dev@sha256:08c6364dea4554367ef630b20afbd9a280547412bf6d2d1a2ad162f29020ac13`; попередньої ревізії не було (створення сервісу).
+- Збій старту контейнера: `ModuleNotFoundError: No module named 'httpx'` у `src/mamamemory/models/gemini.py` (пакет `httpx` не зазначено в `pyproject.toml`, оскільки `google-genai` 3.12.0 перейшов на `httpx2`). Контейнер завершується з кодом 1 під час запуску uvicorn, Cloud Run не може перевести трафік на ревізію. Згідно з правилом запиту («нічого не обходь і не виправляй у коді»), код не змінювався.
+- `uv run mm smoke --at dev`: код 1. Вивід:
+  ```text
+  сервер: dev
+  токен ідентичності: є (audience — BASE_URL профілю)
+  GET /: 503 НЕ ТАК (чекали 302); Location: —; Cache-Control: —; тип: text/html
+  GET /api/open: 500 НЕ ТАК (чекали 401); Location: —; Cache-Control: —; тип: text/html; charset=UTF-8
+  GET /manifest.webmanifest: 500 НЕ ТАК (чекали 200); Location: —; Cache-Control: —; тип: text/html; charset=UTF-8
+  GET /privacy: 500 НЕ ТАК (чекали 200); Location: —; Cache-Control: —; тип: text/html; charset=UTF-8
+  GET /docs: 503 НЕ ТАК (чекали 404); Location: —; Cache-Control: —; тип: text/html
+  GET /redoc: 500 НЕ ТАК (чекали 404); Location: —; Cache-Control: —; тип: text/html; charset=UTF-8
+  GET /openapi.json: 500 НЕ ТАК (чекали 404); Location: —; Cache-Control: —; тип: text/html; charset=UTF-8
+  значків з manifest не перевірено
+  є відповіді не ті, що чекали
+  ```
+- Розклад (б): встановлено в cron (`*/5 * * * * /usr/bin/python3 /home/lao/sonko/mamamemory-dev-deploy-cron.py >> /home/lao/sonko/mamamemory-dev-deploy.log 2>&1`), журнал — `/home/lao/sonko/mamamemory-dev-deploy.log`, стан — `/home/lao/sonko/mamamemory-dev-deploy.state`.
+- TTL (в): не вмикався згідно з поправкою 2 запиту.
+- Звірка cookie (г): `mm signin accepts` повернув `приймаю` (новий код приймає cookie старого коду з гілки `backup/before-rewrite-2026-12-17` на dev-ключі). Тимчасовий файл ключа та окремий клон видалено.
+- Дозвіл на виклик закритого сервісу (ґ): додано роль `roles/run.invoker` для service account сервера `sonny-subscriber@pocket-lawyer-431614.iam.gserviceaccount.com` на `mamamemory-dev`.
+
 ## Решта відповідей
 
 Поки порожньо. Нова відповідь дописується так: `### <дата> — <про що, з номером питання>`, далі де сказано і слова дослівно.
