@@ -115,6 +115,7 @@ PAGES = (
     ("/api/open", 401),
     ("/manifest.webmanifest", 200),
     ("/static/app.js", 200),
+    ("/static/items.js", 200),
     ("/static/app.css", 200),
     ("/privacy", 200),
     ("/docs", 404),

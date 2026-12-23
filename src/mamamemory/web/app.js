@@ -4,8 +4,15 @@
 // (живе питання чи меню з `GET /api/open`, Є-34), 9.3 Є-30 (поле ніде не зберігається); docs/journeys/
 // J-4-uviity-i-vyity.md S1, S5, S6, 4a. Основа — `SIGN_OUT_STEPS` і `nextSignOut` у src/mamamemory/web/help.js гілки
 // backup/before-rewrite-2026-12-17. Тексти й кнопки приходять із сервера; своїх слів тут немає.
+// Картка 21: ➤ шле `POST /api/say`, її репліка праворуч і «Думаю…» під нею, відповідь малює `drawItem` з items.js;
+// найновіша відповідь видна з початку (2.12; J-1 S1, S2; «має завжди бути видимий внизу» [власник, 2026-11-27]).
+
+import { drawItem } from "./items.js";
 
 const TO_LOGIN = "/auth/login";
+
+/** Дослівно як `THINKING` у src/mamamemory/base/texts.py (J-1 S2: «своє повідомлення праворуч, «Думаю…»»). */
+const THINKING = "Думаю…";
 
 /** Id розмови — новий на кожне завантаження сторінки («3 не зберігати контекст» [власник, 2026-11-19]). */
 export const talk = crypto.randomUUID();
@@ -46,19 +53,16 @@ export function showGuide(text) {
   guide.hidden = false;
 }
 
-/** Елемент відповіді за `kind`: `guide` розгортає блок «Що я вмію», решта — абзац ліворуч з текстом. */
-export function draw(item, live) {
-  if (item.kind === "guide") {
-    showGuide(item.text);
-    return;
+/** Елементи відповіді `{items, live}` через `drawItem`; живий елемент позначено. Вузли — у порядку відповіді. */
+function drawAnswer(answer) {
+  const nodes = [];
+  for (const item of answer.items || []) {
+    const node = drawItem(item);
+    if (!node) continue;
+    if (item.id === answer.live) node.dataset.live = "true";
+    nodes.push(node);
   }
-  const paragraph = document.createElement("p");
-  paragraph.textContent = item.text;
-  paragraph.dataset.id = item.id;
-  paragraph.dataset.kind = item.kind;
-  paragraph.dataset.state = item.state;
-  if (live) paragraph.dataset.live = "true";
-  conversation.append(paragraph);
+  return nodes;
 }
 
 /** Хід `open`: id ходу новий на кожен запит; `items` малюються за `kind`, живе питання чи меню (`live`) — живе. */
@@ -66,8 +70,59 @@ async function open() {
   const turn = crypto.randomUUID();
   const response = await request(`/api/open?talk=${talk}&turn=${turn}`);
   if (!response || !response.ok) return;
-  const answer = await response.json();
-  for (const item of answer.items || []) draw(item, item.id === answer.live);
+  conversation.append(...drawAnswer(await response.json()));
+}
+
+const draft = document.getElementById("draft");
+const send = document.getElementById("send");
+let waiting = false;
+
+/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2). */
+function updateSend() {
+  send.disabled = waiting || draft.value.trim() === "";
+}
+
+/** Відповідь ходу `say`: `{items, live}` чи `{error: {kind, text}}`; вхід, мережа чи не JSON — `null`. */
+async function say(text) {
+  const response = await request("/api/say", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ talk, turn: crypto.randomUUID(), text }),
+  });
+  if (!response) return null;
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+/** ➤: фраза праворуч, поле порожніє, під нею «Думаю…»; відповідь стає на місце «Думаю…» і видна з початку. */
+async function sendDraft() {
+  const text = draft.value.trim();
+  if (waiting || text === "") return;
+  const mine = document.createElement("p");
+  mine.className = "mine";
+  mine.textContent = text;
+  const thinking = document.createElement("p");
+  thinking.className = "thinking";
+  thinking.textContent = THINKING;
+  conversation.append(mine, thinking);
+  draft.value = "";
+  waiting = true;
+  updateSend();
+  thinking.scrollIntoView({ block: "end" });
+  const answer = await say(text);
+  let nodes = [];
+  if (answer && answer.error) {
+    nodes = [drawItem({ id: "error", kind: "notice", state: "done", text: answer.error.text, actions: [] })];
+  } else if (answer) {
+    nodes = drawAnswer(answer);
+  }
+  thinking.replaceWith(...nodes);
+  waiting = false;
+  updateSend();
+  if (nodes.length) nodes[0].scrollIntoView({ block: "start" });
 }
 
 /** «Що я вмію»: розгорнутий — згорнути; згорнутий — текст з `GET /api/card?id=guide` і розгорнути. */
@@ -137,6 +192,8 @@ async function askSignOut() {
   signOut("open");
 }
 
+draft.addEventListener("input", updateSend);
+send.addEventListener("click", sendDraft);
 document.getElementById("help").addEventListener("click", toggleGuide);
 document.getElementById("sign-out").addEventListener("click", askSignOut);
 signOutWindow.addEventListener("click", (event) => {
@@ -144,4 +201,5 @@ signOutWindow.addEventListener("click", (event) => {
 });
 window.addEventListener("popstate", () => signOut("popstate"));
 
+updateSend();
 open();

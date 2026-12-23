@@ -42,3 +42,8 @@ hint = "Перепиши названий текст у src/mamamemory/base/text
 name = "node-app"
 run = "node --check src/mamamemory/web/app.js"
 hint = "Виправ синтаксис у названому рядку src/mamamemory/web/app.js; web/package.json лишається рівно {\"type\": \"module\"}."
+
+[[check]]
+name = "node-items"
+run = "node --check src/mamamemory/web/items.js"
+hint = "Виправ синтаксис у названому рядку src/mamamemory/web/items.js; web/package.json лишається рівно {\"type\": \"module\"}."

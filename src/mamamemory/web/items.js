@@ -1,0 +1,99 @@
+// items.js — одна функція малює елемент відповіді за його видом, станом і діями (картка 21).
+// Джерело: docs/architecture.md — «Спільні домовленості» («Хід і відповідь»: елемент `{id, kind, state, text, rows?,
+// actions, speech}`, рядок `{id, text, actions}`, кнопка `{id, label, verb}`), 2.12 «Екран» (одна функція малює
+// елемент; кнопки приходять із сервера; рядки-кнопки в картці «Папки й файли» і у виборі; ✓ ✗ невеликі, праворуч від
+// назви — «✓ ✗ праворуч» [власник, 2026-12-03]; лише textContent), 2.7 (`guide()` — «Що я вмію» вгорі); docs/journeys/
+// J-3-pokazaty-dokument.md S5 (кожен документ натискається), S11 (рядок файла — велика кнопка, заголовок папки не
+// натискається). Своїх слів і своїх кнопок тут немає. Обробку натиску будує наступна картка.
+
+import { showGuide } from "./app.js";
+
+/** Кнопка дії: підпис — `label`; елемент не живий — сіра й `disabled`. */
+function button(action, live, className, onPress) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = className;
+  node.textContent = action.label;
+  node.dataset.action = action.id;
+  node.disabled = !live;
+  node.addEventListener("click", onPress);
+  return node;
+}
+
+/** Абзац з текстом і класом. */
+function paragraph(text, className) {
+  const node = document.createElement("p");
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+/** Рядок картки чи вибору: одна дія — весь рядок одна велика кнопка з текстом рядка; кілька — назва й невеликі
+ *  кнопки праворуч; без дій — простий текст (заголовок папки). */
+function drawRow(item, row, live, onAction) {
+  const actions = row.actions || [];
+  const press = (action) => () => {
+    if (onAction) onAction(item, row, action);
+  };
+  if (actions.length === 1) {
+    const node = button(actions[0], live, "row-button", press(actions[0]));
+    node.textContent = row.text;
+    node.dataset.row = row.id;
+    return node;
+  }
+  if (actions.length === 0) {
+    const node = paragraph(row.text, "row-plain");
+    node.dataset.row = row.id;
+    return node;
+  }
+  const node = document.createElement("div");
+  node.className = "row";
+  node.dataset.row = row.id;
+  const buttons = document.createElement("span");
+  buttons.className = "row-actions";
+  buttons.append(...actions.map((action) => button(action, live, "row-small", press(action))));
+  node.append(paragraph(row.text, "row-text"), buttons);
+  return node;
+}
+
+/** Елемент відповіді → DOM-вузол; `guide` у розмові нічого не малює (`null`), а розгортає «Що я вмію» вгорі.
+ *  Натиск кнопки елемента кличе `onAction(item, null, action)`, кнопки рядка — `onAction(item, row, action)`. */
+export function drawItem(item, onAction) {
+  if (item.kind === "guide") {
+    showGuide(item.text);
+    return null;
+  }
+  const live = item.state === "live";
+  const node = document.createElement("div");
+  node.className = `item ${item.kind}`;
+  node.dataset.id = item.id;
+  node.dataset.kind = item.kind;
+  node.dataset.state = item.state;
+  if (item.kind === "card") {
+    node.append(paragraph(item.text, "item-title"));
+  } else if (item.kind === "notice") {
+    node.append(paragraph(item.text, "notice-text"));
+  } else {
+    node.append(paragraph(item.text, "item-text"));
+  }
+  if (item.kind === "card" || item.kind === "choice") {
+    const rows = document.createElement("div");
+    rows.className = "rows";
+    rows.append(...(item.rows || []).map((row) => drawRow(item, row, live, onAction)));
+    node.append(rows);
+  }
+  const actions = item.actions || [];
+  if (actions.length) {
+    const buttons = document.createElement("div");
+    buttons.className = "actions";
+    buttons.append(
+      ...actions.map((action) =>
+        button(action, live, "action", () => {
+          if (onAction) onAction(item, null, action);
+        }),
+      ),
+    );
+    node.append(buttons);
+  }
+  return node;
+}

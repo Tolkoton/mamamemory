@@ -1,7 +1,8 @@
 /* app.css — порожній екран (картка 10). Джерело: docs/architecture.md 2.12 «Химери Android» (ніщо не ширше за
    екран, верх і низ sticky, 100dvh — урок 38; interactive-widget у viewport — E-09), 6.4; «має завжди бути видимий
    внизу» [власник, 2026-11-27]. Шрифти, кольори й розміри кнопок — з блоку <style> у src/mamamemory/web/index.html
-   гілки backup/before-rewrite-2026-12-17. */
+   гілки backup/before-rewrite-2026-12-17. Картка 21 — репліка, «Думаю…», елементи й рядки з items.js (2.12;
+   «✓ ✗ праворуч» [власник, 2026-12-03]). */
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { max-width: 100%; overflow-x: hidden; }
@@ -22,7 +23,28 @@ h1 { font-size: 24px; margin: 0; color: #2f6b4f; flex: 1; min-width: 0; overflow
 
 /* розмова між верхом і низом; ніщо в ній не ширше за екран — інакше телефон зменшує сторінку і низ виїжджає */
 #conversation { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-#conversation p { background: #eef4f0; border-radius: 12px; padding: 12px; margin: 8px 0; white-space: pre-line; text-align: left; }
+#conversation > * { scroll-margin-top: 72px; min-width: 0; overflow-wrap: anywhere; }
+#conversation p { white-space: pre-line; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* картка 21: її репліка праворуч, «Думаю…» під нею, відповідь ліворуч (2.12; J-1 S2) */
+#conversation .mine { background: #2f6b4f; color: #fff; border-radius: 12px; padding: 12px; margin: 8px 0 8px auto; width: fit-content; text-align: left; }
+#conversation .thinking { color: #6b736f; margin: 8px 0; }
+.item { background: #eef4f0; border-radius: 12px; padding: 12px; margin: 8px 0; text-align: left; }
+.item .item-title { font-weight: bold; color: #2f6b4f; margin-bottom: 8px; }
+.item.notice { background: #fff4e5; border: 2px solid #d9a441; }
+.item .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
+.item .action { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; }
+
+/* рядки картки й вибору: одна дія — весь рядок велика кнопка; кілька — назва й невеликі кнопки праворуч (✓ ✗);
+   без дій — простий текст (заголовок папки) */
+.rows { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.row-plain { font-weight: bold; margin-top: 8px; }
+.row-button { display: block; width: 100%; min-width: 0; font: inherit; font-size: 22px; text-align: left; padding: 12px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #1d1d1d; overflow-wrap: anywhere; white-space: pre-line; }
+.row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.row .row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.row-small { font-size: 22px; min-width: 48px; height: 48px; padding: 0 10px; border-radius: 10px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; }
+.item button:disabled { background: #e3e6e4; border-color: #c9cfcb; color: #8a918d; }
 
 /* низ: поле й 🎤 ➤ ＋ прибиті внизу; клавіатура піднімає їх (interactive-widget=resizes-content) */
 #dock { position: sticky; bottom: 0; z-index: 10; background: #fbfaf7; padding: 6px 0 10px; border-top: 1px solid #e3e8e5; min-width: 0; }
