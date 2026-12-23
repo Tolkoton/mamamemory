@@ -36,6 +36,9 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 крок 0 разом з додаваннями й одним «Записати?»; кожне видалення й «виконано» — свій крок з лічбою. Далі серію веде
 й пише картка 28 і 28а.
 
+Натиск ✓ ✗ у рядку задачі (картка 28б, `ask_task`): docs/architecture.md — 2.6 (Згода приймає натиск ✓ ✗ у рядку
+задачі), 4.4 п. 2 («Згода будує те саме питання, що й на слова»), 3.2 (таблиця станів: натиск ✓ ✗ — `replaced`).
+
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
 
@@ -426,6 +429,25 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
     if missing:
         answer["not_found"] = missing
     return answer
+
+
+MARKED_OPS = (TASK_COMPLETE, TASK_DELETE)
+"""Операції натиску ✓ і ✗ у рядку задачі (картка 28б)."""
+
+
+def ask_task(account: Account, talk: str, turn: str, op: str, task: read.Task, zone: str) -> dict[str, Any]:
+    """Питання на натиск ✓ ✗ у рядку «Задачі в списку» (картка 28б; architecture 2.6 — Згода приймає й натиск ✓ ✗,
+    4.4 п. 2 — «Згода будує те саме питання, що й на слова»): одна операція `task_complete` (✓) чи `task_delete`
+    (✗) для щойно перечитаної задачі `task` — той самий крок (`_steps`), що з `propose_changes`, і той самий
+    конструктор `build`: «Позначити «…» виконаною?» / «Видалити задачу «…»?» з «Так» і «Ні»; живе питання
+    розмови — `replaced`."""
+    if op not in MARKED_OPS:
+        raise ValueError(f"натиск у рядку задачі — лише {', '.join(MARKED_OPS)}")
+    found = _Found(_Ask(op, task.id, task.title), task.title, task=task)
+    steps = _steps([], [], [], [found], clock.now(zone), zone)
+    if isinstance(steps, str) or not steps:
+        raise ValueError(f"питання на натиск не склалось: {steps!r}")
+    return build(account, talk, turn, steps)
 
 
 def step_actions(question: dict[str, Any]) -> list[dict[str, Any]]:

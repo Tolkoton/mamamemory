@@ -209,12 +209,12 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
 
 def press(account: Account, talk: str, turn: str, item: str, action: str, call_s: int, turn_s: int) -> dict[str, Any]:
     """Хід `press`: натиск «вибрати» на рядку однакових подій чи задач (`events:ІД` / `tasks:ІД`, картка 26а) —
-    `turn.pick`, що кличе модель, як `say`, з текстом застосунку «Вибрано: …»; решта натисків — `turn.press`, без
-    моделі."""
-    if not turn_pick_row(item):
-        return turn_press(account, talk, turn, item, action)
-    turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
+    `turn.pick`, що кличе модель, як `say`, з текстом застосунку «Вибрано: …»; решта натисків (і ✓ ✗ у рядку
+    задачі, картка 28б) — `turn.press`, без моделі, з тим самим дедлайном ходу."""
     deadline = time.monotonic() + turn_s
+    if not turn_pick_row(item):
+        return turn_press(account, talk, turn, item, action, deadline=deadline)
+    turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
 
     def model(record: dict[str, Any], said: str) -> dict[str, Any]:
         zone = str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)

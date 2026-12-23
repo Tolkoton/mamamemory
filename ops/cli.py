@@ -1103,7 +1103,10 @@ def _press(args: argparse.Namespace) -> int:
         _print_log(logged)
         return 1
     except consent.NotYet:
-        print("відмова: цієї дії Згода не приймає (yes і no; для m:… — ще skip; для events:… і tasks:… — pick)")
+        print(
+            "відмова: цієї дії Згода не приймає (yes і no; для m:… — ще skip; для events:… і tasks:… — pick; для "
+            "рядка задачі — done і delete)"
+        )
         _print_log(logged)
         return 1
     except errors.Failure as failure:
@@ -1120,10 +1123,15 @@ def _press(args: argparse.Namespace) -> int:
     except auth_exceptions.GoogleAuthError as error:
         print(f"облікові дані: {type(error).__name__}")
         return 1
-    if any(line.get("event") == "turn" and line.get("stored") for line in logged):
+    turn_lines = [line for line in logged if line.get("event") == "turn"]
+    if any(line.get("stored") for line in turn_lines):
         print("зі збереженої відповіді")
-    elif not any(line.get("event") == "turn" and line.get("calls") for line in logged):
+    elif not any(line.get("calls") for line in turn_lines):
         print("моделі не кликали")
+    for logged_turn in turn_lines:
+        # хід натиску (✓ ✗ у рядку задачі — картка 28б): секунди ходу й кількість викликів моделі
+        calls = len(logged_turn.get("calls") or [])
+        print(f"секунди ходу: {logged_turn.get('seconds')}; викликів моделі: {calls}")
     picked = turn.is_pick(args.item)
     if picked:
         # натиск «вибрати» (картка 26а) кличе модель: кроки, токени й відповіді інструментів — як у `mm say`
@@ -1134,7 +1142,8 @@ def _press(args: argparse.Namespace) -> int:
     _print_items(
         answer.get("items") or [],
         model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)),
-        quotes_masked=picked,
+        # «Вже немає «…».» / «Вже виконано «…».» на ✓ ✗ — назва без мітки не друкується (картка 28б)
+        quotes_masked=picked or args.action in turn.MARKS,
     )
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
@@ -1560,9 +1569,16 @@ def main() -> None:
         "з міткою запуску",
     )
     press_command.add_argument(
-        "item", metavar="П", help="id питання з виводу mm say чи mm open (і m:…) або рядка файла d:…"
+        "item",
+        metavar="П",
+        help="id питання з виводу mm say чи mm open (і m:…), рядка файла d:… або рядка задачі з картки «Задачі в "
+        "списку»",
     )
-    press_command.add_argument("action", metavar="ДІЯ", help="yes чи no; для m:… — ще skip; для d:… — show")
+    press_command.add_argument(
+        "action",
+        metavar="ДІЯ",
+        help="yes чи no; для m:… — ще skip; для d:… — show; для рядка задачі — done (✓) чи delete (✗): лише питання",
+    )
     press_command.add_argument(
         "--talk",
         metavar="Т",

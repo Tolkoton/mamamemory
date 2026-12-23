@@ -17,10 +17,13 @@
 `say` (картка 23) — 3.2 (поле `zone`: «читається на першому сказаному ході розмови»), 2.5; docs/essence.md — урок 29.
 `card` для `plans:…` і `tasks:…` будує картку планів наново з Google (картка 25) — 2.11 (`GET /api/card`), 2.5.
 Натиск «вибрати» на рядку `events:ІД` / `tasks:ІД` (`pick`, картка 26а) — 2.7 (`offer_choice`: натиск на подію чи
-задачу повертає вибір моделі), «Хід і відповідь»; хід `press`, модель кличе `talk/loop.py`.
+задачу повертає вибір моделі), «Хід і відповідь»; хід `press`, модель кличе `talk/loop.py`. Натиск ✓ ✗ у рядку
+задачі (`done` / `delete`, картка 28б) — без моделі: перечитати задачу й питання Згоди (`_mark`) — 2.6, 3.2 (таблиця
+станів: натиск ✓ ✗ — `replaced`), 4.4 кроки 1–2 і 6, 4.8 п. 3, 4.9 п. 3; docs/essence.md — E-06, E-27, E-40, уроки
+22, 23; docs/journeys/J-2-zminyty-chy-vydalyty.md S2.
 
 Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
-у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`) і по картку планів (`card`); `lead/…` не
+у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`), по картку планів (`card`) і по задачу натиску ✓ ✗ (`_mark`); `lead/…` не
 читає й не пише.
 """
 
@@ -191,11 +194,14 @@ def waiting_text(n: int) -> str:
     return texts.WAITING_MANY.text.format(n=n)
 
 
-def press(account: Account, talk: str, turn: str, item: str, action: str) -> dict[str, Any]:
+def press(account: Account, talk: str, turn: str, item: str, action: str, *, deadline: float) -> dict[str, Any]:
     """Хід `press` (`{talk, turn, item, action}`, картка 16): натиск кнопки питання — до Згоди
-    (`gate/consent.py`), без моделі; повтор з тим самим id ходу — збережена відповідь."""
+    (`gate/consent.py`), без моделі; ✓ ✗ у рядку задачі — `_mark` (картка 28б); повтор з тим самим id ходу —
+    збережена відповідь. `deadline` — момент `time.monotonic()`, дедлайн ходу (читання Google на ✓ ✗)."""
     if item.startswith(listing.DOCUMENT_ROW):
         return _show(account, talk, turn, item.removeprefix(listing.DOCUMENT_ROW), action)
+    if action in MARKS:
+        return _mark(account, talk, turn, item, action, deadline)
     check_id(item.removeprefix(questions.MATERIAL), "item")
     check_id(action, "action")
 
@@ -203,6 +209,61 @@ def press(account: Account, talk: str, turn: str, item: str, action: str) -> dic
         return consent.press(account, talk, item, action, turn)
 
     return run_turn(account, talk, turn, "press", work)
+
+
+MARKS = {cards.DONE: questions.TASK_COMPLETE, cards.DELETE: questions.TASK_DELETE}
+"""Дія рядка задачі (✓ `done`, ✗ `delete`, `plans/cards.actions`) → операція питання Згоди (картка 28б)."""
+
+
+def _mark(account: Account, talk: str, turn: str, task_id: str, action: str, deadline: float) -> dict[str, Any]:
+    """Натиск ✓ чи ✗ у рядку «Задачі в списку» (картка 28б; architecture 2.6, 4.4 кроки 1–2 і 6, 4.8 п. 3, 4.9
+    п. 3): без моделі задача перечитується з Google (`read_task`), і Згода тим самим конструктором, що й для слів,
+    будує питання з однією операцією `task_complete` (✓) чи `task_delete` (✗) — воно стає `talks.live`, а живе
+    питання розмови — `replaced` з приміткою моделі. Задачі вже немає (404, 410, `deleted`) — «Вже немає «…».» з
+    текстом цього рядка зі збережених відповідей розмови (рядка там немає — `NotHere`); уже виконана — «Вже виконано
+    «…».»; питання тоді не будується, а живе питання так само `replaced`. Питання про папку `m:…` натиск не гасить.
+    401 — `SignInAgain("змінити")`."""
+    check_id(task_id, "item")
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        try:
+            found = read.read_task(account, task_id, deadline)
+        except errors.SignInAgain as error:
+            raise errors.SignInAgain(questions.SIGN_IN_CHANGE) from error
+        if found is None or found.get("deleted"):
+            row = _shown_row(account, talk, task_id)
+            if row is None:
+                raise consent.NotHere(task_id)
+            return _not_asked(account, talk, turn, texts.ALREADY_GONE.text.format(title=row))
+        task = read.task_of(found)
+        if found.get("status") == "completed":
+            return _not_asked(account, talk, turn, texts.ALREADY_DONE.text.format(title=task.title))
+        asked = questions.ask_task(account, talk, turn, MARKS[action], task, _zone(account, talk))
+        return {"items": [asked], "live": asked["id"]}
+
+    return run_turn(account, talk, turn, "press", work)
+
+
+def _not_asked(account: Account, talk: str, turn: str, text: str) -> dict[str, Any]:
+    """✓ ✗ без питання («Вже немає…», «Вже виконано…»): живе питання-документ розмови — `replaced` (3.2, 4.8 п. 3),
+    питання про папку `m:…` лишається; відповідь — елемент `text` з id ходу."""
+    live = consent.live_question(account, talk)
+    if live is not None:
+        questions.end(account, live, questions.REPLACED, questions.NOTE_NOT_YES)
+    shown = {"id": turn, "kind": "text", "state": "live", "text": text, "actions": [], "speech": text}
+    return {"items": [shown], "live": (account.get(f"{TALKS}/{talk}") or {}).get("live")}
+
+
+def _shown_row(account: Account, talk: str, row_id: str) -> str | None:
+    """Текст рядка `row_id` з найновішої збереженої відповіді ходу цієї розмови, де він є (`response.items[].rows`);
+    None — у розмові такого рядка не показано."""
+    turns = sorted(account.list(f"{TALKS}/{talk}/{TURNS}"), key=lambda one: str(one[1].get("at") or ""), reverse=True)
+    for _, stored in turns:
+        for shown in (stored.get("response") or {}).get("items") or []:
+            for row in (shown.get("rows") or []) if isinstance(shown, dict) else []:
+                if isinstance(row, dict) and row.get("id") == row_id:
+                    return str(row.get("text") or "")
+    return None
 
 
 def is_pick(item: str) -> bool:
