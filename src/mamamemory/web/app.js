@@ -6,6 +6,14 @@
 // backup/before-rewrite-2026-12-17. Тексти й кнопки приходять із сервера; своїх слів тут немає.
 // Картка 21: ➤ шле `POST /api/say`, її репліка праворуч і «Думаю…» під нею, відповідь малює `drawItem` з items.js;
 // найновіша відповідь видна з початку (2.12; J-1 S1, S2; «має завжди бути видимий внизу» [власник, 2026-11-27]).
+// Картка 21а: один шлях натиску — кнопка стає реплікою з дієсловом, решта сіріє, відповідь замінює елемент на місці
+// (2.12, 4.2 крок 5, урок 23; «При натисканні на кнопки взагалі нічого не відбувається.» [власник, 2026-12-03]);
+// повтор запиту з тим самим id ходу, «ще записую» — питати знову до дедлайну запиту 60 с (2.11, 3.2 «Мертвий хід»,
+// 4.9 пп. 1, 5; урок 26); збій — за `error.kind`, `SignInAgain` — ще «Увійти», а після входу та сама розмова й
+// фраза в полі («Збій для мами», 4.9 п. 3, Є-34; J-5, J-6); після «Так» видимі картки перепитуються й стають на
+// місці (4.2 крок 7, E-27; «видалити і перерендерити список. Все.» [власник, 2026-11-23]); строк питання 10 хвилин
+// і звірка при поверненні з фону (3.2, 4.8 п. 4, урок 40); питання `m:…` строком не гасне (3.2). Кнопка в картці
+// прибирає з поля лише щойно розпізнаний і не правлений текст (Є-29).
 
 import { drawItem } from "./items.js";
 
@@ -13,9 +21,45 @@ const TO_LOGIN = "/auth/login";
 
 /** Дослівно як `THINKING` у src/mamamemory/base/texts.py (J-1 S2: «своє повідомлення праворуч, «Думаю…»»). */
 const THINKING = "Думаю…";
+/** Дослівно як `NO_INTERNET` у src/mamamemory/base/texts.py (E-21; 4.9 п. 5). */
+const NO_INTERNET = "Немає інтернету. Спробуй, коли з'явиться.";
+/** Дослівно як `NOT_SENT` у src/mamamemory/base/texts.py (E-21; J-1 S9, S10). */
+const NOT_SENT = "Не надіслано";
+/** Дослівно як `FAILED` у src/mamamemory/base/texts.py (E-21; 4.9 п. 1). */
+const FAILED = "Не вдалося, спробуй ще раз.";
+/** Дослівно як `SIGN_IN` у src/mamamemory/base/texts.py (E-06; «Збій для мами»). */
+const SIGN_IN = "Увійти";
 
-/** Id розмови — новий на кожне завантаження сторінки («3 не зберігати контекст» [власник, 2026-11-19]). */
-export const talk = crypto.randomUUID();
+/** Вид збою «увійди знову» — назва класу з src/mamamemory/base/errors.py, як її шле сервер у `error.kind`. */
+const SIGN_IN_AGAIN = "SignInAgain";
+/** Дедлайн запиту (2.11: «запит 60 с»): доти «ще записую» питається знову. */
+const REQUEST_S = 60;
+/** «Ще записую» — питати знову кожні 2 с. */
+const ASK_AGAIN_MS = 2000;
+/** Строк питання — 10 хвилин від показу (3.2); рахує сервер, екран лише сіріє й звіряється. */
+const QUESTION_MS = 10 * 60 * 1000;
+/** Id питання про папку для внесеного — строком не гасне (3.2). */
+const MATERIAL = "m:";
+/** Ключ `sessionStorage`: текст поля й id розмови перед «Увійти» (Є-34). */
+const RETURN_KEY = "mm_sign_in_return";
+
+/** Що екран поклав перед «Увійти»: `{talk, draft}` один раз; інакше `null`. */
+function takeReturn() {
+  let saved = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) || "null");
+  } catch {
+    saved = null;
+  }
+  sessionStorage.removeItem(RETURN_KEY);
+  return saved && typeof saved.talk === "string" ? saved : null;
+}
+
+const back = takeReturn();
+
+/** Id розмови — новий на кожне завантаження сторінки («3 не зберігати контекст» [власник, 2026-11-19]); після
+ *  «Увійти» — той самий, що був (Є-34). */
+export const talk = back ? back.talk : crypto.randomUUID();
 
 const conversation = document.getElementById("conversation");
 const guide = document.getElementById("guide");
@@ -40,11 +84,15 @@ export async function request(path, options) {
   return response;
 }
 
-/** Елемент `GET /api/card?id=…` або `null` (вхід, мережа, інша відповідь). */
+/** Елемент `GET /api/card?id=…` (з id розмови — для поясу дат) або `null` (вхід, мережа, інша відповідь). */
 async function card(id) {
-  const response = await request(`/api/card?id=${encodeURIComponent(id)}`);
+  const response = await request(`/api/card?id=${encodeURIComponent(id)}&talk=${talk}`);
   if (!response || !response.ok) return null;
-  return response.json();
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
 }
 
 /** Блок «Що я вмію» розгорнутий з цим текстом; одна функція для ходу `open` і кнопки «Що я вмію». */
@@ -53,16 +101,265 @@ export function showGuide(text) {
   guide.hidden = false;
 }
 
-/** Елементи відповіді `{items, live}` через `drawItem`; живий елемент позначено. Вузли — у порядку відповіді. */
+const draft = document.getElementById("draft");
+const send = document.getElementById("send");
+let waiting = false;
+/** Текст поля щойно розпізнаний і ще не правлений (позначку ставить 🎤, правка з клавіатури її знімає; Є-29). */
+let heard = false;
+
+/** 🎤 поклав розпізнане в поле: кнопка в картці його прибере, доки його не правили. */
+export function markHeard() {
+  heard = true;
+}
+
+/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2). */
+function updateSend() {
+  send.disabled = waiting || draft.value.trim() === "";
+}
+
+/** Поки йде запит, усі кнопки розмови сірі й не відповідають; позначка `held` — що ввімкнути потім. */
+function hold(root) {
+  for (const node of root.querySelectorAll("button")) {
+    if (node.disabled) continue;
+    node.disabled = true;
+    node.dataset.held = "true";
+  }
+}
+
+/** Запит скінчився: кнопки, які сіріли лише через нього, знову діють. */
+function release() {
+  for (const node of conversation.querySelectorAll("button[data-held]")) {
+    node.disabled = false;
+    delete node.dataset.held;
+  }
+}
+
+/** Живе питання з id не `m:…`: через 10 хвилин від показу сіріє, і екран питає сервер, що з ним (3.2, 4.8 п. 4). */
+function watchQuestion(node) {
+  if (node.dataset.kind !== "question" || node.dataset.state !== "live") return;
+  if (node.dataset.id.startsWith(MATERIAL)) return;
+  setTimeout(() => {
+    if (!node.isConnected || node.dataset.state !== "live") return;
+    for (const button of node.querySelectorAll("button")) {
+      button.disabled = true;
+      delete button.dataset.held;
+    }
+    refresh(node);
+  }, QUESTION_MS);
+}
+
+/** Елемент → вузол через `drawItem` з натиском `press`; живий елемент позначено; поки йде запит — кнопки сірі. */
+function draw(item, live) {
+  const node = drawItem(item, press);
+  if (!node) return null;
+  if (item.id === live) node.dataset.live = "true";
+  if (waiting) hold(node);
+  watchQuestion(node);
+  return node;
+}
+
+/** Елементи відповіді `{items, live}`. Вузли — у порядку відповіді. */
 function drawAnswer(answer) {
   const nodes = [];
   for (const item of answer.items || []) {
-    const node = drawItem(item);
-    if (!node) continue;
-    if (item.id === answer.live) node.dataset.live = "true";
-    nodes.push(node);
+    const node = draw(item, answer.live);
+    if (node) nodes.push(node);
   }
   return nodes;
+}
+
+/** Намальований елемент стає таким, яким його знає сервер (`GET /api/card`), на тому самому місці. */
+async function refresh(node) {
+  const item = await card(node.dataset.id);
+  if (!item || !node.isConnected) return;
+  const fresh = draw(item, node.dataset.live === "true" ? item.id : null);
+  if (fresh) node.replaceWith(fresh);
+}
+
+/** Видимі живі питання; `withMaterial` — разом з `m:…`. */
+function liveQuestions(withMaterial) {
+  const nodes = conversation.querySelectorAll('[data-kind="question"][data-state="live"]');
+  return [...nodes].filter((node) => withMaterial || !node.dataset.id.startsWith(MATERIAL));
+}
+
+/** Після відповіді: був записаний `question` (`done`) — кожна видима картка наново на місці (4.2 крок 7); живі на
+ *  екрані питання, яких у відповіді немає ні серед елементів, ні в `live`, — звірити із сервером. */
+function afterAnswer(answer) {
+  const items = answer.items || [];
+  if (items.some((item) => item.kind === "question" && item.state === "done")) {
+    for (const node of conversation.querySelectorAll('[data-kind="card"]')) refresh(node);
+  }
+  const named = new Set(items.map((item) => item.id));
+  if (answer.live) named.add(answer.live);
+  for (const node of liveQuestions(false)) {
+    if (!named.has(node.dataset.id)) refresh(node);
+  }
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Хід `POST path` з тілом `body` (id ходу в ньому один на всі повтори), однаково для ➤ і натиску:
+ *  `fetch` кинув — одразу ще раз; удруге — `{offline: true}`; «ще записую» (409 `{busy: true}` з talk/turn.py) —
+ *  знову кожні 2 с, доки від першого надсилання не мине 60 с, тоді `{failed: true}`; 401 без `error` — на вхід
+ *  (`null`); `{items, live}` чи `{error: {kind, text}}` — як є; решта — `{failed: true}`. */
+async function turnRequest(path, body) {
+  const started = Date.now();
+  const options = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  let unanswered = 0;
+  for (;;) {
+    const left = REQUEST_S * 1000 - (Date.now() - started);
+    if (left <= 0) return { failed: true };
+    let response;
+    try {
+      response = await fetch(path, { ...options, signal: AbortSignal.timeout(left) });
+    } catch {
+      if (Date.now() - started >= REQUEST_S * 1000) return { failed: true };
+      unanswered += 1;
+      if (unanswered >= 2) return { offline: true };
+      continue;
+    }
+    unanswered = 0;
+    let answer = null;
+    try {
+      answer = await response.json();
+    } catch {
+      answer = null;
+    }
+    if (response.status === 401 && !(answer && answer.error)) {
+      location.href = TO_LOGIN;
+      return null;
+    }
+    if (response.status === 409 && answer && answer.busy) {
+      await wait(ASK_AGAIN_MS);
+      continue;
+    }
+    if (answer && (answer.error || (response.ok && Array.isArray(answer.items)))) return answer;
+    return { failed: true };
+  }
+}
+
+/** «Увійти» під словами збою: спершу текст поля й id розмови — у `sessionStorage`, тоді на вхід (Є-34). */
+function signInButton() {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "action";
+  node.textContent = SIGN_IN;
+  node.addEventListener("click", () => {
+    sessionStorage.setItem(RETURN_KEY, JSON.stringify({ talk, draft: draft.value }));
+    location.href = TO_LOGIN;
+  });
+  return node;
+}
+
+/** Слова збою як `notice`; для `SignInAgain` — ще «Увійти». */
+function failureNode(error) {
+  const node = drawItem({ id: "error", kind: "notice", state: "done", text: error.text, actions: [] });
+  if (error.kind === SIGN_IN_AGAIN) {
+    const buttons = document.createElement("div");
+    buttons.className = "actions";
+    buttons.append(signInButton());
+    node.append(buttons);
+  }
+  return node;
+}
+
+/** Слова для мами як `notice` (немає інтернету, не вдалося). */
+function noticeNode(text) {
+  return drawItem({ id: "notice", kind: "notice", state: "done", text, actions: [] });
+}
+
+/** Її репліка праворуч і рядок з дієсловом під нею. */
+function mineWith(text, verb) {
+  const mine = document.createElement("p");
+  mine.className = "mine";
+  mine.textContent = text;
+  const thinking = document.createElement("p");
+  thinking.className = "thinking";
+  thinking.textContent = verb;
+  conversation.append(mine, thinking);
+  thinking.scrollIntoView({ block: "end" });
+  return { mine, thinking };
+}
+
+/** Позначка «Не надіслано» під її реплікою. */
+function markNotSent(mine) {
+  const mark = document.createElement("p");
+  mark.className = "thinking";
+  mark.textContent = NOT_SENT;
+  mine.after(mark);
+}
+
+/** Початок запиту: ➤ і всі кнопки розмови сірі. */
+function begin() {
+  waiting = true;
+  updateSend();
+  hold(conversation);
+}
+
+/** Кінець запиту: вузли `nodes` стають на місце рядка з дієсловом, кнопки знову діють, відповідь видна з початку. */
+function finish(thinking, nodes) {
+  thinking.replaceWith(...nodes);
+  waiting = false;
+  release();
+  updateSend();
+  if (nodes.length) nodes[0].scrollIntoView({ block: "start" });
+}
+
+/** Відповідь ходу на місці рядка з дієсловом: збій словами; `inPlace` — елемент, чий id уже на екрані, замінює
+ *  його на місці. */
+function place(answer, mine, thinking, inPlace) {
+  if (answer.offline) {
+    markNotSent(mine);
+    finish(thinking, [noticeNode(NO_INTERNET)]);
+    return;
+  }
+  if (answer.failed) {
+    finish(thinking, [noticeNode(FAILED)]);
+    return;
+  }
+  if (answer.error) {
+    finish(thinking, [failureNode(answer.error)]);
+    return;
+  }
+  const rest = [];
+  for (const node of drawAnswer(answer)) {
+    const shown = inPlace ? conversation.querySelector(`[data-id="${CSS.escape(node.dataset.id)}"]`) : null;
+    if (shown) shown.replaceWith(node);
+    else rest.push(node);
+  }
+  finish(thinking, rest);
+  afterAnswer(answer);
+}
+
+/** ➤: фраза праворуч, поле порожніє, під нею «Думаю…»; відповідь стає на місце «Думаю…» і видна з початку; без
+ *  інтернету фраза повертається на початок поля. */
+async function sendDraft() {
+  const text = draft.value.trim();
+  if (waiting || text === "") return;
+  const { mine, thinking } = mineWith(text, THINKING);
+  draft.value = "";
+  heard = false;
+  begin();
+  const answer = await turnRequest("/api/say", { talk, turn: crypto.randomUUID(), text });
+  if (!answer) return;
+  if (answer.offline) draft.value = draft.value ? `${text} ${draft.value}` : text;
+  place(answer, mine, thinking, false);
+}
+
+/** Натиск кнопки (`onAction` для `drawItem`): кнопка стає її реплікою з `label`, під нею `verb`; `POST /api/press`
+ *  з новим id ходу — `item` — id рядка, якщо натиснуто в рядку, інакше id елемента (`m:…` як прийшло). */
+async function press(item, row, action) {
+  if (waiting) return;
+  if (heard) {
+    draft.value = "";
+    heard = false;
+  }
+  const { mine, thinking } = mineWith(action.label, action.verb || "");
+  begin();
+  const body = { talk, turn: crypto.randomUUID(), item: row ? row.id : item.id, action: action.id };
+  const answer = await turnRequest("/api/press", body);
+  if (!answer) return;
+  place(answer, mine, thinking, true);
 }
 
 /** Хід `open`: id ходу новий на кожен запит; `items` малюються за `kind`, живе питання чи меню (`live`) — живе. */
@@ -71,58 +368,6 @@ async function open() {
   const response = await request(`/api/open?talk=${talk}&turn=${turn}`);
   if (!response || !response.ok) return;
   conversation.append(...drawAnswer(await response.json()));
-}
-
-const draft = document.getElementById("draft");
-const send = document.getElementById("send");
-let waiting = false;
-
-/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2). */
-function updateSend() {
-  send.disabled = waiting || draft.value.trim() === "";
-}
-
-/** Відповідь ходу `say`: `{items, live}` чи `{error: {kind, text}}`; вхід, мережа чи не JSON — `null`. */
-async function say(text) {
-  const response = await request("/api/say", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ talk, turn: crypto.randomUUID(), text }),
-  });
-  if (!response) return null;
-  try {
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
-
-/** ➤: фраза праворуч, поле порожніє, під нею «Думаю…»; відповідь стає на місце «Думаю…» і видна з початку. */
-async function sendDraft() {
-  const text = draft.value.trim();
-  if (waiting || text === "") return;
-  const mine = document.createElement("p");
-  mine.className = "mine";
-  mine.textContent = text;
-  const thinking = document.createElement("p");
-  thinking.className = "thinking";
-  thinking.textContent = THINKING;
-  conversation.append(mine, thinking);
-  draft.value = "";
-  waiting = true;
-  updateSend();
-  thinking.scrollIntoView({ block: "end" });
-  const answer = await say(text);
-  let nodes = [];
-  if (answer && answer.error) {
-    nodes = [drawItem({ id: "error", kind: "notice", state: "done", text: answer.error.text, actions: [] })];
-  } else if (answer) {
-    nodes = drawAnswer(answer);
-  }
-  thinking.replaceWith(...nodes);
-  waiting = false;
-  updateSend();
-  if (nodes.length) nodes[0].scrollIntoView({ block: "start" });
 }
 
 /** «Що я вмію»: розгорнутий — згорнути; згорнутий — текст з `GET /api/card?id=guide` і розгорнути. */
@@ -192,7 +437,10 @@ async function askSignOut() {
   signOut("open");
 }
 
-draft.addEventListener("input", updateSend);
+draft.addEventListener("input", () => {
+  heard = false;
+  updateSend();
+});
 send.addEventListener("click", sendDraft);
 document.getElementById("help").addEventListener("click", toggleGuide);
 document.getElementById("sign-out").addEventListener("click", askSignOut);
@@ -200,6 +448,11 @@ signOutWindow.addEventListener("click", (event) => {
   if (event.target === signOutWindow) signOut("outside");
 });
 window.addEventListener("popstate", () => signOut("popstate"));
+// Повернулась із фону — кожне видиме живе питання таким, як каже сервер (урок 40).
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") for (const node of liveQuestions(true)) refresh(node);
+});
 
+if (back && typeof back.draft === "string") draft.value = back.draft;
 updateSend();
 open();
