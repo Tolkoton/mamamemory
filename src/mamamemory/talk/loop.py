@@ -33,7 +33,9 @@ from mamamemory.store.account import Account, Material
 from mamamemory.talk import history, instruction, tools
 from mamamemory.talk.turn import TALKS
 from mamamemory.talk.turn import file as turn_file
+from mamamemory.talk.turn import is_menu as turn_menu_row
 from mamamemory.talk.turn import is_pick as turn_pick_row
+from mamamemory.talk.turn import menu as turn_menu
 from mamamemory.talk.turn import pick as turn_pick
 from mamamemory.talk.turn import press as turn_press
 from mamamemory.talk.turn import say as turn_say
@@ -209,10 +211,11 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
 
 def press(account: Account, talk: str, turn: str, item: str, action: str, call_s: int, turn_s: int) -> dict[str, Any]:
     """Хід `press`: натиск «вибрати» на рядку однакових подій чи задач (`events:ІД` / `tasks:ІД`, картка 26а) —
-    `turn.pick`, що кличе модель, як `say`, з текстом застосунку «Вибрано: …»; решта натисків (і ✓ ✗ у рядку
-    задачі, картка 28б) — `turn.press`, без моделі, з тим самим дедлайном ходу."""
+    `turn.pick`, що кличе модель, як `say`, з текстом застосунку «Вибрано: …»; кнопка меню `menu:…` (картка 32) —
+    `turn.menu`, що кличе модель так само лише на вибір дії; решта натисків (і ✓ ✗ у рядку задачі, картка 28б) —
+    `turn.press`, без моделі, з тим самим дедлайном ходу."""
     deadline = time.monotonic() + turn_s
-    if not turn_pick_row(item):
+    if not turn_pick_row(item) and not turn_menu_row(item):
         return turn_press(account, talk, turn, item, action, deadline=deadline)
     turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
 
@@ -229,6 +232,8 @@ def press(account: Account, talk: str, turn: str, item: str, action: str, call_s
         )
         return run(ctx, said, record)
 
+    if turn_menu_row(item):
+        return turn_menu(account, talk, turn, item, action, model)
     return turn_pick(account, talk, turn, item, action, model, deadline=deadline)
 
 

@@ -513,6 +513,22 @@ PICK = Text(
     "architecture «Хід і відповідь» («вибрати» в рядку однакових подій — натиск повертає вибір моделі), 2.7",
 )
 
+# Меню «Додати / Показати», коли не зрозумів (E-67; architecture 2.7 `offer_menu`, 2.12, 9.3 Є-18; картка 32).
+# Тексти — з кроку 3 затвердженого J-6 («J-6 так» [власник, 2026-11-27]), «Не зрозуміла» → «Не зрозумів»
+_J6 = "essence E-67; docs/journeys/J-6-ne-zrozumila-meniu.md {state}; «J-6 так» [власник, 2026-11-27]; " + _TY
+MENU = Text("Не зрозумів, що зробити. Що треба?", _J6.format(state="S3, крок 2, AC-1"))
+MENU_ADD = Text("Що додати?", _J6.format(state="S4, крок 3, AC-2"))
+MENU_SHOW = Text("Що показати?", _J6.format(state="S5, 3a"))
+ADD = Text("Додати", _J6.format(state="S3, крок 2"))
+SHOW_MENU = Text("Показати", _J6.format(state="S3, крок 2"))
+EVENT = Text("Подію", _J6.format(state="S4, крок 3"))
+TASK = Text("Задачу", _J6.format(state="S4, крок 3"))
+FILE = Text("Файл", _J6.format(state="S4, крок 3, 4b"))
+PLAN = Text("План", _J6.format(state="S5, 3a"))
+TASKS = Text("Задачі", _J6.format(state="S5, 3a"))
+DOCUMENTS = Text("Документи", _J6.format(state="S5, 3a"))
+NOTHING_DONE = Text("Добре, нічого не роблю.", _J6.format(state="S7, 3d, AC-11"))
+
 # Сторінки входу (E-03, J-4; «Все так» [власник, 2026-11-19])
 _J4 = "essence E-03; J-4 {step}, «Все так» [власник, 2026-11-19]; " + _TY
 _AGAIN = "Увійти ще раз"

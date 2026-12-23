@@ -22,6 +22,7 @@
 // Картка 30: 🎤 і ➤ під час запису — у mic.js (таблиця станів запису; 2.12, Є-28); ➤ поза записом надсилає поле, у
 // «Розпізнаю…» сірий; натиск кнопки в картці спершу кличе з mic.js прибирання неправленого розпізнаного (Є-29);
 // розпізнане само не надсилається ніколи (C9; J-1 S14).
+// Картка 32: нова фраза ➤ сірить усі живі меню «Додати / Показати» на екрані (2.12; J-6 3b, AC-5).
 
 import { drawItem } from "./items.js";
 import { discardHeard, holdSpeak, micSend, micSent, micState, micTyped, startMic } from "./mic.js";
@@ -50,6 +51,8 @@ const ASK_AGAIN_MS = 2000;
 const QUESTION_MS = 10 * 60 * 1000;
 /** Id питання про папку для внесеного — строком не гасне (3.2). */
 const MATERIAL = "m:";
+/** Стан елемента, який нова фраза погасила («Хід і відповідь»: `state`). */
+const REPLACED = "replaced";
 /** Ключ `sessionStorage`: текст поля й id розмови перед «Увійти» (Є-34). */
 const RETURN_KEY = "mm_sign_in_return";
 const JSON_TYPE = "application/json";
@@ -344,11 +347,24 @@ function place(answer, mine, thinking, inPlace) {
   afterAnswer(answer);
 }
 
+/** Нова фраза: кожне живе меню на екрані сіріє й більше не натискається (картка 32; J-6 3b, AC-5) — сервер так
+ *  само поверне його `replaced`. */
+function greyMenus() {
+  for (const node of conversation.querySelectorAll('[data-kind="menu"][data-state="live"]')) {
+    node.dataset.state = REPLACED;
+    for (const button of node.querySelectorAll("button:not(.speak)")) {
+      button.disabled = true;
+      delete button.dataset.held;
+    }
+  }
+}
+
 /** ➤: фраза праворуч, поле порожніє, під нею «Думаю…»; відповідь стає на місце «Думаю…» і видна з початку; без
  *  інтернету фраза повертається на початок поля. */
 async function sendDraft() {
   const text = draft.value.trim();
   if (waiting || text === "") return;
+  greyMenus();
   const { mine, thinking } = mineWith(text, THINKING);
   draft.value = "";
   micSent();

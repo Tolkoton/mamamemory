@@ -7,10 +7,15 @@
 // натискається). Своїх слів і своїх кнопок тут немає. Обробку натиску будує наступна картка.
 // Картка 22: `document` — фото чи підпис і «Відкрити на весь екран» малює `documentNodes` з plus.js (J-3 S3).
 // Картка 29: під кожним елементом з непорожнім `speech` — 🔊 з speak.js (2.12, E-68; J-1 крок 7).
+// Картка 32: `menu` — текст і великі кнопки з `actions` тим самим шляхом натиску; «Файл» спершу відкриває вибір
+// файла `pickFile` з plus.js, як ＋ (2.12 «меню «Додати / Показати»»; J-6 S3–S5, 4b, AC-7).
 
 import { showGuide } from "./app.js";
-import { documentNodes } from "./plus.js";
+import { documentNodes, pickFile } from "./plus.js";
 import { speakButton } from "./speak.js";
+
+/** Дія «Файл» меню — як `FILE` у src/mamamemory/talk/turn.py (картка 32). */
+const MENU_FILE = "file";
 
 /** Кнопка дії: підпис — `label`; елемент не живий — сіра й `disabled`. */
 function button(action, live, className, onPress) {
@@ -95,6 +100,8 @@ export function drawItem(item, onAction) {
     buttons.append(
       ...actions.map((action) =>
         button(action, live, "action", () => {
+          // «Файл» у меню: спершу вибір файла, як ＋, далі звичайний натиск (картка 32; J-6 4b)
+          if (item.kind === "menu" && action.id === MENU_FILE) pickFile();
           if (onAction) onAction(item, null, action);
         }),
       ),

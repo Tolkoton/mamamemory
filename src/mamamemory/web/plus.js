@@ -11,6 +11,7 @@
 // `clearPicking`, `lostOnLoad` у src/mamamemory/web/picker.js і `buildDocument`, `openDocument`, `showViewer` у
 // src/mamamemory/web/documents.js гілки backup/before-rewrite-2026-12-17. Питання про папку для внесеного малює
 // items.js з кнопками сервера; своїх кнопок тут лише «Відкрити на весь екран» і «Закрити» шару — без дії на сервері.
+// Картка 32: вибір файла — `pickFile`, одна функція для ＋ і кнопки «Файл» меню (2.12; J-6 4b, AC-7).
 
 import { sendFile, showNotice } from "./app.js";
 
@@ -66,6 +67,17 @@ function lostOnLoad() {
 
 /** Вибір відкрито з цієї сторінки й файла ще немає. */
 let picking = false;
+/** Прихований `input type="file"`; ставить `startPlus`. */
+let input = null;
+
+/** Вибір фото чи файла — однаково для ＋ і для «Файл» у меню (картка 32; J-6 4b, AC-7): позначка, тоді вибір. */
+export function pickFile() {
+  if (!input) return;
+  markPicking();
+  picking = true;
+  input.value = "";
+  input.click();
+}
 
 /** Обраний файл: праворуч «📎 ім'я», під ним «Надсилаю…»; id ходу — новий id матеріалу; позначку знято, щойно
  *  запит скінчився (відповідь, збій чи «немає інтернету» — сторінка жива, фото не загубилось). */
@@ -80,17 +92,14 @@ async function send(file) {
 /** ＋, прихований `input type="file"` і позначка; «Фото не дійшло…» один раз, якщо сторінка завантажилась з нею. */
 export function startPlus() {
   const add = document.getElementById("add");
-  const input = document.createElement("input");
+  input = document.createElement("input");
   input.type = "file";
   input.accept = ACCEPT;
   input.hidden = true;
   document.body.append(input);
   add.addEventListener("click", () => {
     if (add.disabled) return;
-    markPicking();
-    picking = true;
-    input.value = "";
-    input.click();
+    pickFile();
   });
   input.addEventListener("change", () => {
     picking = false;

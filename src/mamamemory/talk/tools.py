@@ -35,6 +35,13 @@
 Речення «фраза і про людину, і про дію двозначна: не клич жодного інструмента» — `BOTH` в описі `tasks_add` того
 ж файла (essence E-66: перепитати одним коротким питанням); «повторюваною, нагадування, колір, гості, опис, місце —
 не клич жодної операції» — з опису `cannot_do` того ж файла (essence E-45; що сказати — речення інструкції).
+
+`offer_menu()` (картка 32; architecture 2.7 рядок `offer_menu`, 2.12, 9.3 Є-18 — лише коли модель не зрозуміла;
+essence E-67; J-6 S2 — ввічлива фраза без справи → коротка відповідь без меню, «Відкрите» — скарги про застосунок
+без меню; «J-6 так» [власник, 2026-11-27]): без параметрів; кладе елемент `menu:ХІД` з «Додати» «Показати» «Ні»
+(`talk/turn.py`, `menu_item`), моделі — лише що показано. Опис — за карткою 32; «у фразі немає дії, лише ім'я чи
+день» і «не перепитуй своїми словами» — J-6 крок 1, AC-1 (фраза з ім'ям і днем без дії) (меню замінює перепитування «Не зрозуміла. Скажіть «що
+ти вмієш?»…») і essence E-67 («Статус»: на викладеній ревізії модель перепитує своїми словами).
 """
 
 from typing import Any
@@ -46,7 +53,7 @@ from mamamemory.gate import questions
 from mamamemory.models.gemini import Ctx, Tool
 from mamamemory.plans import cards
 from mamamemory.plans import tools as plans_tools
-from mamamemory.talk.turn import guide_item
+from mamamemory.talk.turn import guide_item, menu_item
 from mamamemory.work import tools as work_tools
 
 NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}}
@@ -231,7 +238,24 @@ propose_changes = Tool(
     _propose,
 )
 
-OWN: list[Tool] = [guide, offer_choice, propose_changes]
+
+def _menu(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    """Меню «Додати / Показати» цього ходу (картка 32): елемент `menu:ХІД`; натиск — хід `press` (`talk/turn.py`)."""
+    return _shown(ctx, menu_item(ctx.turn), "меню: Додати / Показати")
+
+
+offer_menu = Tool(
+    "offer_menu",
+    "Показати людині меню: застосунок сам спитає «Не зрозумів, що зробити. Що треба?» з кнопками «Додати» і "
+    "«Показати», а вибір прийде тобі разом з її першою фразою. Кликати, лише коли не зрозумів, що людина хоче — "
+    "додати чи показати (у фразі немає дії, лише назва, ім'я чи день): тоді клич одразу, нічого не читаючи й не "
+    "перепитуючи своїми словами; питання й кнопки застосунок покаже сам; сам їх не повторюй. На "
+    "«привіт», «дякую» і скарги відповідай своїми словами, без меню.",
+    NO_ARGS,
+    _menu,
+)
+
+OWN: list[Tool] = [guide, offer_choice, propose_changes, offer_menu]
 TOOLS: list[Tool] = [*OWN, *plans_tools.TOOLS, *work_tools.TOOLS, *folder_tools.TOOLS]
 """Усі інструменти моделі розмови: свої й `TOOLS` модулів (картки модулів дописують сюди свої списки)."""
 BY_NAME: dict[str, Tool] = {tool.name: tool for tool in TOOLS}

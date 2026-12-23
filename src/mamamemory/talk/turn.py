@@ -20,7 +20,10 @@
 задачу повертає вибір моделі), «Хід і відповідь»; хід `press`, модель кличе `talk/loop.py`. Натиск ✓ ✗ у рядку
 задачі (`done` / `delete`, картка 28б) — без моделі: перечитати задачу й питання Згоди (`_mark`) — 2.6, 3.2 (таблиця
 станів: натиск ✓ ✗ — `replaced`), 4.4 кроки 1–2 і 6, 4.8 п. 3, 4.9 п. 3; docs/essence.md — E-06, E-27, E-40, уроки
-22, 23; docs/journeys/J-2-zminyty-chy-vydalyty.md S2.
+22, 23; docs/journeys/J-2-zminyty-chy-vydalyty.md S2. Натиск кнопки меню «Додати / Показати» (`menu`, картка 32) —
+2.7 (`offer_menu`, `offer_choice`), 2.12 (меню), 3.2 (`talks/{talk}/turns/{turn}`); docs/essence.md — E-67;
+docs/journeys/J-6-ne-zrozumila-meniu.md S3–S7, 3b (`replaced`), 4b; «J-6 так» [власник, 2026-11-27]: підменю й
+«Ні» — без моделі, вибір дії — модель з першою фразою, як `pick`.
 
 Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
 у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`), по картку планів (`card`) і по задачу натиску ✓ ✗ (`_mark`); `lead/…` не
@@ -306,6 +309,136 @@ def pick(
         return model(record, PICKED.format(row=row, id=record_id))
 
     return run_turn(account, talk, turn, "press", work)
+
+
+MENU = "menu:"
+"""Префікс id меню «Додати / Показати» (картка 32): `menu:ХІД` — меню ходу ХІД, де модель кликала `offer_menu`;
+`menu:ХІД:add` і `menu:ХІД:show` — його підменю."""
+ADD = "add"
+SHOW = "show"
+NO = questions.NO["id"]
+FILE = "file"
+MENU_LEVELS: dict[str, tuple[texts.Text, tuple[dict[str, Any], ...]]] = {
+    "": (
+        texts.MENU,
+        ({"id": ADD, "label": texts.ADD.text}, {"id": SHOW, "label": texts.SHOW_MENU.text}, questions.NO),
+    ),
+    ADD: (
+        texts.MENU_ADD,
+        (
+            {"id": "event", "label": texts.EVENT.text, "verb": texts.THINKING.text},
+            {"id": "task", "label": texts.TASK.text, "verb": texts.THINKING.text},
+            {"id": FILE, "label": texts.FILE.text},
+            questions.NO,
+        ),
+    ),
+    SHOW: (
+        texts.MENU_SHOW,
+        (
+            {"id": "plan", "label": texts.PLAN.text, "verb": texts.THINKING.text},
+            {"id": "tasks", "label": texts.TASKS.text, "verb": texts.THINKING.text},
+            {"id": "documents", "label": texts.DOCUMENTS.text, "verb": texts.THINKING.text},
+            questions.NO,
+        ),
+    ),
+}
+"""Рівні меню (architecture 2.12; J-6 S3–S5, «J-6 так» [власник, 2026-11-27]): текст і кнопки; «Подію», «Задачу»,
+«План», «Задачі», «Документи» кличуть модель — під реплікою «Думаю…» (J-6 S6), решта — без моделі."""
+CHOSEN = {
+    "event": "додати подію",
+    "task": "додати задачу",
+    "plan": "показати план",
+    "tasks": "показати задачі",
+    "documents": "показати документи",
+}
+"""Дія меню, що кличе модель → ДІЯ в тексті застосунку `MENU_PICKED` (картка 32)."""
+MENU_PICKED = "Вибрано в меню: {action}. Перша фраза: «{said}»."
+"""Текст застосунку моделі на вибір у меню (картка 32; architecture 2.7 `offer_menu`, E-67: «вибір фіксує дію, а
+перша фраза стає її змістом»)."""
+NOTES = re.compile(r"(\[[^\n]*\]\n)*")
+"""Примітки застосунку перед фразою (`[примітка]` рядками, `talk/loop.py`): у першу фразу меню не йдуть."""
+
+
+def is_menu(item: str) -> bool:
+    """Кнопка меню «Додати / Показати» (`menu:…`, картка 32)."""
+    return item.startswith(MENU)
+
+
+def menu_item(said_turn: str, level: str = "", state: str = "live") -> dict[str, Any]:
+    """Елемент `menu` ходу `said_turn`: рівень `""` — «Не зрозумів, що зробити. Що треба?» з «Додати» «Показати»
+    «Ні»; `add` — «Що додати?»; `show` — «Що показати?» (картка 32)."""
+    text, actions = MENU_LEVELS[level]
+    item_id = MENU + said_turn + (f":{level}" if level else "")
+    return {
+        "id": item_id,
+        "kind": "menu",
+        "state": state,
+        "text": text.text,
+        "actions": [dict(action) for action in actions],
+        "speech": text.text,
+    }
+
+
+def menu(
+    account: Account,
+    talk: str,
+    turn: str,
+    item: str,
+    action: str,
+    model: Callable[[dict[str, Any], str], dict[str, Any]],
+) -> dict[str, Any]:
+    """Хід `press` на кнопці меню `menu:ХІД…` (картка 32; architecture 2.7 `offer_menu`, 2.12; J-6 S3–S7, 3b, 4b):
+    `add` / `show` — підменю, `no` — «Добре, нічого не роблю.», `file` — лише стан меню (вибір файла відкриває
+    екран), усе без моделі; «Подію», «Задачу», «План», «Задачі», «Документи» — `model(record, текст)` з «Вибрано в
+    меню: ДІЯ. Перша фраза: «…».», як `say` (так само, як `pick`); фраза — сказане в ході ХІД, як його зберіг
+    `talk/history.py` (без рядків-приміток). Натиснуте меню в кожній відповіді — `done`; у розмові вже є новіший хід
+    `say`, ніж ХІД, — меню `replaced`, і нічого не робиться. Дії немає на цьому рівні — `NotYet`; ходу ХІД чи рівня
+    немає — `NotHere`."""
+    said_turn, _, level = item.removeprefix(MENU).partition(":")
+    check_id(said_turn, "item")
+    check_id(action, "action")
+    if level not in MENU_LEVELS:
+        raise consent.NotHere(item)
+    if action not in {str(one["id"]) for one in MENU_LEVELS[level][1]}:
+        raise consent.NotYet(action)
+
+    def work(record: dict[str, Any]) -> dict[str, Any]:
+        said = account.get(f"{TALKS}/{talk}/{TURNS}/{said_turn}")
+        if said is None:
+            raise consent.NotHere(item)
+        live = (account.get(f"{TALKS}/{talk}") or {}).get("live")
+        if _newer_say(account, talk, str(said.get("at") or "")):
+            return {"items": [menu_item(said_turn, level, questions.REPLACED)], "live": live}
+        pressed = menu_item(said_turn, level, DONE)
+        if action in (ADD, SHOW):
+            return {"items": [pressed, menu_item(said_turn, action)], "live": live}
+        if action == NO:
+            text = texts.NOTHING_DONE.text
+            shown = {"id": turn, "kind": "text", "state": "live", "text": text, "actions": [], "speech": text}
+            return {"items": [pressed, shown], "live": live}
+        if action == FILE:
+            return {"items": [pressed], "live": live}
+        answer = model(record, MENU_PICKED.format(action=CHOSEN[action], said=_first_said(said)))
+        return {**answer, "items": [pressed, *(answer.get("items") or [])]}
+
+    return run_turn(account, talk, turn, "press", work)
+
+
+def _newer_say(account: Account, talk: str, at: str) -> bool:
+    """У розмові є хід `say`, пізніший за `at`."""
+    return any(
+        stored.get("kind") == "say" and str(stored.get("at") or "") > at
+        for _, stored in account.list(f"{TALKS}/{talk}/{TURNS}")
+    )
+
+
+def _first_said(said: dict[str, Any]) -> str:
+    """Сказане в ході: текст першого запису людини в його `contents` (`history.said`) без рядків-приміток."""
+    for content in said.get("contents") or []:
+        if isinstance(content, dict) and content.get("role") == "user":
+            text = "".join(str(part.get("text") or "") for part in content.get("parts") or [] if isinstance(part, dict))
+            return NOTES.sub("", text, count=1).strip()
+    return ""
 
 
 def _show(account: Account, talk: str, turn: str, material_id: str, action: str) -> dict[str, Any]:
