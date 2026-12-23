@@ -37,3 +37,8 @@ hint = "Імпорт іде лише згори вниз (api → talk → gate 
 name = "words"
 run = "uv run mm words"
 hint = "Перепиши названий текст у src/mamamemory/base/texts.py на «ти» і в чоловічому роді, без «справа»; список BANNED не скорочуй."
+
+[[check]]
+name = "node-app"
+run = "node --check src/mamamemory/web/app.js"
+hint = "Виправ синтаксис у названому рядку src/mamamemory/web/app.js; web/package.json лишається рівно {\"type\": \"module\"}."

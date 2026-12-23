@@ -1,10 +1,39 @@
 <!doctype html>
 <html lang="uk">
 <head>
-<meta charset="utf-8">
-<title>Мамина пам'ять</title>
-<link rel="manifest" href="/manifest.webmanifest">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <title>Мамина пам'ять</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/app.css">
+  <script type="module" src="/static/app.js"></script>
 </head>
 <body>
+  <div id="sign-out-window" hidden>
+    <div class="sign-out-box" role="dialog" aria-modal="true">
+      <p id="sign-out-text"></p>
+      <div id="sign-out-actions"></div>
+    </div>
+  </div>
+  <form id="sign-out-form" method="post" action="/auth/logout" hidden></form>
+  <main>
+    <header id="top">
+      <h1>Мамина пам'ять</h1>
+      <button id="help" type="button">Що я вмію</button>
+    </header>
+    <div id="guide" hidden>
+      <p id="guide-text"></p>
+      <button id="sign-out" type="button">Вийти</button>
+    </div>
+    <section id="conversation" aria-live="polite"></section>
+    <footer id="dock">
+      <textarea id="draft" rows="2" autocomplete="off"></textarea>
+      <div class="controls">
+        <button id="mic" type="button">🎤</button>
+        <button id="send" type="button">➤</button>
+        <button id="add" type="button">＋</button>
+      </div>
+    </footer>
+  </main>
 </body>
 </html>

@@ -4,7 +4,8 @@
 «Запити»); фото чи файл — `POST /api/file` (картка 19: 2.11 «Запити», «Химери Cloud Run» — тіло ≤ 32 MiB, 4.5;
 основа — `_upload`, `_body_at_most` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`);
 оригінал файла — `GET /api/files/{id}` і чинний стан елемента — `GET /api/card` (картка 20: 2.11 «Запити», 4.7
-кроки 2–3, «Хід і відповідь»; docs/essence.md — E-59, E-60).
+кроки 2–3, «Хід і відповідь»; docs/essence.md — E-59, E-60); `GET /api/card?id=sign_out` — питання вікна «Вийти»
+з адресою з cookie (картка 10: 2.12, J-4 S5).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -19,12 +20,13 @@
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
-from mamamemory.base import log
+from mamamemory.base import log, texts
 from mamamemory.base.config import Settings
 from mamamemory.folders import intake, listing
 from mamamemory.gate import consent
@@ -41,6 +43,8 @@ LOGIN_COOKIE_S = 34560000
 ревізії)."""
 _FROM_WEB = (".js", ".css")
 _TYPES = {".js": "text/javascript", ".css": "text/css"}
+SIGN_OUT_ID = "sign_out"
+"""Id питання вікна «Вийти» в `GET /api/card` (картка 10)."""
 
 router = APIRouter()
 
@@ -263,15 +267,35 @@ def file(request: Request, material_id: str) -> Response:
 @router.get("/api/card")
 def card(request: Request) -> Response:
     """Чинний стан елемента за id (картка 20; 2.11, «Хід і відповідь»): `?id=` (і `talk` — для поясу дат) →
-    елемент; такого немає — 404 без тіла. Дедлайн опису файлів без опису — дедлайн ходу застосунку."""
+    елемент; `sign_out` — питання вікна «Вийти» (картка 10), `guide` — «Що я вмію», той самий `guide_item`, що в
+    ході `open`; такого немає — 404 без тіла. Дедлайн опису файлів без опису — дедлайн ходу застосунку."""
     claims: session.SessionClaims = request.state.session
     params = request.query_params
+    if params.get("id") == SIGN_OUT_ID:
+        return JSONResponse(sign_out_item(claims.email))
     deadline = datetime.now(UTC) + timedelta(seconds=request.app.state.deadlines.turn_s)
     found = turn.card(Account(claims.sub), params.get("id") or "", params.get("talk"), deadline)
     if found is None:
         log.event("error", kind="NotFound", path=request.url.path, status=404)
         return Response(status_code=404)
     return JSONResponse(found)
+
+
+def sign_out_item(email: str) -> dict[str, Any]:
+    """Питання вікна «Вийти» (картка 10; J-4 S5): адреса — з cookie сесії; «так» несе дієслово «Виходжу…», «ні» —
+    без дієслова. Відповідає Екран сам — `POST /auth/logout` формою; ходу й запису в базі немає."""
+    text = texts.SIGN_OUT_ASK.text.format(email=email)
+    return {
+        "id": SIGN_OUT_ID,
+        "kind": "notice",
+        "state": "live",
+        "text": text,
+        "actions": [
+            {"id": "yes", "label": texts.SIGN_OUT_YES.text, "verb": texts.LEAVING.text},
+            {"id": "no", "label": texts.SIGN_OUT_NO.text, "verb": ""},
+        ],
+        "speech": text,
+    }
 
 
 async def _body_at_most(request: Request, limit: int) -> bytes:

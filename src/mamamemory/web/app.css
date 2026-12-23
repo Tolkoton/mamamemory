@@ -1,0 +1,39 @@
+/* app.css — порожній екран (картка 10). Джерело: docs/architecture.md 2.12 «Химери Android» (ніщо не ширше за
+   екран, верх і низ sticky, 100dvh — урок 38; interactive-widget у viewport — E-09), 6.4; «має завжди бути видимий
+   внизу» [власник, 2026-11-27]. Шрифти, кольори й розміри кнопок — з блоку <style> у src/mamamemory/web/index.html
+   гілки backup/before-rewrite-2026-12-17. */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { max-width: 100%; overflow-x: hidden; }
+body { font-family: system-ui, sans-serif; font-size: 22px; margin: 0; padding: 0 16px; background: #fbfaf7; color: #1d1d1d; }
+main { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; min-width: 0; max-width: 100%; }
+button, textarea, p, div, section, header, footer { max-width: 100%; }
+
+/* верх: назва й «Що я вмію» прибиті вгорі */
+#top { position: sticky; top: 0; z-index: 10; background: #fbfaf7; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #e3e8e5; }
+h1 { font-size: 24px; margin: 0; color: #2f6b4f; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#help { font-size: 20px; padding: 8px 20px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; }
+
+/* «Що я вмію»: блок на місці, внизу «Вийти» */
+#guide { background: #fff; border: 2px solid #2f6b4f; border-radius: 12px; padding: 12px; margin: 8px 0; min-width: 0; overflow-wrap: anywhere; }
+#guide[hidden] { display: none; }
+#guide-text { white-space: pre-line; margin: 0 0 12px; }
+#sign-out { font-size: 20px; padding: 8px 20px; border-radius: 12px; border: 2px solid #2f6b4f; background: #fff; color: #2f6b4f; }
+
+/* розмова між верхом і низом; ніщо в ній не ширше за екран — інакше телефон зменшує сторінку і низ виїжджає */
+#conversation { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#conversation p { background: #eef4f0; border-radius: 12px; padding: 12px; margin: 8px 0; white-space: pre-line; text-align: left; }
+
+/* низ: поле й 🎤 ➤ ＋ прибиті внизу; клавіатура піднімає їх (interactive-widget=resizes-content) */
+#dock { position: sticky; bottom: 0; z-index: 10; background: #fbfaf7; padding: 6px 0 10px; border-top: 1px solid #e3e8e5; min-width: 0; }
+#draft { display: block; width: 100%; font: inherit; font-size: 22px; padding: 8px 12px; border: 2px solid #2f6b4f; border-radius: 12px; background: #fff; resize: none; max-height: 30vh; overflow-wrap: anywhere; }
+.controls { display: flex; gap: 24px; justify-content: center; margin-top: 8px; }
+.controls button { width: 72px; height: 72px; border-radius: 50%; font-size: 34px; border: 0; background: #2f6b4f; color: #fff; }
+.controls button:disabled { background: #c9cfcb; }
+
+/* вікно «Вийти з акаунта …?» поверх розмови */
+#sign-out-window { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#sign-out-window[hidden] { display: none; }
+.sign-out-box { background: #fff; border-radius: 16px; padding: 20px; max-width: 520px; min-width: 0; font-size: 22px; overflow-wrap: anywhere; }
+.sign-out-box p { margin: 0 0 16px; }
+.sign-out-box button { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; margin-right: 12px; }

@@ -13,7 +13,8 @@
 `mm plans list` — 2.5 «Справжній запуск», 2.13 «Запобіжник міток», картка 23; `mm plans probe` — 2.5, 2.13,
 «Межа запуску», 9.2 П6, П7, П8, картка 24; рядки карток планів у `mm say` і `mm call` — запис без мітки лише видом
 і часом, текст моделі після інструментів планів — лише довжиною, «Вивід `mm`», картка 25).
-`mm turns export` — 3.2 («Зміст ходів — особисті дані»), 6.5, 9.1 ризик 15, картка 35а.
+`mm turns export` — 3.2 («Зміст ходів — особисті дані»), 6.5, 9.1 ризик 15, картка 35а. `--then` у `mm call` (другий
+запит з тією самою cookie) і адреса власника в тілі як «АДРЕСА» — 2.12, «Вивід `mm`», картка 10.
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready`, `mm inspect` і `mm turns export` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконуються лише `mm inspect`
 (лише читання форм) і `mm turns export` (лише читання однієї розмови), інша команда — відмова з кодом 1. Це
@@ -1355,6 +1356,8 @@ def _call(args: argparse.Namespace) -> int:
     path, parsed = _with_turn_ids(args, args.path, parsed)
     body = None if parsed is None else json.dumps(parsed, ensure_ascii=False).encode("utf-8")
     cookie = None
+    email = None
+    then: tuple[smoke.Answer, list[dict[str, Any]]] | None = None
     try:
         if args.signed:
             found = dev_account(args.profile)
@@ -1367,6 +1370,10 @@ def _call(args: argparse.Namespace) -> int:
         with smoke.local_server() as base_url:
             request = functools.partial(smoke.fetch, base_url, args.method.upper(), path, body=body, cookie=cookie)
             answer, logged = _with_server_log(request)
+            if args.then is not None:
+                then_method, then_path = args.then
+                then_request = functools.partial(smoke.fetch, base_url, then_method.upper(), then_path, cookie=cookie)
+                then = _with_server_log(then_request)
     except config.ConfigRefused as refused:
         print(f"відмова: {refused}")
         return 1
@@ -1380,6 +1387,16 @@ def _call(args: argparse.Namespace) -> int:
     except smoke.NoAnswer as error:
         print(f"сервер не відповів: {error}")
         return 1
+    _print_answer(answer, logged, email)
+    if then is not None:
+        print(f"далі: {args.then[0].upper()} {args.then[1]} з тією самою cookie")
+        _print_answer(*then, email)
+    return 0
+
+
+def _print_answer(answer: smoke.Answer, logged: list[dict[str, Any]], email: str | None) -> None:
+    """Код, `Location`, `Cache-Control`, `Set-Cookie` без значень, тіло й журнал сервера. Адреса акаунта власника
+    в тілі (питання «Вийти з акаунта …?», картка 10) друкується як «АДРЕСА»."""
     print(f"код: {answer.status}")
     print(f"Location: {answer.header('Location')}")
     print(f"Cache-Control: {answer.header('Cache-Control')}")
@@ -1389,16 +1406,18 @@ def _call(args: argparse.Namespace) -> int:
         print(f"Set-Cookie: {name.strip()}; {'; '.join(attributes)}")
     content_type = answer.header("Content-Type")
     plain = content_type.split(";", 1)[0].strip().lower()
+    body = answer.body
+    if email and plain in ("application/json", "text/html", "text/plain"):
+        body = body.replace(email.encode("utf-8"), "АДРЕСА".encode())
     if plain == "application/json":
-        _print_json(answer.body)
-    elif plain.startswith("text/") or not answer.body:
+        _print_json(body)
+    elif plain.startswith("text/") or not body:
         print("тіло:")
-        print(answer.body.decode("utf-8", errors="replace"))
+        print(body.decode("utf-8", errors="replace"))
     else:
         # двійкове тіло (оригінал файла, картка 20) — лише тип і кількість байтів, не вміст
-        print(f"тіло: двійкове; Content-Type {content_type}; байтів {len(answer.body)}")
+        print(f"тіло: двійкове; Content-Type {content_type}; байтів {len(body)}")
     _print_log(logged)
-    return 0
 
 
 def _print_json(body: bytes) -> None:
@@ -1513,6 +1532,12 @@ def main() -> None:
     call.add_argument("--signed", action="store_true", help="з cookie акаунта власника в dev-базі")
     call.add_argument("--talk", metavar="Т", help="id розмови; без нього — новий випадковий")
     call.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
+    call.add_argument(
+        "--then",
+        nargs=2,
+        metavar=("МЕТОД", "ШЛЯХ"),
+        help="другий запит до того самого сервера з тією самою cookie (картка 10: вихід, тоді GET /)",
+    )
     call.set_defaults(run=_call)
     open_command = commands.add_parser(
         "open",

@@ -74,6 +74,25 @@ GUIDE = Text(
     "прибрано, «справа» → «папка»; architecture 2.7, 4.1 крок 3, 4.6, 4.7; essence E-16; " + _TY,
 )
 
+# Верх Екрана й вікно виходу (E-05, E-16; architecture 2.12, 6.4; J-4 S1, S5, S6, 4a; картка 10). Основа — блок
+# `#top` і `#guide` у `src/mamamemory/web/index.html` і `SIGN_OUT_TAIL`, `signOutQuestion` у
+# `src/mamamemory/web/help.js` гілки `backup/before-rewrite-2026-12-17`
+_J4_OUT = "essence E-05; docs/journeys/J-4-uviity-i-vyity.md {state}, «Все так» [власник, 2026-11-19]"
+HELP = Text("Що я вмію", "essence E-16; architecture 2.12; " + _J4_OUT.format(state="S1, крок 4"))
+SIGN_OUT = Text("Вийти", "architecture 2.12 («внизу «Вийти»»); " + _J4_OUT.format(state="S1, крок 4"))
+SIGN_OUT_ASK = Text(
+    "Вийти з акаунта {email}? Твої папки й файли залишаться; щоб повернутися, треба буде знову увійти через Google.",
+    _J4_OUT.format(state="S5, крок 4")
+    + " («Ваші справи й файли…» на «ти», «справи» → «папки»; старий `signOutQuestion`); {email} — адреса з cookie "
+    "сесії; «Давай вживати слово папка.» [власник, 2026-12-04]; "
+    + _TY,
+)
+SIGN_OUT_YES = Text("так", _J4_OUT.format(state="S5 («так» «ні»)"))
+SIGN_OUT_NO = Text("ні", _J4_OUT.format(state="S5 («так» «ні»), 4a"))
+LEAVING = Text(
+    "Виходжу…", _J4_OUT.format(state="S6 («Виходжу…», потім «Ти вийшла.»)") + "; architecture 2.12, урок 23"
+)
+
 # Записано «працюю над» (E-62, 2.9)
 WORK_SAVED = Text(
     "Записав: {text} — {when}.",
