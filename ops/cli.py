@@ -318,14 +318,36 @@ def _turns_export(args: argparse.Namespace) -> int:
         return 1
 
 
+def _one_line(text: str) -> str:
+    """Текст в один рядок: перенос — `\\n`."""
+    return text.replace("\n", "\\n")
+
+
 def _words(args: argparse.Namespace) -> int:
-    """Тексти для мами проти списку заборонених; з `--list` — ще й усі тексти й списки слів з джерелами."""
+    """Тексти для мами проти списку заборонених; з `--list` — ще й усі тексти й списки слів з джерелами, з `--out` —
+    той самий перелік у файл (картка 34)."""
     all_texts = texts.all_texts()
+    if args.out is not None and not args.list:
+        print("--out лише разом з --list")
+        return 1
     if args.list:
-        for name, text in all_texts.items():
-            print(f"{name}: «{text.text}» — {text.source}")
-        for name, words in texts.word_lists().items():
-            print(f"{name}: {', '.join('«' + word + '»' for word in words.words)} — {words.source}")
+        # перенос рядка в тексті — `\n`, щоб кожен рядок переліку мав своє джерело
+        lines = [f"{name}: «{_one_line(text.text)}» — {text.source}" for name, text in all_texts.items()]
+        lines += [
+            f"{name}: {', '.join('«' + word + '»' for word in words.words)} — {words.source}"
+            for name, words in texts.word_lists().items()
+        ]
+        if args.out is None:
+            for line in lines:
+                print(line)
+        else:
+            try:
+                args.out.parent.mkdir(parents=True, exist_ok=True)
+                args.out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            except OSError as error:
+                print(f"файл не записано: {type(error).__name__}")
+                return 1
+            print(f"записано {args.out}: {len(all_texts)} текстів, {len(texts.word_lists())} списків слів")
     found = [(name, line) for name, text in all_texts.items() for line in texts.banned_in(text.text)]
     for name, line in found:
         print(f"заборонений рядок «{line}» у {name}")
@@ -1721,6 +1743,9 @@ def main() -> None:
     turns_export.set_defaults(run=_turns_export)
     words = commands.add_parser("words", help="чи немає в текстах для мами жодного рядка зі списку заборонених")
     words.add_argument("--list", action="store_true", help="ще й усі тексти й списки слів з джерелами")
+    words.add_argument(
+        "--out", metavar="ФАЙЛ", type=Path, help="з `--list`: перелік текстів із джерелами — у файл, а не на екран"
+    )
     words.set_defaults(run=_words)
     clock_command = commands.add_parser("clock", help="«зараз» і таблиця днів на 8 днів у поясі [ops] zone профілю")
     clock_command.set_defaults(run=_clock)
