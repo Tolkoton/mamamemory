@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-import httpx
 import httpx2
 from google import genai
 from google.genai import errors as genai_errors
@@ -35,9 +34,9 @@ ATTEMPTS = 3
 PAUSES_S = (2, 4)
 """Паузи перед другою й третьою спробою (урок 1)."""
 MALFORMED = ("MALFORMED_RESPONSE", "MALFORMED_FUNCTION_CALL")
-TIMEOUTS = (httpx.TimeoutException, httpx2.TimeoutException)
-"""Таймаут HTTP-виклику: `google-genai` 3.x ходить через `httpx2`, якщо він є, інакше через `httpx`; сам SDK без
-`retry_options` не повторює."""
+TIMEOUTS = (httpx2.TimeoutException,)
+"""Таймаут HTTP-виклику: `google-genai` 3.x типово ходить через `httpx2` (його залежність у `uv.lock`); `httpx` в
+образі немає; сам SDK без `retry_options` не повторює."""
 
 
 @dataclass
