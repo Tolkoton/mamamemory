@@ -17,7 +17,8 @@
 запит з тією самою cookie) і адреса власника в тілі як «АДРЕСА» — 2.12, «Вивід `mm`», картка 10. `--file` у `mm call`
 (тіло — файл, як шле екран; вивід без змісту, як `mm file`) — 2.11, 4.5 крок 2, «Вивід `mm`», картка 22.
 `mm speak` (голоси `uk-UA`, справжні OGG-частини й секунди) і заголовок `X-Parts` у виводі `mm call` — 2.10
-«Справжній запуск», 9.2 П4, картка 29.
+«Справжній запуск», 9.2 П4, картка 29. `mm hear` (справжнє розпізнавання запису, текст і секунди), типи `.ogg`
+і `.webm` у `mm call --file` і відповідь `POST /api/hear` як є — 2.10 «Справжній запуск», 9.2 П4, картка 30.
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready`, `mm inspect` і `mm turns export` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконуються лише `mm inspect`
 (лише читання форм) і `mm turns export` (лише читання однієї розмови), інша команда — відмова з кодом 1. Це
@@ -61,7 +62,7 @@ from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
 from mamamemory.talk import loop, turn
-from mamamemory.voice import speak
+from mamamemory.voice import hear, speak
 from ops import phrases, probes, smoke
 from ops.inspect import NO_TALK, NOT_IN_GIT, export_target, export_turns, inspect, turns
 
@@ -1156,8 +1157,12 @@ def _press(args: argparse.Namespace) -> int:
     return 0
 
 
-EXTRA_TYPES = {".heic": "image/heic", ".webp": "image/webp"}
+AUDIO_TYPES = {".ogg": "audio/ogg", ".webm": "audio/webm"}
+"""Типи записів голосу за розширенням (картка 30): `mimetypes` дає `.webm` як `video/webm`."""
+EXTRA_TYPES = {".heic": "image/heic", ".webp": "image/webp", **AUDIO_TYPES}
 """MIME за розширенням, яких `mimetypes` цієї версії Python може не знати."""
+HEAR_PATH = "/api/hear"
+"""`mm call --file` на цей шлях друкує відповідь як є — `{text}` чи `{error}` (картка 30): матеріалу запис не дає."""
 REQUEST_LIMIT_S = 60
 """Дедлайн запиту, проти якого міряється хід внесення (2.11, П17)."""
 
@@ -1429,7 +1434,7 @@ def _call(args: argparse.Namespace) -> int:
                 then_method, then_path = args.then
                 then_request = functools.partial(smoke.fetch, base_url, then_method.upper(), then_path, cookie=cookie)
                 then = _with_server_log(then_request)
-            if args.file is not None:
+            if args.file is not None and urllib.parse.urlsplit(path).path != HEAR_PATH:
                 _print_file_answer(answer, logged, None if sub is None else Account(sub), args.turn)
                 return 0
     except config.ConfigRefused as refused:
@@ -1607,6 +1612,46 @@ def _speak(args: argparse.Namespace) -> int:
             f"частина {index + 1}/{count}: знаків {len(part)}; байтів {len(audio)}; відповідь {took:.1f} с; "
             f"звук {_ogg_seconds(audio):.1f} с; {target}"
         )
+    return 0
+
+
+def _hear(args: argparse.Namespace) -> int:
+    """`mm hear ФАЙЛ` (картка 30; 2.10 «Справжній запуск», 9.2 П4): тип — за розширенням (`.ogg` — `audio/ogg`,
+    `.webm` — `audio/webm`, інше — `application/octet-stream`); функцією `voice/hear.py`, що й `POST /api/hear`,
+    друкує розпізнаний текст і секунди. Відмова `BadFile` — її причина, секунди й чи кликали модель (перед моделлю
+    стоїть лише `hear.accepted`). Записи — синтезовані (`mm speak`, `poc/out/`)."""
+    try:
+        audio = args.file.read_bytes()
+    except OSError as error:
+        print(f"відмова: файл не прочитано ({type(error).__name__})")
+        return 1
+    mime = AUDIO_TYPES.get(args.file.suffix.lower(), "application/octet-stream")
+    print(f"файл: {args.file.name}; байтів {len(audio)}; тип {mime}")
+    started = time.monotonic()
+    try:
+        settings = config.load()
+        print(f"модель: {settings.model_hear}; thinking_level low; temperature 0")
+        deadline = datetime.now(UTC) + timedelta(seconds=settings.request_timeout_s)
+        started = time.monotonic()
+        text = hear.hear(audio, mime, deadline)
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except errors.BadFile as bad:
+        took = time.monotonic() - started
+        try:
+            hear.accepted(audio, mime)
+            called = "кликали — модель нічого не почула"
+        except errors.BadFile:
+            called = "не кликали"
+        print(f"відмова: BadFile {bad.reason}; моделі {called}; секунди {took:.2f}")
+        return 1
+    except errors.Failure as failure:
+        print(f"збій: {type(failure).__name__} ({failure}); секунди {time.monotonic() - started:.2f}")
+        return 1
+    took = time.monotonic() - started
+    print(f"текст ({len(text)} знаків): {text}")
+    print(f"секунди розпізнавання: {took:.2f}")
     return 0
 
 
@@ -1807,6 +1852,13 @@ def main() -> None:
     speak_command.add_argument("text", metavar="ТЕКСТ", nargs="+", help="власний текст з міткою; слова — через пробіл")
     speak_command.add_argument("--out", type=Path, required=True, metavar="ТЕКА", help="куди писати частини")
     speak_command.set_defaults(run=_speak)
+    hear_command = commands.add_parser(
+        "hear",
+        help="Голос: справжнє розпізнавання запису (.ogg чи .webm) тією самою функцією, що POST /api/hear; текст і "
+        "секунди",
+    )
+    hear_command.add_argument("file", type=Path, metavar="ФАЙЛ", help="запис: власний (mm speak) чи з poc/out/")
+    hear_command.set_defaults(run=_hear)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile
@@ -1818,6 +1870,6 @@ def main() -> None:
             sys.exit(1)
         sys.exit(args.run(args))
     _apply_env(profile)
-    if args.command not in ("inspect", "turns", "words", "clock", "speak") and not (args.command == "about" and not args.ready):
+    if args.command not in ("inspect", "turns", "words", "clock", "speak", "hear") and not (args.command == "about" and not args.ready):
         args.secrets = _apply_secrets(profile)
     sys.exit(args.run(args))

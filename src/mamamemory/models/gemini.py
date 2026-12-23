@@ -1,6 +1,7 @@
 """Gemini на Vertex AI `eu`: один крок розмови з інструментами, читання фото чи PDF з `gs://`, короткий опис,
 простий текст за підказкою (`write_text` — опис папки, картка 18), повтор на 5xx і на зламаний крок у межах дедлайну;
-повідомлення людини з частиною-фото як `gs://` (`said`, картка 19). Єдиний модуль, що імпортує `google-genai`.
+повідомлення людини з частиною-фото як `gs://` (`said`, картка 19); розпізнавання звуку (`transcribe`, картка 30).
+Єдиний модуль, що імпортує `google-genai`.
 
 Джерело: docs/architecture.md — 2.4 «Моделі» (усі химери Gemini — тут і лише тут), 2.8 (підказки читання й опису),
 «Спільні домовленості» («Налаштування», «Інструмент для моделі», «Збій для мами», «Межа запуску»), 9.2 П1 і П3;
@@ -9,8 +10,8 @@ docs/essence.md — E-13, E-55, уроки 1–5; основа — старий 
 
 `Ctx` (картка 13) лежить тут, поруч із `Tool`, щоб модулі з інструментами не імпортували `talk`.
 
-Не робить: не виконує інструментів і не веде цикл розмови (це Розмова); не розпізнає звук (це картка голосу);
-паралельних викликів моделі розмови немає.
+Не робить: не виконує інструментів і не веде цикл розмови (це Розмова); типу, розміру й підказки звуку не перевіряє
+(це Голос, `voice/hear.py`); паралельних викликів моделі розмови немає.
 """
 
 import functools
@@ -250,3 +251,15 @@ def summarize(text: str, kind: str, mime: str, deadline: datetime) -> str:
     prompt = _summary_prompt(words, kind, mime)
     response = _generate(config.load().model_read, prompt, _read_config(SUMMARY_SCHEMA), deadline)
     return " ".join(_json_field(response, "summary").split())
+
+
+def transcribe(audio: bytes, mime: str, prompt: str, deadline: datetime) -> str:
+    """Текст звуку моделлю `MODEL_HEAR` (картка 30; 2.4 «звук ≤ 6 MB вбудовано», 2.10): звук — вбудованим
+    `Part.from_bytes` з `mime`, за ним підказка `prompt`; `thinking_level=low`, `temperature=0`; кожна спроба — до
+    `deadline`, але не довше за `CALL_TIMEOUT_S`, повтори — `_generate`. Основа — `speech` старого
+    `integrations/ai.py`. Порожньо — порожній рядок."""
+    call_until = min(deadline, datetime.now(UTC) + timedelta(seconds=config.load().call_timeout_s))
+    generation = types.GenerateContentConfig(temperature=0, thinking_config=_low(), http_options=_timeout(call_until))
+    contents = [types.Part.from_bytes(data=audio, mime_type=mime), prompt]
+    response = _generate(config.load().model_hear, contents, generation, deadline)
+    return (response.text or "").strip()

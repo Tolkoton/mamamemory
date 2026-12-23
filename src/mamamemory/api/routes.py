@@ -5,7 +5,8 @@
 основа — `_upload`, `_body_at_most` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`);
 оригінал файла — `GET /api/files/{id}` і чинний стан елемента — `GET /api/card` (картка 20: 2.11 «Запити», 4.7
 кроки 2–3, «Хід і відповідь»; docs/essence.md — E-59, E-60); `GET /api/card?id=sign_out` — питання вікна «Вийти»
-з адресою з cookie (картка 10: 2.12, J-4 S5); звук частини тексту — `POST /api/speak` (картка 29: 2.10, 2.11).
+з адресою з cookie (картка 10: 2.12, J-4 S5); звук частини тексту — `POST /api/speak` (картка 29: 2.10, 2.11);
+текст запису голосу — `POST /api/hear` (картка 30: 2.10, 2.11; основа — `_transcribe`, `_body_up_to`).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -33,7 +34,7 @@ from mamamemory.gate import consent
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
 from mamamemory.talk import loop, turn
-from mamamemory.voice import speak
+from mamamemory.voice import hear, speak
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 WEB_STATIC = WEB / "static"
@@ -273,6 +274,18 @@ async def speak_part(request: Request) -> Response:
         log.event("error", kind="BadPart", path=request.url.path, status=400)
         return Response(status_code=400)
     return Response(audio, media_type="audio/ogg", headers={"X-Parts": str(count)})
+
+
+@router.post("/api/hear")
+async def hear_record(request: Request) -> Response:
+    """Текст запису голосу (картка 30; 2.10, 2.11 «Запити»): тіло — сирі байти запису, `Content-Type` — його тип
+    (`audio/webm` чи `audio/ogg`, з `;codecs=opus` чи без) → 200 `{text}`. Тіло понад 6 MB далі межі не читається;
+    не той тип, порожній, завеликий чи нічого не почуто — `BadFile` (400 «Не почув…» від `api/app.py`); збій моделі —
+    те саме спільне перетворення. Звук ніде не зберігається."""
+    data = await _body_at_most(request, hear.MAX_BYTES + 1)
+    mime = request.headers.get("content-type") or ""
+    text = await run_in_threadpool(hear.hear, data, mime, request.state.deadline)
+    return JSONResponse({"text": text})
 
 
 @router.get("/api/files/{material_id}")

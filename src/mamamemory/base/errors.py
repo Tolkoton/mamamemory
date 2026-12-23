@@ -4,8 +4,8 @@
 Джерело: docs/architecture.md — «Спільні домовленості» («Збій для мами»), 2.1 «Основа».
 """
 
-BAD_FILE_REASONS = ("type", "empty", "too_big")
-"""Причини `BadFile`: не той тип, порожній, понад межу розміру."""
+BAD_FILE_REASONS = ("type", "empty", "too_big", "not_heard")
+"""Причини `BadFile`: не той тип, порожній, понад межу розміру; запис голосу не почуто (картка 30)."""
 
 
 class Failure(Exception):

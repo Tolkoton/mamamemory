@@ -47,6 +47,22 @@ NOT_SENT = Text("Не надіслано", "essence E-21 (J-1 S9, S10)")
 NOT_HEARD = Text("Не почув. Натисни 🎤 і скажи ще раз.", f"essence E-21; architecture 4.9 п. 5; {_TY}")
 MIC_DENIED = Text("Не вдалося ввімкнути мікрофон. Попроси допомогти дозволити мікрофон.", f"essence E-21 (J-1); {_TY}")
 SPEAK_FAILED = Text("Не вдалося озвучити.", "architecture 4.9 п. 5")
+# Запис голосу (картка 30; 2.12 «таблиця станів запису»; J-1 — «Натисніть» → «Натисни»)
+_J1 = "docs/journeys/J-1-shcho-v-mene.md {state} [затв. «J-1 так» 2026-11-27]"
+LISTENING = Text(
+    "Слухаю… Натисни 🎤 чи ➤, коли закінчиш.",
+    f"essence E-11, E-12; architecture 2.12, 9.3 Є-28; {_J1.format(state='S7, крок 2')}; {_TY}",
+)
+RECOGNIZING = Text("Розпізнаю…", f"essence E-11; architecture 4.2 крок 1; {_J1.format(state='S8')}")
+CHECK_HEARD = Text(
+    "Перевір текст, виправ, якщо треба. ➤ — надіслати, 🎤 — дописати голосом.",
+    f"essence E-12; architecture 2.12, 9.3 Є-29; {_J1.format(state='S14, крок 3')} («🎤 — дописати голосом» — "
+    f"S14, Є-29: сказане дописується після тексту); {_TY}",
+)
+NOT_RECOGNIZED = Text(
+    "Не вдалося розпізнати. Натисни 🎤 і скажи ще раз чи напиши.",
+    f"essence E-21; architecture «Збій для мами»; {_J1.format(state='S13')}; {_TY}",
+)
 SIGN_IN_AGAIN = Text("Щоб {action}, увійди знову.", f"essence E-06; architecture 4.9 п. 3; {_TY}")
 SIGN_IN = Text("Увійти", "essence E-06; architecture «Збій для мами»")
 _E49 = "essence E-49; architecture 2.8, «Збій для мами»; «723. Так.» [власник, 2026-11-07]"
@@ -55,6 +71,8 @@ BAD_FILE: dict[str, Text] = {
     "type": Text("Такий файл я не читаю. Надішли фото або PDF.", f"{_E49}; {_TY}"),
     "empty": Text("Файл порожній.", _E49),
     "too_big": Text("Файл завеликий — до 20 MB.", _E49),
+    # картка 30: запис голосу не той, порожній, понад 6 MB чи модель нічого не почула (старий `_not_heard`)
+    "not_heard": NOT_HEARD,
 }
 """Текст збою `BadFile` за її `reason` (`errors.BAD_FILE_REASONS`); причина без тексту звучить як `FAILED`."""
 

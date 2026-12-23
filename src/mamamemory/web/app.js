@@ -19,10 +19,13 @@
 // відповіді, ＋ сірий, як ➤ (2.12: «решта сіріє»).
 // Картка 29: 🎤 спершу кличе `stopSpeaking()` з speak.js (E-68: «🎤 теж зупиняє читання»); 🔊 і ⏹ запит ходу не
 // сірить — сірі вони лише під час запису голосу (E-68), а читання має зупинятись завжди.
+// Картка 30: 🎤 і ➤ під час запису — у mic.js (таблиця станів запису; 2.12, Є-28); ➤ поза записом надсилає поле, у
+// «Розпізнаю…» сірий; натиск кнопки в картці спершу кличе з mic.js прибирання неправленого розпізнаного (Є-29);
+// розпізнане само не надсилається ніколи (C9; J-1 S14).
 
 import { drawItem } from "./items.js";
+import { discardHeard, holdSpeak, micSend, micSent, micState, micTyped, startMic } from "./mic.js";
 import { startPlus } from "./plus.js";
-import { stopSpeaking } from "./speak.js";
 
 const TO_LOGIN = "/auth/login";
 
@@ -115,17 +118,14 @@ const draft = document.getElementById("draft");
 const send = document.getElementById("send");
 const add = document.getElementById("add");
 let waiting = false;
-/** Текст поля щойно розпізнаний і ще не правлений (позначку ставить 🎤, правка з клавіатури її знімає; Є-29). */
-let heard = false;
 
-/** 🎤 поклав розпізнане в поле: кнопка в картці його прибере, доки його не правили. */
-export function markHeard() {
-  heard = true;
-}
-
-/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2); ＋ сірий, поки хід чекає відповіді. */
+/** ➤ сірий, поки поле порожнє й поки хід чекає відповіді (J-1 S1, S2); під час запису ➤ діє завжди — це кінець
+ *  запису (J-1 S7), у «Розпізнаю…» і поки мікрофон просять — сірий (S8); ＋ сірий, поки хід чекає відповіді. */
 function updateSend() {
-  send.disabled = waiting || draft.value.trim() === "";
+  const mic = micState();
+  if (mic === "listening") send.disabled = false;
+  else if (mic === "recognizing" || mic === "starting") send.disabled = true;
+  else send.disabled = waiting || draft.value.trim() === "";
   add.disabled = waiting;
 }
 
@@ -166,6 +166,7 @@ function draw(item, live) {
   if (!node) return null;
   if (item.id === live) node.dataset.live = "true";
   if (waiting) hold(node);
+  holdSpeak(node);
   watchQuestion(node);
   return node;
 }
@@ -350,7 +351,7 @@ async function sendDraft() {
   if (waiting || text === "") return;
   const { mine, thinking } = mineWith(text, THINKING);
   draft.value = "";
-  heard = false;
+  micSent();
   begin();
   const answer = await turnRequest("/api/say", JSON.stringify({ talk, turn: crypto.randomUUID(), text }), JSON_TYPE);
   if (!answer) return;
@@ -362,10 +363,8 @@ async function sendDraft() {
  *  з новим id ходу — `item` — id рядка, якщо натиснуто в рядку, інакше id елемента (`m:…` як прийшло). */
 async function press(item, row, action) {
   if (waiting) return;
-  if (heard) {
-    draft.value = "";
-    heard = false;
-  }
+  discardHeard();
+  updateSend();
   const { mine, thinking } = mineWith(action.label, action.verb || "");
   begin();
   const body = { talk, turn: crypto.randomUUID(), item: row ? row.id : item.id, action: action.id };
@@ -468,12 +467,15 @@ async function askSignOut() {
 }
 
 draft.addEventListener("input", () => {
-  heard = false;
+  micTyped();
   updateSend();
 });
-send.addEventListener("click", sendDraft);
-// 🎤 спершу зупиняє читання — інакше 🔊 потрапив би в запис (E-68, урок 37); сам запис будує картка голосу.
-document.getElementById("mic").addEventListener("click", stopSpeaking);
+// ➤ під час запису — кінець запису в mic.js, не надсилання (J-1 S7); інакше надсилає поле.
+send.addEventListener("click", () => {
+  if (!micSend()) sendDraft();
+});
+// 🎤 — у mic.js: спершу зупиняє читання — інакше 🔊 потрапив би в запис (E-68, урок 37).
+startMic(updateSend);
 document.getElementById("help").addEventListener("click", toggleGuide);
 document.getElementById("sign-out").addEventListener("click", askSignOut);
 signOutWindow.addEventListener("click", (event) => {

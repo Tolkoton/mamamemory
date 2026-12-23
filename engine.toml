@@ -57,3 +57,8 @@ hint = "Виправ синтаксис у названому рядку src/mam
 name = "node-speak"
 run = "node --check src/mamamemory/web/speak.js"
 hint = "Виправ синтаксис у названому рядку src/mamamemory/web/speak.js; web/package.json лишається рівно {\"type\": \"module\"}."
+
+[[check]]
+name = "node-mic"
+run = "node --check src/mamamemory/web/mic.js"
+hint = "Виправ синтаксис у названому рядку src/mamamemory/web/mic.js; web/package.json лишається рівно {\"type\": \"module\"}."
