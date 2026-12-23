@@ -58,7 +58,7 @@ from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
 from mamamemory.talk import loop, turn
-from ops import probes, smoke
+from ops import phrases, probes, smoke
 from ops.inspect import NO_TALK, NOT_IN_GIT, export_target, export_turns, inspect, turns
 
 PROFILE = Path(__file__).resolve().parent.parent / "deploy" / "dev.toml"
@@ -1452,6 +1452,41 @@ def _print_json(body: bytes) -> None:
         print(json.dumps(parsed, ensure_ascii=False))
 
 
+def _phrases(args: argparse.Namespace) -> int:
+    """`mm phrases`: без `--talk` — лише K, скільки розмов у наборі; з `--talk N` — прогін розмови N за акаунт
+    власника в dev-базі (картка 14а). Ні фраз, ні відповідей не друкує."""
+    try:
+        talks = phrases.load()
+    except FileNotFoundError:
+        print("набору справжніх розмов немає")
+        return 1
+    except phrases.BadDataset as bad:
+        print(f"набір не тієї форми: {bad}")
+        return 1
+    if args.talk is None:
+        print(len(talks))
+        return 0
+    if args.talk < 1 or args.talk > len(talks):
+        print(f"розмови {args.talk} немає, усього {len(talks)}")
+        return 1
+    try:
+        found = dev_account(args.profile)
+        if isinstance(found, str):
+            print(f"відмова: {found}")
+            return 1
+        return phrases.run(Account(found[0]), args.talk, talks[args.talk - 1])
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except api_exceptions.GoogleAPICallError as error:
+        # повідомлення Firestore може містити шлях документа з id акаунта — лише вид і код
+        print(f"Firestore: {type(error).__name__} ({error.code})")
+        return 1
+    except auth_exceptions.GoogleAuthError as error:
+        print(f"облікові дані: {type(error).__name__}")
+        return 1
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="mm", description="Пульт «Маминої пам'яті»: профіль зі змінної MM_PROFILE, без неї deploy/dev.toml"
@@ -1616,6 +1651,13 @@ def main() -> None:
     plans_probe.add_argument("--clean", metavar="МІТКА", help="видалити події, серії й задачі з цією міткою в назві")
     plans_probe.add_argument("--sweep", action="store_true", help="те саме для будь-якої мітки формату mm і 6 hex")
     plans_probe.set_defaults(run=_plans_probe)
+    phrases_command = commands.add_parser(
+        "phrases",
+        help="справжні розмови набору: без --talk — лише скільки їх; з --talk N — фрази розмови N по одній у нову "
+        "розмову акаунта власника в dev-базі, лише числа; «Так» не натискає, прибирає за собою",
+    )
+    phrases_command.add_argument("--talk", type=int, metavar="N", help="номер розмови в наборі, з 1")
+    phrases_command.set_defaults(run=_phrases)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile
