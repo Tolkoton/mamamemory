@@ -22,6 +22,9 @@ DEFAULT_MODEL_TALK = "gemini-4-hydrogen"
 DEFAULT_MODEL_HEAR = "gemini-3.8-flash"
 DEFAULT_MODEL_READ = "gemini-3.5-flash-lite"
 DEFAULT_VOICE = "Charon"
+"""Голос озвучення: «Голос та Харона.» [власник, 2026-11-27]; необов'язковий `VOICE` перекриває."""
+MODEL_SPEAK = "gemini-2.5-flash-tts"
+"""Модель озвучення (docs/architecture.md 2.10; `MODEL` старого `integrations/tts.py`)."""
 TALK_KEEP_DAYS = 30
 """Скільки днів після ходу лежать розмова й хід (`expire_at` під TTL): число агента — власник днів не називав
 (docs/architecture.md 3.2, 9.3 Є-6); легко змінити."""

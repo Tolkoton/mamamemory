@@ -5,7 +5,7 @@
 основа — `_upload`, `_body_at_most` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`);
 оригінал файла — `GET /api/files/{id}` і чинний стан елемента — `GET /api/card` (картка 20: 2.11 «Запити», 4.7
 кроки 2–3, «Хід і відповідь»; docs/essence.md — E-59, E-60); `GET /api/card?id=sign_out` — питання вікна «Вийти»
-з адресою з cookie (картка 10: 2.12, J-4 S5).
+з адресою з cookie (картка 10: 2.12, J-4 S5); звук частини тексту — `POST /api/speak` (картка 29: 2.10, 2.11).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -33,6 +33,7 @@ from mamamemory.gate import consent
 from mamamemory.signin import oauth, pages, session
 from mamamemory.store.account import Account
 from mamamemory.talk import loop, turn
+from mamamemory.voice import speak
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 WEB_STATIC = WEB / "static"
@@ -249,6 +250,29 @@ async def upload(request: Request) -> Response:
     except turn.Busy:
         return JSONResponse({"busy": True}, status_code=409)
     return JSONResponse(answer)
+
+
+@router.post("/api/speak")
+async def speak_part(request: Request) -> Response:
+    """Звук частини `part` тексту `text` (картка 29; 2.10, 2.11 «Запити», 4.7 крок 4): тіло `{text, part}` → 200
+    `audio/ogg` з `X-Parts` (кількість частин); тіло не JSON-об'єкт, текст порожній чи номера частини немає — 400 без
+    тіла; збій сервісу — спільне перетворення `api/app.py` (у журнал лише вид). Звук ніде не зберігається. Основа —
+    `_speak`, `_speak_parts` у `src/mamamemory/http/app.py` гілки `backup/before-rewrite-2026-12-17`."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    text = body.get("text") if isinstance(body, dict) else None
+    part = body.get("part") if isinstance(body, dict) else None
+    if not isinstance(text, str) or type(part) is not int:
+        log.event("error", kind="BadBody", path=request.url.path, status=400)
+        return Response(status_code=400)
+    try:
+        audio, count = await run_in_threadpool(speak.speak, text, part, request.state.deadline)
+    except speak.BadPart:
+        log.event("error", kind="BadPart", path=request.url.path, status=400)
+        return Response(status_code=400)
+    return Response(audio, media_type="audio/ogg", headers={"X-Parts": str(count)})
 
 
 @router.get("/api/files/{material_id}")

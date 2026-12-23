@@ -118,6 +118,7 @@ PAGES = (
     ("/static/app.js", 200),
     ("/static/items.js", 200),
     ("/static/plus.js", 200),
+    ("/static/speak.js", 200),
     ("/static/app.css", 200),
     ("/privacy", 200),
     ("/docs", 404),

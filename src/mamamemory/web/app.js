@@ -17,9 +17,12 @@
 // Картка 22: хід з файлом (`sendFile`, кличе plus.js) — той самий запит, повтор, збої й відповідь, що для ➤ і
 // натиску; тіло — сам файл з його MIME, `talk` і `turn` — параметри адреси (2.11, 4.5 крок 2); поки хід чекає
 // відповіді, ＋ сірий, як ➤ (2.12: «решта сіріє»).
+// Картка 29: 🎤 спершу кличе `stopSpeaking()` з speak.js (E-68: «🎤 теж зупиняє читання»); 🔊 і ⏹ запит ходу не
+// сірить — сірі вони лише під час запису голосу (E-68), а читання має зупинятись завжди.
 
 import { drawItem } from "./items.js";
 import { startPlus } from "./plus.js";
+import { stopSpeaking } from "./speak.js";
 
 const TO_LOGIN = "/auth/login";
 
@@ -128,7 +131,7 @@ function updateSend() {
 
 /** Поки йде запит, усі кнопки розмови сірі й не відповідають; позначка `held` — що ввімкнути потім. */
 function hold(root) {
-  for (const node of root.querySelectorAll("button")) {
+  for (const node of root.querySelectorAll("button:not(.speak)")) {
     if (node.disabled) continue;
     node.disabled = true;
     node.dataset.held = "true";
@@ -469,6 +472,8 @@ draft.addEventListener("input", () => {
   updateSend();
 });
 send.addEventListener("click", sendDraft);
+// 🎤 спершу зупиняє читання — інакше 🔊 потрапив би в запис (E-68, урок 37); сам запис будує картка голосу.
+document.getElementById("mic").addEventListener("click", stopSpeaking);
 document.getElementById("help").addEventListener("click", toggleGuide);
 document.getElementById("sign-out").addEventListener("click", askSignOut);
 signOutWindow.addEventListener("click", (event) => {

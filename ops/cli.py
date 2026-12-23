@@ -16,6 +16,8 @@
 `mm turns export` — 3.2 («Зміст ходів — особисті дані»), 6.5, 9.1 ризик 15, картка 35а. `--then` у `mm call` (другий
 запит з тією самою cookie) і адреса власника в тілі як «АДРЕСА» — 2.12, «Вивід `mm`», картка 10. `--file` у `mm call`
 (тіло — файл, як шле екран; вивід без змісту, як `mm file`) — 2.11, 4.5 крок 2, «Вивід `mm`», картка 22.
+`mm speak` (голоси `uk-UA`, справжні OGG-частини й секунди) і заголовок `X-Parts` у виводі `mm call` — 2.10
+«Справжній запуск», 9.2 П4, картка 29.
 Значень секретів `mm` не друкує ніде; `mm about` без `--ready`, `mm inspect` і `mm turns export` секретів не читають.
 Прапорця «на продукцію» немає: з профілем, що називає продукційну базу чи бакет, виконуються лише `mm inspect`
 (лише читання форм) і `mm turns export` (лише читання однієї розмови), інша команда — відмова з кодом 1. Це
@@ -59,6 +61,7 @@ from mamamemory.signin import oauth, session
 from mamamemory.store import files
 from mamamemory.store.account import Account, account_ids, firestore_client
 from mamamemory.talk import loop, turn
+from mamamemory.voice import speak
 from ops import phrases, probes, smoke
 from ops.inspect import NO_TALK, NOT_IN_GIT, export_target, export_turns, inspect, turns
 
@@ -1455,6 +1458,8 @@ def _print_answer(answer: smoke.Answer, logged: list[dict[str, Any]], email: str
     print(f"код: {answer.status}")
     print(f"Location: {answer.header('Location')}")
     print(f"Cache-Control: {answer.header('Cache-Control')}")
+    if answer.headers.get("X-Parts") is not None:
+        print(f"X-Parts: {answer.headers.get('X-Parts')}")
     for line in answer.headers.get_all("Set-Cookie") or []:
         name, _, rest = line.partition("=")
         attributes = [part.strip() for part in rest.split(";")[1:]]
@@ -1563,6 +1568,57 @@ def _phrases(args: argparse.Namespace) -> int:
     except auth_exceptions.GoogleAuthError as error:
         print(f"облікові дані: {type(error).__name__}")
         return 1
+
+
+def _speak(args: argparse.Namespace) -> int:
+    """`mm speak` (картка 29; 2.10 «Справжній запуск», 9.2 П4): першим рядком — скільки голосів `uk-UA` дає
+    `list_voices` цього endpoint і чи є серед них голос налаштувань; далі функціями `voice/speak.py` пише
+    `ТЕКА/part-1.ogg`, `part-2.ogg`… і на частину друкує знаки, байти, секунди відповіді сервісу й секунди звуку."""
+    try:
+        settings = config.load()
+        listed = speak.client().list_voices(language_code=speak.LANGUAGE, timeout=settings.call_timeout_s)
+    except config.ConfigRefused as refused:
+        print(f"відмова: {refused}")
+        return 1
+    except (api_exceptions.GoogleAPICallError, api_exceptions.RetryError, auth_exceptions.GoogleAuthError) as error:
+        print(f"list_voices: {type(error).__name__}")
+        return 1
+    names = [voice.name for voice in listed.voices]
+    has_voice = any(name == settings.voice or name.endswith(f"-{settings.voice}") for name in names)
+    print(
+        f"голосів {speak.LANGUAGE} на {settings.tts_endpoint}: {len(names)}; "
+        f"голос {settings.voice}: {'є' if has_voice else 'немає'}"
+    )
+    found = speak.parts(" ".join(args.text))
+    print(f"частин: {len(found)}; модель {config.MODEL_SPEAK}; OGG_OPUS")
+    args.out.mkdir(parents=True, exist_ok=True)
+    for index, part in enumerate(found):
+        deadline = datetime.now(UTC) + timedelta(seconds=settings.request_timeout_s)
+        started = time.monotonic()
+        try:
+            audio, count = speak.speak(" ".join(args.text), index, deadline)
+        except errors.Failure as failure:
+            print(f"частина {index + 1}: збій {type(failure).__name__} ({failure})")
+            return 1
+        took = time.monotonic() - started
+        target = args.out / f"part-{index + 1}.ogg"
+        target.write_bytes(audio)
+        print(
+            f"частина {index + 1}/{count}: знаків {len(part)}; байтів {len(audio)}; відповідь {took:.1f} с; "
+            f"звук {_ogg_seconds(audio):.1f} с; {target}"
+        )
+    return 0
+
+
+def _ogg_seconds(audio: bytes) -> float:
+    """Тривалість OGG Opus: позиція останньої сторінки мінус pre-skip з `OpusHead`, на 48 кГц; не OGG — 0."""
+    last = audio.rfind(b"OggS")
+    head = audio.find(b"OpusHead")
+    if last < 0 or head < 0 or len(audio) < last + 14 or len(audio) < head + 12:
+        return 0.0
+    granule = int.from_bytes(audio[last + 6 : last + 14], "little")
+    pre_skip = int.from_bytes(audio[head + 10 : head + 12], "little")
+    return max(granule - pre_skip, 0) / 48000
 
 
 def main() -> None:
@@ -1743,6 +1799,14 @@ def main() -> None:
     )
     phrases_command.add_argument("--talk", type=int, metavar="N", help="номер розмови в наборі, з 1")
     phrases_command.set_defaults(run=_phrases)
+    speak_command = commands.add_parser(
+        "speak",
+        help="Голос: голоси uk-UA на endpoint налаштувань, тоді справжній звук тексту частинами в ТЕКА/part-N.ogg; "
+        "знаки, байти, секунди на частину",
+    )
+    speak_command.add_argument("text", metavar="ТЕКСТ", nargs="+", help="власний текст з міткою; слова — через пробіл")
+    speak_command.add_argument("--out", type=Path, required=True, metavar="ТЕКА", help="куди писати частини")
+    speak_command.set_defaults(run=_speak)
     args = parser.parse_args()
     profile = _profile()
     args.profile = profile
@@ -1754,6 +1818,6 @@ def main() -> None:
             sys.exit(1)
         sys.exit(args.run(args))
     _apply_env(profile)
-    if args.command not in ("inspect", "turns", "words", "clock") and not (args.command == "about" and not args.ready):
+    if args.command not in ("inspect", "turns", "words", "clock", "speak") and not (args.command == "about" and not args.ready):
         args.secrets = _apply_secrets(profile)
     sys.exit(args.run(args))

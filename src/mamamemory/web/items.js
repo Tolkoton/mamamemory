@@ -6,9 +6,11 @@
 // J-3-pokazaty-dokument.md S5 (кожен документ натискається), S11 (рядок файла — велика кнопка, заголовок папки не
 // натискається). Своїх слів і своїх кнопок тут немає. Обробку натиску будує наступна картка.
 // Картка 22: `document` — фото чи підпис і «Відкрити на весь екран» малює `documentNodes` з plus.js (J-3 S3).
+// Картка 29: під кожним елементом з непорожнім `speech` — 🔊 з speak.js (2.12, E-68; J-1 крок 7).
 
 import { showGuide } from "./app.js";
 import { documentNodes } from "./plus.js";
+import { speakButton } from "./speak.js";
 
 /** Кнопка дії: підпис — `label`; елемент не живий — сіра й `disabled`. */
 function button(action, live, className, onPress) {
@@ -99,5 +101,7 @@ export function drawItem(item, onAction) {
     );
     node.append(buttons);
   }
+  const speak = speakButton(item.speech);
+  if (speak) node.append(speak);
   return node;
 }

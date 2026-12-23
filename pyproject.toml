@@ -10,6 +10,7 @@ dependencies = [
     "google-cloud-storage",
     "google-auth",
     "google-genai",
+    "google-cloud-texttospeech",
     "requests",
     "itsdangerous",
     "tzdata",
