@@ -983,8 +983,10 @@ def _quotes_shown(text: str) -> str:
 def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool = False) -> None:
     """Елементи відповіді: id, вид, стан, дії й текст; рядки картки чи вибору — `_row_shown` (з відбитком рядків, щоб
     звірити ту саму картку з різних запусків), документ — `_document_shown`, адреса й тип; текст моделі після
-    `FILE_TOOLS` — лише довжиною; у тексті питання і, після `propose_changes` (`quotes_masked`), у тексті моделі
-    назви в лапках — `_quotes_shown`."""
+    `FILE_TOOLS` чи `PLANS_TOOLS` — лише довжиною; у тексті питання і, після `propose_changes` (`quotes_masked`), у
+    тексті моделі назви в лапках — `_quotes_shown`. Елемент «Не знайшов «…».» друкується через `_quotes_shown` лише
+    після `propose_changes`; інакше текст, що починається з «Не знайшов », — лише довжиною (картка 36в: модель може
+    переказати назви списків власника з `tasks_list`)."""
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -994,7 +996,12 @@ def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool 
         print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}")
         if kind == "document":
             print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
-        elif kind == "text" and model_text_hidden and not _app_item(str(item.get("id"))) and not _not_found(text):
+        elif (
+            kind == "text"
+            and not _app_item(str(item.get("id")))
+            and (model_text_hidden or _not_found(text))
+            and not (quotes_masked and _not_found(text))
+        ):
             print(f"  довжина тексту моделі: {len(text)}")
         elif kind == "question" or (kind == "text" and quotes_masked and not _app_item(str(item.get("id")))):
             print(f"  текст: {_quotes_shown(text).replace(chr(10), ' / ')}")
@@ -1018,8 +1025,8 @@ def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool 
 
 
 def _not_found(text: str) -> bool:
-    """Елемент застосунку «Не знайшов «…».» (`propose_changes`, картка 26а): друкується з назвами через
-    `_quotes_shown`, а не довжиною, як текст моделі."""
+    """Текст, що починається як елемент застосунку «Не знайшов «…».» (`propose_changes`, картка 26а): після
+    `propose_changes` друкується з назвами через `_quotes_shown`, інакше — довжиною (картка 36в)."""
     return text.startswith(texts.NOT_FOUND.text.split("{", 1)[0])
 
 
@@ -1521,7 +1528,8 @@ def _print_answer(answer: smoke.Answer, logged: list[dict[str, Any]], email: str
     if email and plain in ("application/json", "text/html", "text/plain"):
         body = body.replace(email.encode("utf-8"), "АДРЕСА".encode())
     if plain == "application/json":
-        _print_json(body)
+        used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
+        _print_json(body, used)
     elif plain.startswith("text/") or not body:
         print("тіло:")
         print(body.decode("utf-8", errors="replace"))
@@ -1563,9 +1571,11 @@ def _print_file_answer(
     _print_log(logged)
 
 
-def _print_json(body: bytes) -> None:
+def _print_json(body: bytes, used: set[str]) -> None:
     """JSON-тіло: відповідь ходу `{items, live}` чи один елемент (`GET /api/card`) — через `_print_items` (описи
-    файлів у рядках `d:…` лише довжиною); інше — як є."""
+    файлів у рядках `d:…` лише довжиною); інше — як є. `used` — інструменти ходу з рядків `turn` перехопленого
+    журналу сервера, як у `_say` (картка 36в): текст моделі — лише довжиною поруч з карткою, вибором чи документом
+    або після `FILE_TOOLS` чи `PLANS_TOOLS`; після `propose_changes` назви в лапках — `_quotes_shown`."""
     try:
         parsed = json.loads(body)
     except ValueError:
@@ -1573,10 +1583,12 @@ def _print_json(body: bytes) -> None:
         return
     if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
         print("тіло: відповідь ходу")
-        # які інструменти кликала модель, з тіла не видно: поруч з карткою, вибором чи документом текст моделі —
-        # лише довжиною
         kinds = {str(item.get("kind")) for item in parsed["items"] if isinstance(item, dict)}
-        _print_items(parsed["items"], model_text_hidden=bool(kinds & {"card", "choice", "document"}))
+        _print_items(
+            parsed["items"],
+            model_text_hidden=bool(kinds & {"card", "choice", "document"}) or bool(used & (FILE_TOOLS | PLANS_TOOLS)),
+            quotes_masked="propose_changes" in used,
+        )
         print(f"live: {parsed.get('live')}")
     elif isinstance(parsed, dict) and "kind" in parsed:
         print("тіло: елемент")

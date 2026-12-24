@@ -141,9 +141,14 @@ def _schedule(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _show_tasks(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    """Картка задач (без `list` чи названого списку). Списки не прочитались — людині той самий текст застосунку
+    «Не вдалося прочитати задачі, спробуй ще раз.», що й на картці задач (E-25, architecture «Збій для мами», картка
+    36в); «немає такого списку» — помилка й `lists` моделі, картки немає."""
     deadline = cards.monotonic_deadline(ctx.turn_deadline)
     named = _named(ctx, args, deadline)
     if isinstance(named, dict):
+        if named.get("error") == LISTS_FAILED:
+            return _shown(ctx, cards.tasks_failed(f"{cards.TASKS}{ctx.turn}"))
         return named
     return _shown(ctx, cards.tasks_card(ctx.account, ctx.turn, deadline, named))
 
