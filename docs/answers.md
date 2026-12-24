@@ -95,6 +95,123 @@
 - Звірка cookie (г): `mm signin accepts` повернув `приймаю` (новий код приймає cookie старого коду з гілки `backup/before-rewrite-2026-12-17` на dev-ключі). Тимчасовий файл ключа та окремий клон видалено.
 - Дозвіл на виклик закритого сервісу (ґ): додано роль `roles/run.invoker` для service account сервера (його адреса — у звіті Сонька, поза git) на `mamamemory-dev`.
 
+### 2026-12-24 — запит 3а: новий код без трафіку (виконано)
+- Хеш: `267a9c5e68cbd557251d2bcfe6380ba1806ba3d1`
+- Ревізія з тегом `next`: `mamamemory-00084-daz`
+- Повна назва образу з digest: `europe-west3-docker.pkg.dev/pocket-lawyer-431614/cloud-run-source-deploy/mamamemory@sha256:2beb20f4c0918597e96626e539fb5032dc4c625aa8db3b73021011f10444a0de`
+- Digest `mamamemory-00082-bc5`: `europe-west3-docker.pkg.dev/pocket-lawyer-431614/cloud-run-source-deploy/mamamemory@sha256:4b01ef65e99ed525367b8c95793c747d6cb7d3b6473ae87cbf714958905a2666`
+- Змінні середовища та секрети (звірка проти `mamamemory-00082-bc5`):
+  - `GCP_PROJECT`: збігається (так)
+  - `FIRESTORE_DATABASE`: збігається (так)
+  - `VERTEX_LOCATION`: збігається (так)
+  - `TTS_ENDPOINT`: збігається (так)
+  - `REGION`: збігається (так)
+  - `OAUTH_CLIENT_ID`: збігається (так)
+  - `SESSION_MAX_AGE_S`: збігається (так)
+  - `LOGIN_MAX_AGE_S`: збігається (так)
+  - `BASE_URL`: збігається (так)
+  - `REQUEST_TIMEOUT_S`: збігається (так)
+  - `CALL_TIMEOUT_S`: збігається (так)
+  - секрет `OAUTH_CLIENT_SECRET`: збігається (так)
+  - секрет `SESSION_KEY`: збігається (так)
+- Вивід `status.traffic`:
+  ```yaml
+  - percent: 100
+    revisionName: mamamemory-00082-bc5
+  - revisionName: mamamemory-00084-daz
+    tag: next
+    url: https://next---mamamemory-2mfebgg56q-ey.a.run.app
+  ```
+- Вивід `uv run mm smoke --at https://next---mamamemory-2mfebgg56q-ey.a.run.app` (код 0):
+  ```text
+  сервер: названа адреса
+  токен ідентичності: є (audience — BASE_URL профілю)
+  GET /: 302 так; Location: /auth/login; Cache-Control: no-cache, no-store; тип: text/html
+  GET /api/open: 401 так; Location: —; Cache-Control: no-cache; тип: text/html
+  GET /manifest.webmanifest: 200 так; Location: —; Cache-Control: no-cache; тип: application/manifest+json
+  manifest: start_url '/'
+  manifest: значків 2
+  GET /static/icon-192.png: 200 так; Location: —; Cache-Control: no-cache; тип: image/png
+  GET /static/icon-512.png: 200 так; Location: —; Cache-Control: no-cache; тип: image/png
+  GET /static/app.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/items.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/plus.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/speak.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/mic.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/app.css: 200 так; Location: —; Cache-Control: no-cache; тип: text/css; charset=utf-8
+  GET /privacy: 200 так; Location: —; Cache-Control: no-cache; тип: text/html; charset=utf-8
+  GET /docs: 404 так; Location: —; Cache-Control: no-cache; тип: application/json
+  GET /redoc: 404 так; Location: —; Cache-Control: no-cache; тип: application/json
+  GET /openapi.json: 404 так; Location: —; Cache-Control: no-cache; тип: application/json
+  усі коди ті, що чекали
+  ```
+
+### 2026-12-24 — запит 3б: мама на новому коді (виконано)
+- Слово власника дослівно з датою: 2026-12-24, сесія Claude Code в теці проєкту: «Так на оба»
+- Час перемикання (UTC, RFC 3339): `2026-12-24T10:15:44Z`
+- Назва нової ревізії (НОВА): `mamamemory-00084-lgg`
+- Image digest: `europe-west3-docker.pkg.dev/pocket-lawyer-431614/cloud-run-source-deploy/mamamemory@sha256:2beb20f4c0918597e96626e539fb5032dc4c625aa8db3b73021011f10444a0de` (збігається з 3а)
+- Змінні середовища та секрети (звірка проти `mamamemory-00082-bc5`):
+  - `GCP_PROJECT`: збігається (так)
+  - `FIRESTORE_DATABASE`: збігається (так)
+  - `VERTEX_LOCATION`: збігається (так)
+  - `TTS_ENDPOINT`: збігається (так)
+  - `REGION`: збігається (так)
+  - `OAUTH_CLIENT_ID`: збігається (так)
+  - `SESSION_MAX_AGE_S`: збігається (так)
+  - `LOGIN_MAX_AGE_S`: збігається (так)
+  - `BASE_URL`: збігається (так)
+  - `REQUEST_TIMEOUT_S`: збігається (так)
+  - `CALL_TIMEOUT_S`: збігається (так)
+  - секрет `OAUTH_CLIENT_SECRET`: збігається (так)
+  - секрет `SESSION_KEY`: збігається (так)
+- Вивід `status.traffic`:
+  ```yaml
+  {'percent': 100, 'revisionName': 'mamamemory-00084-lgg'}
+  ```
+  (100% трафіку на `mamamemory-00084-lgg`, тегу `next` немає).
+- Вивід `uv run mm smoke --at https://mamamemory-2mfebgg56q-ey.a.run.app` (код 0):
+  ```text
+  сервер: названа адреса
+  токен ідентичності: є (audience — BASE_URL профілю)
+  GET /: 302 так; Location: /auth/login; Cache-Control: no-cache, no-store; тип: text/html
+  GET /api/open: 401 так; Location: —; Cache-Control: no-cache; тип: text/html
+  GET /manifest.webmanifest: 200 так; Location: —; Cache-Control: no-cache; тип: application/manifest+json
+  manifest: start_url '/'
+  manifest: значків 2
+  GET /static/icon-192.png: 200 так; Location: —; Cache-Control: no-cache; тип: image/png
+  GET /static/icon-512.png: 200 так; Location: —; Cache-Control: no-cache; тип: image/png
+  GET /static/app.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/items.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/plus.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/speak.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/mic.js: 200 так; Location: —; Cache-Control: no-cache; тип: text/javascript; charset=utf-8
+  GET /static/app.css: 200 так; Location: —; Cache-Control: no-cache; тип: text/css; charset=utf-8
+  GET /privacy: 200 так; Location: —; Cache-Control: no-cache; тип: text/html; charset=utf-8
+  GET /docs: 404 так; Location: —; Cache-Control: no-cache; тип: application/json
+  GET /redoc: 404 так; Location: —; Cache-Control: no-cache; тип: application/json
+  GET /openapi.json: 404 так; Location: —; Cache-Control: no-cache; тип: application/json
+  усі коди ті, що чекали
+  ```
+- Рядки збоїв від `2026-12-24T10:15:44Z`:
+  `2026-12-24T10:16:00.640443Z signature 401` (очікуваний 401 від `mm smoke` на `/api/open`; непередбачених рядків та статусів >=500 немає).
+- Firestore TTL: увімкнено для груп колекцій `talks`, `turns`, `questions` у базі `mamamemory`:
+  ```yaml
+  ---
+  name: projects/pocket-lawyer-431614/databases/mamamemory/collectionGroups/questions/fields/expire_at
+  ttlConfig:
+    state: CREATING
+  ---
+  name: projects/pocket-lawyer-431614/databases/mamamemory/collectionGroups/talks/fields/expire_at
+  ttlConfig:
+    state: CREATING
+  ---
+  name: projects/pocket-lawyer-431614/databases/mamamemory/collectionGroups/turns/fields/expire_at
+  ttlConfig:
+    state: CREATING
+  ```
+- Крок 8 (погляд власника) і крок 10 (після першого маминого користування): за регламентом комбінованого запиту очікують зворотного зв'язку й будуть передані окремо; повернення (3в) не знадобилося.
+
 ## Решта відповідей
 
 Нова відповідь дописується так: `### <дата> — <про що, з номером питання>`, далі де сказано і слова дослівно.
