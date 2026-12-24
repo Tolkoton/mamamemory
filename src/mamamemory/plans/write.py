@@ -6,7 +6,9 @@ Google — створити, змінити, видалити подію; ств
 404 і 410 = «вже немає», `due` — лише дата), 2.6 (у продукті цей модуль імпортує лише `gate/apply.py`; контракт у
 `.importlinter`), «Спільні домовленості» («Запис у Google»: запис наосліп не повторюється — ні на 5xx, ні на
 таймаут; «Напрям залежностей»; «Збій для мами»: 401 — `SignInAgain("")`); docs/essence.md — §4.8, урок 20,
-урок 22, E-44; картка 24.
+урок 22, E-44; картка 24. Списки задач (картка 36а): 2.5 («Списки задач за назвою»: створює список
+`POST users/@me/lists {title}` одним запитом без повтору; `delete_list` кличуть лише проби й прибирання Пульта),
+3.2 (функції задач приймають і посилання `<id списку>.<id задачі>`; голий id — `@default`).
 
 Усі запити — через `signin.oauth.google_session(account)`. Кожна функція повертає JSON відповіді Google (`DELETE`
 без тіла — `{}`); 404 і 410 — `GONE`; інша відповідь, мережа чи таймаут — `GoogleFailed` з кодом (без тіла
@@ -22,7 +24,7 @@ from typing import Any
 import requests
 
 from mamamemory.base import config, errors
-from mamamemory.plans.read import EVENTS, TASKS
+from mamamemory.plans.read import EVENTS, LISTS, list_tasks, task_url
 from mamamemory.signin import oauth
 from mamamemory.store.account import Account
 
@@ -77,12 +79,23 @@ def delete_event(account: Account, event_id: str) -> Answer:
     return _send(account, "DELETE", _event_url(event_id), None, NO_UPDATES, "delete_event")
 
 
-def create_task(account: Account, title: str, due: date | None) -> Answer:
-    """`POST lists/@default/tasks` з назвою і, якщо є, терміном-датою."""
+def create_task(account: Account, title: str, due: date | None, list_id: str | None = None) -> Answer:
+    """`POST lists/@default/tasks` (чи `lists/{list_id}/tasks`) з назвою і, якщо є, терміном-датою; у відповіді —
+    голий id задачі, посилання складає той, хто кличе (`read.ref`)."""
     body: dict[str, Any] = {"title": title}
     if due is not None:
         body["due"] = _due(due)
-    return _send(account, "POST", TASKS, body, {}, "create_task")
+    return _send(account, "POST", list_tasks(list_id), body, {}, "create_task")
+
+
+def create_list(account: Account, title: str) -> Answer:
+    """`POST users/@me/lists {title}` — новий список задач, один запит без повтору (2.5)."""
+    return _send(account, "POST", LISTS, {"title": title}, {}, "create_list")
+
+
+def delete_list(account: Account, list_id: str) -> Answer:
+    """`DELETE users/@me/lists/{id}` — лише для проб і прибирання Пульта (`ops`), у продукті не кличеться (2.5)."""
+    return _send(account, "DELETE", f"{LISTS}/{urllib.parse.quote(list_id, safe='')}", None, {}, "delete_list")
 
 
 def update_task(account: Account, task_id: str, title: str | None = None, due: date | None = None) -> Answer:
@@ -124,7 +137,8 @@ def _event_url(event_id: str) -> str:
 
 
 def _task_url(task_id: str) -> str:
-    return f"{TASKS}/{urllib.parse.quote(task_id, safe='')}"
+    """Задача за голим id (`@default`) чи посиланням `<id списку>.<id задачі>` (3.2)."""
+    return task_url(task_id)
 
 
 def _send(

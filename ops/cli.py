@@ -996,6 +996,8 @@ def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool 
             print(f"  довжина тексту моделі: {len(text)}")
         elif kind == "question" or (kind == "text" and quotes_masked and not _app_item(str(item.get("id")))):
             print(f"  текст: {_quotes_shown(text).replace(chr(10), ' / ')}")
+        elif _named_list(str(item.get("id"))):
+            print(f"  текст: {_list_title_shown(text)}")
         else:
             print(f"  текст: {text.replace(chr(10), ' / ')}")
         rows = [row for row in item.get("rows") or [] if isinstance(row, dict)]
@@ -1020,8 +1022,25 @@ def _not_found(text: str) -> bool:
 
 
 def _app_item(item_id: str) -> bool:
-    """Елемент застосунку з текстом із `texts.py` (картка файлів чи планів), не текст моделі."""
+    """Елемент застосунку з текстом із `texts.py` (картка файлів чи планів), не текст моделі. У картці названого
+    списку (`tasks:{хід}:{id списку}`, картка 36а) заголовок — назва списку з Google: її друкує `_list_title_shown`."""
     return item_id == listing.FILES or item_id.startswith((plans_cards.SCHEDULE, plans_cards.TASKS))
+
+
+def _named_list(item_id: str) -> bool:
+    """Картка названого списку задач `tasks:{хід}:{id списку}` (картка 36а)."""
+    return item_id.startswith(plans_cards.TASKS) and ":" in item_id.removeprefix(plans_cards.TASKS)
+
+
+TASKS_APP_TEXTS = frozenset({texts.TASKS_TITLE.text, texts.NO_OPEN_TASKS.text, texts.TASKS_FAILED.text})
+
+
+def _list_title_shown(title: str) -> str:
+    """Назва списку задач: з міткою запуску на початку чи текст застосунку («Задачі в списку», «Відкритих задач
+    немає.», «Не вдалося прочитати задачі…») — як є; інша — лише довжиною (2.13 «Запобіжник міток», картка 36а)."""
+    if LABEL.match(title) or title in TASKS_APP_TEXTS:
+        return title
+    return f"(назва списку без мітки запуску; {len(title)} знаків)"
 
 
 def _print_plans_rows(rows: list[dict[str, Any]], tasks_card: bool) -> None:
@@ -1060,8 +1079,9 @@ def _print_plans_rows(rows: list[dict[str, Any]], tasks_card: bool) -> None:
 
 def _tool_answers(account: Account, talk: str, turn_id: str) -> list[str]:
     """Рядки «відповідь інструмента» з `talks/{talk}/turns/{turn}.contents` (як їх дістала модель, обрізані до
-    `history.CUT_RESULT_CHARS`): `shown_to_user`, `error`, `descriptions`, `question` — як є; список — кількістю,
-    рядок — довжиною, словник — переліком ключів."""
+    `history.CUT_RESULT_CHARS`): `shown_to_user`, `error`, `descriptions`, `question` — як є (`shown_to_user`
+    `show_tasks` — `_list_title_shown`, картка 36а); список (і `lists`, назви списків задач) — кількістю, рядок
+    (і `list`) — довжиною, словник — переліком ключів."""
     record = account.get(f"{turn.TALKS}/{talk}/{turn.TURNS}/{turn_id}") or {}
     lines = []
     for content in record.get("contents") or []:
@@ -1073,6 +1093,8 @@ def _tool_answers(account: Account, talk: str, turn_id: str) -> list[str]:
             for key, value in (response.get("response") or {}).items():
                 if key == "shown_to_user" and response.get("name") == "document_show":
                     fields.append(f"{key} {json.dumps(_document_shown(str(value)), ensure_ascii=False)}")
+                elif key == "shown_to_user" and response.get("name") == "show_tasks":
+                    fields.append(f"{key} {json.dumps(_list_title_shown(str(value)), ensure_ascii=False)}")
                 elif key in SHOWN_KEYS and not isinstance(value, list):
                     fields.append(f"{key} {json.dumps(value, ensure_ascii=False)}")
                 elif isinstance(value, list):
@@ -1854,12 +1876,20 @@ def main() -> None:
     plans_list.set_defaults(run=_plans_list)
     plans_probe = plans_commands.add_parser(
         "probe",
-        help="справжні відповіді Google на запис, повтор, зміну, видалення події, входження серії й задачі з міткою "
-        "запуску; прибирає за собою",
+        help="справжні відповіді Google на запис, повтор, зміну, видалення події, входження серії, задачі й списку "
+        "задач з міткою запуску (П19 — лише коди, довжини, так/ні й числа); прибирає за собою",
     )
     plans_probe.add_argument("--mark", metavar="МІТКА", help="мітка запуску (mm і 6 hex); без неї — випадкова")
-    plans_probe.add_argument("--keep", action="store_true", help="лишити подію, задачу й серію з міткою; id і час")
-    plans_probe.add_argument("--clean", metavar="МІТКА", help="видалити події, серії й задачі з цією міткою в назві")
+    plans_probe.add_argument(
+        "--keep",
+        action="store_true",
+        help="лишити подію, задачу, серію і список «МІТКА проба» з двома задачами; id і час",
+    )
+    plans_probe.add_argument(
+        "--clean",
+        metavar="МІТКА",
+        help="видалити події, серії й задачі з цією міткою в назві і списки, чия назва нею починається",
+    )
     plans_probe.add_argument("--sweep", action="store_true", help="те саме для будь-якої мітки формату mm і 6 hex")
     plans_probe.set_defaults(run=_plans_probe)
     phrases_command = commands.add_parser(
@@ -1895,6 +1925,8 @@ def main() -> None:
             sys.exit(1)
         sys.exit(args.run(args))
     _apply_env(profile)
-    if args.command not in ("inspect", "turns", "words", "clock", "speak", "hear") and not (args.command == "about" and not args.ready):
+    if args.command not in ("inspect", "turns", "words", "clock", "speak", "hear") and not (
+        args.command == "about" and not args.ready
+    ):
         args.secrets = _apply_secrets(profile)
     sys.exit(args.run(args))

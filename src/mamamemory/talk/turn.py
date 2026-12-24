@@ -23,7 +23,10 @@
 22, 23; docs/journeys/J-2-zminyty-chy-vydalyty.md S2. Натиск кнопки меню «Додати / Показати» (`menu`, картка 32) —
 2.7 (`offer_menu`, `offer_choice`), 2.12 (меню), 3.2 (`talks/{talk}/turns/{turn}`); docs/essence.md — E-67;
 docs/journeys/J-6-ne-zrozumila-meniu.md S3–S7, 3b (`replaced`), 4b; «J-6 так» [власник, 2026-11-27]: підменю й
-«Ні» — без моделі, вибір дії — модель з першою фразою, як `pick`.
+«Ні» — без моделі, вибір дії — модель з першою фразою, як `pick`. Список задач за назвою (картка 36а) — 2.5, 3.2
+(«Списки задач у питанні й на картці»: id рядка — посилання `<id списку>.<id задачі>`, кожна частина перевіряється
+як id, `check_ref`; картка `tasks:{хід}:{id списку}`), 4.4 кроки 1–2 і 6; «Так, додай цю таску. Це ж вроді базовий
+функціонал Tasks. Так,» [власник, 2026-12-24].
 
 Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
 у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`), по картку планів (`card`) і по задачу натиску ✓ ✗ (`_mark`); `lead/…` не
@@ -68,6 +71,17 @@ class Busy(Exception):
 
 def check_id(value: str | None, what: str) -> str:
     if value is None or ID.fullmatch(value) is None:
+        raise BadId(what)
+    return value
+
+
+def check_ref(value: str | None, what: str) -> str:
+    """Id задачі чи посилання `<id списку>.<id задачі>` (картка 36а; architecture 3.2): без «.» — як `check_id`; з
+    «.» — рівно дві частини, кожна за `ID`; інакше `BadId`."""
+    if value is None or read.REF not in value:
+        return check_id(value, what)
+    parts = value.split(read.REF)
+    if len(parts) != 2 or any(ID.fullmatch(part) is None for part in parts):
         raise BadId(what)
     return value
 
@@ -225,8 +239,9 @@ def _mark(account: Account, talk: str, turn: str, task_id: str, action: str, dea
     питання розмови — `replaced` з приміткою моделі. Задачі вже немає (404, 410, `deleted`) — «Вже немає «…».» з
     текстом цього рядка зі збережених відповідей розмови (рядка там немає — `NotHere`); уже виконана — «Вже виконано
     «…».»; питання тоді не будується, а живе питання так само `replaced`. Питання про папку `m:…` натиск не гасить.
-    401 — `SignInAgain("змінити")`."""
-    check_id(task_id, "item")
+    401 — `SignInAgain("змінити")`. Рядок задачі названого списку — посилання `<id списку>.<id задачі>` (картка
+    36а): задача перечитується за ним, і питання стоїть на ньому."""
+    check_ref(task_id, "item")
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -238,7 +253,7 @@ def _mark(account: Account, talk: str, turn: str, task_id: str, action: str, dea
             if row is None:
                 raise consent.NotHere(task_id)
             return _not_asked(account, talk, turn, texts.ALREADY_GONE.text.format(title=row))
-        task = read.task_of(found)
+        task = read.task_of(found, read.split_ref(task_id)[0])
         if found.get("status") == "completed":
             return _not_asked(account, talk, turn, texts.ALREADY_DONE.text.format(title=task.title))
         asked = questions.ask_task(account, talk, turn, MARKS[action], task, _zone(account, talk))
@@ -294,7 +309,10 @@ def pick(
     `SignInAgain("змінити")`. Інша дія — `NotYet`; запису немає, скасований чи минув — `NotHere`."""
     of = "events" if item.startswith(cards.EVENT_ROW) else "tasks"
     record_id = item.removeprefix(cards.EVENT_ROW if of == "events" else cards.TASK_ROW)
-    check_id(record_id, "item")
+    if of == "events":
+        check_id(record_id, "item")
+    else:
+        check_ref(record_id, "item")
     check_id(action, "action")
     if action != cards.PICK:
         raise consent.NotYet(action)
@@ -487,10 +505,24 @@ def card(account: Account, item_id: str, talk: str | None, deadline: datetime) -
 def _plans_card(account: Account, item_id: str, talk: str | None, deadline: float) -> dict[str, Any] | None:
     """Картка `plans:{хід}:{перший день}:{останній день}` чи `tasks:{хід}` наново з Google тими самими функціями
     `plans/cards.py` (картка 25); пояс — `read_zone` (не прочитався — `talks/{talk}.zone`); 401 —
-    `SignInAgain("показати план")`. Id не тієї форми — None."""
+    `SignInAgain("показати план")`. Id не тієї форми — None. Картка названого списку `tasks:{хід}:{id списку}`
+    (картка 36а): обидві частини за `ID`, список наново з `read_lists` за id; такого вже немає — None."""
     if item_id.startswith(cards.TASKS):
-        turn = item_id.removeprefix(cards.TASKS)
-        return cards.tasks_card(account, turn, deadline) if ID.fullmatch(turn) else None
+        turn, colon, list_id = item_id.removeprefix(cards.TASKS).partition(":")
+        if ID.fullmatch(turn) is None:
+            return None
+        if not colon:
+            return cards.tasks_card(account, turn, deadline)
+        if ID.fullmatch(list_id) is None:
+            return None
+        try:
+            lists = read.read_lists(account, deadline)
+        except errors.SignInAgain as error:
+            raise errors.SignInAgain(cards.SIGN_IN_ACTION) from error
+        except errors.GoogleFailed:
+            return cards.tasks_failed(item_id)
+        named = next((one for one in lists if one.id == list_id), None)
+        return cards.tasks_card(account, turn, deadline, named) if named is not None else None
     parts = item_id.removeprefix(cards.SCHEDULE).split(":")
     if len(parts) != 3 or ID.fullmatch(parts[0]) is None:
         return None

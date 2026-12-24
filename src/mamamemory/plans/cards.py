@@ -12,7 +12,9 @@ docs/journeys/J-1-shcho-v-mene.md S3–S6, S12; J-2-zminyty-chy-vydalyty.md S1�
 `tasks_card`, `_task_line`, `_due_in`, `_window` у `src/mamamemory/planning/schedule.py` і `_period` у
 `src/mamamemory/lead.py` гілки `backup/before-rewrite-2026-12-17` (картка 25).
 
-Id картки: `plans:{хід}:{перший день}:{останній день}` (місцеві дати вікна) і `tasks:{хід}`; з id `GET /api/card`
+Id картки: `plans:{хід}:{перший день}:{останній день}` (місцеві дати вікна), `tasks:{хід}` і
+`tasks:{хід}:{id списку}` — картка названого списку (картка 36а; architecture 2.5 «Списки задач за назвою», 3.2;
+«Так, додай цю таску. Це ж вроді базовий функціонал Tasks. Так,» [власник, 2026-12-24]); з id `GET /api/card`
 будує ту саму картку наново (`talk/turn.py`). Натиск ✓ ✗ лише будує питання Згоди (картка 28б). Нічого не пише.
 
 Рядки вибору з кількох однакових подій чи задач (`choice_rows`, картка 26а): docs/architecture.md — 2.7
@@ -28,7 +30,7 @@ from zoneinfo import ZoneInfo
 
 from mamamemory.base import clock, errors, texts
 from mamamemory.plans import read
-from mamamemory.plans.read import Event, Task
+from mamamemory.plans.read import Event, Task, TaskList
 from mamamemory.store.account import Account
 
 TODAY = "today"
@@ -47,10 +49,10 @@ WEEKS = (WEEK, NEXT_WEEK)
 SCHEDULE = "plans:"
 """Префікс id картки «плани»: `plans:{хід}:{перший день}:{останній день}`."""
 TASKS = "tasks:"
-"""Префікс id картки «Задачі в списку»: `tasks:{хід}`."""
+"""Префікс id картки «Задачі в списку»: `tasks:{хід}`; картка названого списку — `tasks:{хід}:{id списку}`."""
 APP_ROW = "p:"
 """Префікс id рядків застосунку (день, «Задачі без часу», «нічого немає», «не вдалося прочитати»); у рядку події
-чи задачі id — id запису Google (у ньому двокрапки немає)."""
+чи задачі id — id запису Google чи посилання `<id списку>.<id задачі>` (у них двокрапки немає)."""
 DAY_ROW = APP_ROW + "day:"
 DUE_ROW = APP_ROW + "due"
 NOTHING_ROW = APP_ROW + "none"
@@ -145,22 +147,29 @@ def schedule_card(
     return _card(card_id, header, rows)
 
 
-def tasks_card(account: Account, turn: str, deadline: float) -> dict[str, Any]:
+def tasks_card(account: Account, turn: str, deadline: float, task_list: TaskList | None = None) -> dict[str, Any]:
     """Картка «Задачі в списку» (`tasks:{хід}`): усі відкриті задачі в порядку списку, рядок «Назва — до 21
     листопада» (термін — де є; повторювана — звичайним рядком з тим терміном, що дав Google, Є-12), id рядка — id
     задачі, дії ✓ ✗. Порожньо — «Відкритих задач немає.»; не прочиталось — «Не вдалося прочитати задачі…». 401 —
-    `SignInAgain("показати план")`."""
-    card_id = f"{TASKS}{turn}"
+    `SignInAgain("показати план")`. `task_list` — названий список (картка 36а; architecture 2.5, 3.2): id картки
+    `tasks:{хід}:{id списку}`, заголовок — назва списку з Google, id рядка — посилання `<id списку>.<id задачі>`;
+    порожньо й збій — ті самі тексти."""
+    card_id = f"{TASKS}{turn}" if task_list is None else f"{TASKS}{turn}:{task_list.id}"
     try:
-        found = read.read_tasks(account, deadline)
+        found = read.read_tasks(account, deadline, list_id=task_list.id if task_list is not None else None)
     except errors.SignInAgain as error:
         raise errors.SignInAgain(SIGN_IN_ACTION) from error
     except errors.GoogleFailed:
-        return _text(card_id, texts.TASKS_FAILED.text)
+        return tasks_failed(card_id)
     if not found:
         return _text(card_id, texts.NO_OPEN_TASKS.text)
     rows = [{"id": task.id, "text": task_line(task), "actions": actions()} for task in found]
-    return _card(card_id, texts.TASKS_TITLE.text, rows)
+    return _card(card_id, texts.TASKS_TITLE.text if task_list is None else task_list.title, rows)
+
+
+def tasks_failed(card_id: str) -> dict[str, Any]:
+    """«Не вдалося прочитати задачі…» з id картки задач (і коли не прочитались самі списки, картка 36а)."""
+    return _text(card_id, texts.TASKS_FAILED.text)
 
 
 def task_line(task: Task) -> str:

@@ -317,14 +317,16 @@ def _change_task(account: Account, op: dict[str, Any], extra: dict[str, Any], ot
     виконана — `DONE_RESULT`, нічого не пишеться. `task_update` — `update_task` з новою назвою (коли `title`
     відрізняється від `was`) і (чи) терміном-датою, у `extra` — `had_due` (чи був термін до зміни: «Поставив термін»
     чи «Переніс термін»); `task_complete` — `complete_task`; `task_delete` — `delete_task`; задача з терміном після
-    них — `extra["next"]` (`_next_one`). Id задачі чи None (Google не дав відповіді-об'єкта)."""
+    них — `extra["next"]` (`_next_one`). Id задачі (для задачі названого списку — посилання) чи None (Google не дав
+    відповіді-об'єкта)."""
     task_id = str(op.get("id") or "")
     found, completed = _read_task(account, task_id)
     if found is None:
         return GONE_RESULT
     if completed:
         return DONE_RESULT
-    task = read.task_of(found)
+    list_id = read.split_ref(task_id)[0]
+    task = read.task_of(found, list_id)
     if op.get("op") == TASK_UPDATE:
         title = str(op.get("title") or "")
         rename = title if title and title != str(op.get("was") or "") else None
@@ -342,17 +344,19 @@ def _change_task(account: Account, op: dict[str, Any], extra: dict[str, Any], ot
         return GONE_RESULT
     if op.get("op") in (TASK_COMPLETE, TASK_DELETE) and task.due is not None:
         extra["next"] = _next_one(account, task, others)
-    return str(changed.get("id") or task_id)
+    # задача названого списку: `result` — посилання (3.2), Google віддає голий id тієї самої задачі (П7, П19)
+    return task_id if list_id else str(changed.get("id") or task_id)
 
 
 def _next_one(account: Account, task: read.Task, others: set[str]) -> str | None:
     """Наступна повторюваної задачі (`_next_one` старого `actions.py`): відкрита задача з тією самою назвою без
     різниці регістру й пізнішим терміном, якої немає серед інших рядків цього питання (`others` без id самої
-    задачі), — найближчий такий термін `YYYY-MM-DD`; немає чи список не прочитався — None."""
+    задачі), — найближчий такий термін `YYYY-MM-DD`; немає чи список не прочитався — None. Задача названого списку
+    (посилання, картка 36а; architecture 3.2) — шукається в тому самому списку."""
     if task.due is None:
         return None
     try:
-        open_tasks = read.read_tasks(account, _deadline())
+        open_tasks = read.read_tasks(account, _deadline(), list_id=read.split_ref(task.id)[0])
     except (errors.GoogleFailed, errors.SignInAgain):
         return None
     skip = others - {task.id}

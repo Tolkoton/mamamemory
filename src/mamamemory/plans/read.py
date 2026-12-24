@@ -13,6 +13,12 @@ Google: `singleEvents=true`, `due` — лише дата, `showCompleted=false`,
 
 `read_event` і `read_task` — один запис за id, 404 і 410 — None (картка 24; docs/essence.md урок 22).
 
+Списки задач за назвою (картка 36а): docs/architecture.md — 2.5 («Списки задач за назвою»: усі сторінки
+`GET users/@me/lists` і `GET users/@me/lists/@default`; пошук за назвою без різниці регістру й пробілів на краях,
+перший у порядку Google; задачі списку — `lists/{id}/tasks`), 3.2 («Списки задач у питанні й на картці»: задача поза
+`@default` — посилання `<id списку>.<id задачі>`, голий id — `@default`); «Так, додай цю таску. Це ж вроді базовий
+функціонал Tasks. Так,» [власник, 2026-12-24].
+
 Усі запити — через `signin.oauth.google_session(account)`; `SignInAgain` звідти йде вгору як є. `deadline` — момент
 `time.monotonic()`, після якого нових спроб немає. Нічого не пише ні в Google, ні в базу.
 """
@@ -34,7 +40,12 @@ from mamamemory.store.account import Account
 
 CALENDAR = "https://www.googleapis.com/calendar/v3/calendars/primary"
 EVENTS = CALENDAR + "/events"
-TASKS = "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks"
+TASKS_API = "https://tasks.googleapis.com/tasks/v1"
+TASKS = TASKS_API + "/lists/@default/tasks"
+LISTS = TASKS_API + "/users/@me/lists"
+DEFAULT_LIST = LISTS + "/@default"
+REF = "."
+"""Роздільник посилання `<id списку>.<id задачі>` (3.2): у id Google його немає (П19)."""
 TASKS_PAGE = 100
 """`showCompleted=false`, усі сторінки по 100 (2.5, химери Google)."""
 PAUSES_S = (2, 4)
@@ -65,6 +76,15 @@ class Task:
 
 
 @dataclass(frozen=True)
+class TaskList:
+    """Список задач людини; `default` — це список задач (`@default`)."""
+
+    id: str
+    title: str
+    default: bool
+
+
+@dataclass(frozen=True)
 class Plans:
     """Прочитане двома окремими запитами; `*_failed` — цей запит не відповів, і його список порожній."""
 
@@ -79,10 +99,52 @@ def read_events(account: Account, start: datetime, end: datetime, deadline: floa
     return _events(oauth.google_session(account), start, end, deadline)
 
 
-def read_tasks(account: Account, deadline: float, completed: bool = False) -> list[Task]:
-    """Усі відкриті задачі `@default`, підзадачі — звичайними `Task` з `parent`; нічого не ховає. `completed` —
-    разом з виконаними й прихованими (`showCompleted`, `showHidden`; лише для прибирання проб, картка 24)."""
-    return _tasks(oauth.google_session(account), deadline, completed)
+def read_tasks(account: Account, deadline: float, completed: bool = False, list_id: str | None = None) -> list[Task]:
+    """Усі відкриті задачі `@default` (чи списку `list_id`, тоді `Task.id` — посилання), підзадачі — звичайними
+    `Task` з `parent`; нічого не ховає. `completed` — разом з виконаними й прихованими (`showCompleted`,
+    `showHidden`; лише для прибирання проб, картка 24)."""
+    return _tasks(oauth.google_session(account), deadline, completed, list_id)
+
+
+def read_lists(account: Account, deadline: float) -> list[TaskList]:
+    """Усі списки задач людини в порядку Google (усі сторінки `GET users/@me/lists`); котрий з них список задач —
+    з одного `GET users/@me/lists/@default`."""
+    session = oauth.google_session(account)
+    default = str(_get(session, DEFAULT_LIST, {}, deadline, "task list @default").get("id") or "")
+    found: list[TaskList] = []
+    for page in _pages(session, LISTS, {"maxResults": str(TASKS_PAGE)}, deadline, "task lists"):
+        for item in page.get("items") or []:
+            list_id = str(item.get("id") or "")
+            found.append(TaskList(list_id, _title(item.get("title")), bool(list_id) and list_id == default))
+    return found
+
+
+def find_list(lists: Iterable[TaskList], name: str) -> TaskList | None:
+    """Перший у порядку Google список з цією назвою без різниці регістру й пробілів на краях; немає — None."""
+    wanted = name.strip().casefold()
+    return next((one for one in lists if one.title.strip().casefold() == wanted), None)
+
+
+def ref(list_id: str | None, task_id: str) -> str:
+    """Посилання на задачу списку `<id списку>.<id задачі>`; без списку — голий id задачі `@default` (3.2)."""
+    return f"{list_id}{REF}{task_id}" if list_id else task_id
+
+
+def split_ref(task_ref: str) -> tuple[str | None, str]:
+    """(id списку чи None для `@default`, id задачі) з посилання чи голого id."""
+    list_id, dot, task_id = task_ref.partition(REF)
+    return (list_id, task_id) if dot else (None, task_ref)
+
+
+def task_url(task_ref: str) -> str:
+    """URL задачі за посиланням чи голим id (`@default`)."""
+    list_id, task_id = split_ref(task_ref)
+    return f"{list_tasks(list_id)}/{urllib.parse.quote(task_id, safe='')}"
+
+
+def list_tasks(list_id: str | None) -> str:
+    """URL задач списку `lists/{id}/tasks`; без списку — `@default`."""
+    return f"{TASKS_API}/lists/{urllib.parse.quote(list_id, safe='')}/tasks" if list_id else TASKS
 
 
 def read_zone(account: Account, deadline: float) -> str:
@@ -101,9 +163,9 @@ def read_event(account: Account, event_id: str, deadline: float) -> dict[str, An
 
 
 def read_task(account: Account, task_id: str, deadline: float) -> dict[str, Any] | None:
-    """Одна задача `@default` за id (`GET`) — JSON Google як є; 404 і 410 — None (урок 22); картка 24."""
-    url = f"{TASKS}/{urllib.parse.quote(task_id, safe='')}"
-    return _fetch(oauth.google_session(account), url, {}, deadline, "task")
+    """Одна задача за голим id (`@default`) чи посиланням `<id списку>.<id задачі>` (`GET`) — JSON Google як є;
+    404 і 410 — None (урок 22); картки 24, 36а."""
+    return _fetch(oauth.google_session(account), task_url(task_id), {}, deadline, "task")
 
 
 def event_of(item: dict[str, Any], zone: str) -> Event | None:
@@ -111,9 +173,10 @@ def event_of(item: dict[str, Any], zone: str) -> Event | None:
     return _event(item, ZoneInfo(zone))
 
 
-def task_of(item: dict[str, Any]) -> Task:
-    """Задача з JSON `read_task` (картка 26а): та сама розбірка, що в списку."""
-    return _task(item)
+def task_of(item: dict[str, Any], list_id: str | None = None) -> Task:
+    """Задача з JSON `read_task` (картка 26а): та сама розбірка, що в списку; `list_id` — задачу прочитано за
+    посиланням (`split_ref`), тоді `Task.id` — посилання (картка 36а)."""
+    return _task(item, list_id)
 
 
 def read_plans(account: Account, start: datetime, end: datetime, deadline: float) -> Plans:
@@ -159,12 +222,14 @@ def _events(session: AuthorizedSession, start: datetime, end: datetime, deadline
     return found
 
 
-def _tasks(session: AuthorizedSession, deadline: float, completed: bool = False) -> list[Task]:
+def _tasks(
+    session: AuthorizedSession, deadline: float, completed: bool = False, list_id: str | None = None
+) -> list[Task]:
     params = {"showCompleted": "false", "maxResults": str(TASKS_PAGE)}
     if completed:
         params |= {"showCompleted": "true", "showHidden": "true"}
-    pages = _pages(session, TASKS, params, deadline, "tasks")
-    return [_task(item) for page in pages for item in page.get("items") or []]
+    pages = _pages(session, list_tasks(list_id), params, deadline, "tasks")
+    return [_task(item, list_id) for page in pages for item in page.get("items") or []]
 
 
 def _event(item: dict[str, Any], zone: ZoneInfo | None) -> Event | None:
@@ -201,10 +266,10 @@ def _moment(when: dict[str, Any], zone: ZoneInfo | None) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=tz)
 
 
-def _task(item: dict[str, Any]) -> Task:
+def _task(item: dict[str, Any], list_id: str | None = None) -> Task:
     parent = item.get("parent")
     return Task(
-        id=str(item.get("id") or ""),
+        id=ref(list_id, str(item.get("id") or "")),
         title=_title(item.get("title")),
         due=_due(item.get("due")),
         parent=str(parent) if parent else None,

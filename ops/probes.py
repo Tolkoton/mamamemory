@@ -383,6 +383,7 @@ def plans_probe(account: Account, mark: str, keep: bool) -> int:
         _event_probe(account, mark, zone, eid, made)
         _series_probe(account, mark, zone, sid, made)
         _task_probe(account, mark, tomorrow, made)
+        _list_probe(account, mark, made)
         return 0
     except NotMine as refused:
         print(f"відмова: {refused}")
@@ -402,11 +403,26 @@ def _keep(account: Account, mark: str, zone: str, eid: str, sid: str) -> int:
     task_id = None if isinstance(task, write.Gone) else task.get("id")
     print(f"create_task: {_answer(task, 'status')}")
     _create_series(account, sid, f"{mark} серія", _at(tomorrow, 8), _at(tomorrow, 8, 30), zone)
+    task_list = write.create_list(account, title)
+    list_id = None if isinstance(task_list, write.Gone) else str(task_list.get("id") or "") or None
+    print(f"create_list: {_answer(task_list)}")
+    refs: list[str] = []
+    for n in (1, 2):
+        if list_id is None:
+            break
+        inside = write.create_task(account, f"{mark} проба {n}", None, list_id)
+        print(f"create_task у списку: {_answer(inside, 'status')}")
+        if not isinstance(inside, write.Gone) and inside.get("id"):
+            refs.append(plans_read.ref(list_id, str(inside["id"])))
     print("лишено:")
     print(f"  подія {eid} «{title}»: {_at(tomorrow, 10):%Y-%m-%d %H:%M}–11:00 ({zone})")
     print(f"  задача {task_id} «{title}»: термін {tomorrow:%Y-%m-%d}")
     for instance in _instances(account, sid, zone):
         print(f"  серія {sid}, входження {instance.id} «{instance.title}»: {_when(instance, zone)}")
+    if list_id is not None:
+        print(f"  список {list_id} «{title}»: задач {len(refs)}")
+        for n, one in enumerate(refs, 1):
+            print(f"    задача {one} «{mark} проба {n}»")
     print(f"прибрати: uv run mm plans probe --clean {mark}")
     return 0
 
@@ -504,14 +520,119 @@ def _task_probe(account: Account, mark: str, tomorrow: datetime, made: dict[str,
     made.pop("task", None)
 
 
+# П19 (картка 36а): docs/architecture.md — 2.5 («Списки задач за назвою», «Справжній запуск»), 3.2 (посилання
+# `<id списку>.<id задачі>`), 9.2 П19, 2.13 («Запобіжник міток»: список з міткою на початку назви). Друкує лише
+# коди, довжини, так/ні й числа: ні id, ні назв списків.
+GOOGLE_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def _id_shape(value: str) -> str:
+    """Довжина id і чи він лише зі знаків `[A-Za-z0-9_-]` (П19); сам id не друкується."""
+    return f"довжина {len(value)}, лише [A-Za-z0-9_-] — {GOOGLE_ID.fullmatch(value) is not None}"
+
+
+def _code(answer: dict[str, Any] | None) -> str:
+    code = _STATUS.take()
+    return f"{code} → None (вже немає)" if answer is None else code
+
+
+def _has_list(account: Account, list_id: str) -> bool:
+    found = any(one.id == list_id for one in plans_read.read_lists(account, _deadline_s()))
+    _STATUS.take()
+    return found
+
+
+def _list_probe(account: Account, mark: str, made: dict[str, str]) -> None:
+    print("П19 списки задач:")
+    lists = plans_read.read_lists(account, _deadline_s())
+    _STATUS.take()
+    default = next((one for one in lists if one.default), None)
+    print(
+        f"  read_lists: списків {len(lists)}; id з @default серед них — {default is not None}; "
+        f"він перший — {bool(lists) and lists[0].default}"
+    )
+    if default is not None:
+        print(f"  id списку задач (@default): {_id_shape(default.id)}")
+    title = f"{mark} проба список"
+    created = write.create_list(account, title)
+    list_id = "" if isinstance(created, write.Gone) else str(created.get("id") or "")
+    if list_id:
+        made["list"] = list_id
+    print(f"  create_list: {_answer(created)}; id {_id_shape(list_id)}")
+    if not list_id:
+        return
+    _mine(_title(created), mark)
+    seen = _seen_after(time.monotonic(), lambda: _has_list(account, list_id))
+    print(f"  read_lists бачить новий список через {seen}")
+    task = write.create_task(account, f"{mark} проба", None, list_id)
+    bare = "" if isinstance(task, write.Gone) else str(task.get("id") or "")
+    print(f"  create_task у списку: {_answer(task)}; id задачі {_id_shape(bare)}")
+    if not bare:
+        return
+    task_ref = plans_read.ref(list_id, bare)
+    made["list_task"] = task_ref
+    seen = _seen_after(
+        time.monotonic(),
+        lambda: any(t.id == task_ref for t in plans_read.read_tasks(account, _deadline_s(), list_id=list_id)),
+    )
+    _STATUS.take()
+    print(f"  read_tasks списку бачить задачу (Task.id — посилання) через {seen}")
+    by_ref = plans_read.read_task(account, task_ref, _deadline_s())
+    print(f"  read_task за посиланням: {_code(by_ref)}")
+    if by_ref is not None:
+        print(f"  task_of за посиланням дає посилання — {plans_read.task_of(by_ref, list_id).id == task_ref}")
+    by_bare = plans_read.read_task(account, bare, _deadline_s())
+    print(f"  read_task за голим id через @default: {_code(by_bare)}")
+    in_default = any(t.id == bare for t in plans_read.read_tasks(account, _deadline_s()))
+    _STATUS.take()
+    print(f"  задача списку серед read_tasks @default — {in_default}")
+    _mine(by_ref.get("title") if by_ref is not None else None, mark)
+    print(f"  delete_task за посиланням: {_answer(write.delete_task(account, task_ref))}")
+    made.pop("list_task", None)
+    print(f"  delete_list: {_answer(write.delete_list(account, list_id))}")
+    print(f"  видалений список ще серед read_lists — {_has_list(account, list_id)}")
+    made.pop("list", None)
+
+
+def _clean_list(account: Account, list_id: str, starts: Callable[[str], bool], marked: Callable[[str], bool]) -> int:
+    """Список, чия назва починається міткою (`starts`) і в якому немає задач без мітки (`marked`): спершу його задачі
+    з міткою, тоді сам список (2.13). Скільки задач видалено; -1 — список не чіпано (немає, без мітки, з чужими
+    задачами); список видалено — він сам рахується окремо тим, хто кличе."""
+    found = next((one for one in plans_read.read_lists(account, _deadline_s()) if one.id == list_id), None)
+    if found is None or found.default or not starts(found.title):
+        return -1
+    inside = plans_read.read_tasks(account, _deadline_s(), completed=True, list_id=list_id)
+    if any(not marked(task.title) for task in inside):
+        return -1
+    removed = sum(not isinstance(write.delete_task(account, task.id), write.Gone) for task in inside)
+    write.delete_list(account, list_id)
+    return removed
+
+
 def _clean_made(account: Account, mark: str, made: dict[str, str]) -> None:
-    """Прибирання свого запуску: що лишилось від проби (подія, серія цілком, задача), і після збою теж."""
+    """Прибирання свого запуску: що лишилось від проби (подія, серія цілком, задача, задача списку, список —
+    останнім), і після збою теж."""
     if not made:
         print("прибрано: усе своє видалено самою пробою")
         return
-    for kind, record_id in made.items():
+    for kind, record_id in sorted(made.items(), key=lambda one: one[0] == "list"):
         try:
-            if kind == "task":
+            if kind == "list":
+                removed = _clean_list(
+                    account,
+                    record_id,
+                    lambda t: t.lower().startswith(mark.lower()),
+                    lambda t: mark.lower() in t.lower(),
+                )
+                _STATUS.take()
+                left = "не чіпано (немає, без мітки чи з задачами без мітки)" if removed < 0 else "видалено"
+                print(f"прибрано: список — {left}; задач у ньому {max(removed, 0)}")
+            elif kind == "list_task":
+                task = plans_read.read_task(account, record_id, _deadline_s())
+                if task is not None and not task.get("deleted"):
+                    _mine(task.get("title"), mark)
+                    print(f"прибрано: задача списку — {_answer(write.delete_task(account, record_id))}")
+            elif kind == "task":
                 task = plans_read.read_task(account, record_id, _deadline_s())
                 if task is not None and not task.get("deleted"):
                     _mine(task.get("title"), mark)
@@ -528,7 +649,9 @@ def _clean_made(account: Account, mark: str, made: dict[str, str]) -> None:
 
 def plans_clean(account: Account, mark: str | None) -> int:
     """Видаляє події від учора до +365 днів (серію — цілком) і задачі разом з виконаними, у назві яких є мітка
-    `mark` (без огляду на регістр) чи, коли `mark` None, будь-яка мітка цього формату; друкує, скільки."""
+    `mark` (без огляду на регістр) чи, коли `mark` None, будь-яка мітка цього формату; списки задач — лише ті, чия
+    назва починається міткою і в яких немає задач без мітки (`_clean_list`, картка 36а); друкує, скільки, а решту —
+    лише числом."""
     _listen()
     zone = plans_read.read_zone(account, _deadline_s())
 
@@ -550,12 +673,26 @@ def plans_clean(account: Account, mark: str | None) -> int:
     for task in tasks:
         if marked(task.title):
             removed["задача"] += not isinstance(write.delete_task(account, task.id), write.Gone)
+
+    def starts(title: str) -> bool:
+        return title.lower().startswith(mark.lower()) if mark else PLAN_LABEL.match(title) is not None
+
+    lists = plans_read.read_lists(account, _deadline_s())
+    gone_lists = in_lists = 0
+    for one in lists:
+        if one.default or not starts(one.title):
+            continue
+        in_list = _clean_list(account, one.id, starts, marked)
+        if in_list >= 0:
+            gone_lists += 1
+            in_lists += in_list
     _STATUS.take()
     which = f"мітки {mark}" if mark else "будь-якої мітки формату mm і 6 hex"
     print(f"прибрано записів {which}: подій {removed['подія']}, серій {removed['серія']}, задач {removed['задача']}")
-    print(f"разом: {sum(removed.values())}")
+    print(f"прибрано списків задач з міткою на початку назви: {gone_lists}, задач у них {in_lists}")
+    print(f"разом: {sum(removed.values()) + gone_lists + in_lists}")
     print(
         f"без мітки (лише числом, не чіпано): подій {sum(not marked(e.title) for e in events)}, "
-        f"задач {sum(not marked(t.title) for t in tasks)}"
+        f"задач {sum(not marked(t.title) for t in tasks)}, списків {len(lists) - gone_lists}"
     )
     return 0

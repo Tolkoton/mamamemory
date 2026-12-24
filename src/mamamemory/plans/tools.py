@@ -10,7 +10,10 @@
 список `OWN` і функції `_own`, `_period`, `_event_row`, `_task_row` у `src/mamamemory/lead.py` гілки
 `backup/before-rewrite-2026-12-17`, перекладено й доповнено групами слів з E-24, E-25 (картка 25). Картка 31:
 описи `calendar_list` і `tasks_list` — «також для «сплануй тиждень»» (architecture 2.7, 4.3 крок 4; essence E-46),
-слова — з опису `plan_week` у `src/mamamemory/tools.py` тієї ж гілки.
+слова — з опису `plan_week` у `src/mamamemory/tools.py` тієї ж гілки. Картка 36а: `tasks_list(list?)` і
+`show_tasks(list?)` — список задач за назвою (architecture 2.5 «Списки задач за назвою», 2.7 таблиця інструментів,
+3.2, 9.3 Є-13: без названого списку — список задач, як досі, покупки теж; «Так, додай цю таску. Це ж вроді базовий
+функціонал Tasks. Так,» [власник, 2026-12-24]).
 
 Нічого не пише. 401 Google — `SignInAgain("показати план")` наверх, моделі не віддається (`talk/loop.py` пропускає
 збої для мами); інший збій читання — `{"error"}` моделі в `calendar_list` і `tasks_list`, а картки самі кажуть
@@ -68,18 +71,52 @@ def _calendar(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _tasks(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+NO_SUCH_LIST = "немає такого списку"
+LISTS_FAILED = "списки задач не відповіли"
+
+
+def _named(ctx: Ctx, args: dict[str, Any], deadline: float) -> read.TaskList | None | dict[str, Any]:
+    """Список, який назвала людина (`list`, картка 36а): None — без `list` чи це сам список задач (`@default`, як
+    без назви); немає такого — `{"error": "немає такого списку", "lists": […]}`; списки не прочитались — `{"error"}`.
+    401 — `SignInAgain("показати план")`."""
+    name = str(args.get("list") or "").strip()
+    if not name:
+        return None
     try:
-        found = read.read_tasks(ctx.account, cards.monotonic_deadline(ctx.turn_deadline))
+        lists = read.read_lists(ctx.account, deadline)
+    except errors.SignInAgain as error:
+        raise errors.SignInAgain(cards.SIGN_IN_ACTION) from error
+    except errors.GoogleFailed:
+        return {"error": LISTS_FAILED}
+    found = read.find_list(lists, name)
+    if found is None:
+        return {"error": NO_SUCH_LIST, "lists": [one.title for one in lists]}
+    return None if found.default else found
+
+
+def _tasks(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    deadline = cards.monotonic_deadline(ctx.turn_deadline)
+    named = _named(ctx, args, deadline)
+    if isinstance(named, dict):
+        return named
+    try:
+        found = read.read_tasks(ctx.account, deadline, list_id=named.id if named is not None else None)
     except errors.SignInAgain as error:
         raise errors.SignInAgain(cards.SIGN_IN_ACTION) from error
     except errors.GoogleFailed:
         return {"error": "список задач не відповів"}
-    return {
+    answer: dict[str, Any] = {
         "tasks": [
             {"id": task.id, "title": task.title, "due": task.due.isoformat() if task.due else None} for task in found
         ]
     }
+    if named is not None:
+        return {"list": named.title, **answer}
+    try:
+        answer["lists"] = [one.title for one in read.read_lists(ctx.account, deadline)]
+    except errors.GoogleFailed:
+        pass
+    return answer
 
 
 def _shown(ctx: Ctx, item: dict[str, Any]) -> dict[str, Any]:
@@ -104,7 +141,22 @@ def _schedule(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _show_tasks(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
-    return _shown(ctx, cards.tasks_card(ctx.account, ctx.turn, cards.monotonic_deadline(ctx.turn_deadline)))
+    deadline = cards.monotonic_deadline(ctx.turn_deadline)
+    named = _named(ctx, args, deadline)
+    if isinstance(named, dict):
+        return named
+    return _shown(ctx, cards.tasks_card(ctx.account, ctx.turn, deadline, named))
+
+
+LIST = {
+    "type": "object",
+    "properties": {
+        "list": {
+            "type": "string",
+            "description": "назва списку в Google Tasks, як її сказала людина; лише коли людина сама назвала список",
+        }
+    },
+}
 
 
 DAYS = {
@@ -129,10 +181,14 @@ calendar_list = Tool(
 
 tasks_list = Tool(
     "tasks_list",
-    "Відкриті задачі зі списку задач людини: id, назва, термін (YYYY-MM-DD чи null) — для тебе, не для показу; "
-    "щоб знайти id задачі. Показати людині список — show_tasks. Також для «сплануй тиждень», «сплануй мені "
-    "тиждень», «давай планувати» — відкриті задачі без часу й ті, що людина назвала.",
-    {"type": "object", "properties": {}},
+    "Відкриті задачі людини: id, назва, термін (YYYY-MM-DD чи null) — для тебе, не для показу; щоб знайти id "
+    "задачі. Без list — задачі зі списку задач і lists, назви всіх її списків у Google Tasks. З list — задачі "
+    "списку з цією назвою; list — лише коли людина сама називає список («що в списку «…»?», «покажи список «…»», "
+    "«що в «…»?» з назвою з lists); такого списку немає — помилка й lists. «Список задач», «які в мене задачі?» і "
+    "будь-які слова про задачі, зокрема про покупки, без назви списку — без list. Показати людині — show_tasks. "
+    "Також для «сплануй тиждень», «сплануй мені тиждень», «давай планувати» — відкриті задачі без часу й ті, що "
+    "людина назвала.",
+    LIST,
     _tasks,
 )
 
@@ -149,11 +205,13 @@ show_schedule = Tool(
 
 show_tasks = Tool(
     "show_tasks",
-    "Показати людині картку «Задачі в списку» з усіма її відкритими задачами, біля кожної ✓ і ✗. Для «які в мене "
-    "задачі?», «покажи задачі», «що в списку задач?», «покажи мої таски», «що мені треба купити?» і будь-яких "
-    "інших слів про задачі, зокрема про покупки: показуй усі відкриті, нічого з них не вибирай. Застосунок сам "
-    "покаже картку; сам рядків не перелічуй.",
-    {"type": "object", "properties": {}},
+    "Показати людині картку з відкритими задачами, біля кожної ✓ і ✗. Без list — картка «Задачі в списку»: для "
+    "«які в мене задачі?», «покажи задачі», «що в списку задач?», «покажи мої таски» і будь-яких інших слів про "
+    "задачі, зокрема про покупки: без list — усі відкриті задачі списку задач, нічого з них не вибирай. З list — "
+    "картка списку з цією назвою; list — лише коли людина сама називає список («що в списку «…»?», «покажи список "
+    "«…»», «що в «…»?» з назвою з lists від tasks_list); такого списку немає — помилка й lists, картки немає. "
+    "Застосунок сам покаже картку; сам рядків не перелічуй.",
+    LIST,
     _show_tasks,
 )
 
