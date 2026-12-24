@@ -49,6 +49,13 @@ docs/facts.md П7 (GET видаленої задачі — 200 з `deleted: true
 події вдруге й не позначає задачу вдруге. Повторювана задача — логіка `_next_one` у `src/mamamemory/actions.py` гілки
 `backup/before-rewrite-2026-12-17`: після видалення чи «виконано» задачі з терміном — відкрита з тією самою назвою без
 різниці регістру, пізнішим терміном, не з рядків цього питання.
+
+Задача в список за назвою (картка 36б): docs/architecture.md — 2.6 («Задача в список за назвою»: новий список — після
+«Так», перед першою його задачею; спершу перечитати списки й шукати за назвою, і лише коли його немає — створити
+одним запитом; id одразу в кожному рядку цього списку; не вдалося — решта його рядків без результату до наступного
+«так»; підсумок — «Задачі без часу — у списку «…»: …» з перечитаного), «Запис у Google» (`existed` у межах списку),
+3.2 («Списки задач у питанні й на картці»: `result` — посилання), 4.2 крок 6; docs/essence.md — E-35, уроки 20, 21;
+«Так, додай цю таску. Це ж вроді базовий функціонал Tasks.» [власник, 2026-12-24].
 """
 
 import time
@@ -66,6 +73,7 @@ from mamamemory.gate.questions import (
     DONE,
     EVENT_LENGTH,
     EVENT_OPS,
+    LIST_TASK_ADD,
     MATERIAL,
     QUESTIONS,
     SHOWN,
@@ -78,11 +86,15 @@ from mamamemory.gate.questions import (
     TASK_OPS,
     TASK_TO_EVENT,
     TASK_UPDATE,
+    WRITE_ADD_OPS,
     WRITING,
     close_talk,
     effective,
     item,
+    list_key,
+    list_line,
     material,
+    op_fragment,
     remind,
     shown_text,
     step_actions,
@@ -95,11 +107,12 @@ FOLDER_CREATE = "folder_create"
 MATERIAL_PLACE = "material_place"
 CHANGE_OPS = (*EVENT_OPS, *TASK_OPS)
 """Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а)."""
-PLAN_OPS = (*ADD_OPS, *CHANGE_OPS)
+PLAN_OPS = (*ADD_OPS, LIST_TASK_ADD, *CHANGE_OPS)
 """Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28), зміна,
-«виконано», видалення задачі й задача на годину (картка 28а)."""
+«виконано», видалення задачі й задача на годину (картка 28а), задача в список за назвою (картка 36б)."""
 KNOWN_OPS = (FOLDER_CREATE, *PLAN_OPS)
-"""Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28), задачі (28а)."""
+"""Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28), задачі (28а), задача в
+список за назвою (36б)."""
 GONE_RESULT = "gone"
 """`result` рядка зміни чи видалення, коли запису вже немає (урок 22): id події в Calendar — від 5 знаків, тож
 з id не сплутати."""
@@ -181,6 +194,9 @@ def _plans(
     cursor = int(taken.get("cursor") or 0)
     ops = [dict(op) for op in (taken.get("steps") or [])[cursor].get("ops") or []]
     open_tasks: list[read.Task] | None = None
+    list_open: dict[str, list[read.Task]] = {}
+    lists_failed: set[str] = set()
+    created = False
     wrote = False
     signed_out: errors.SignInAgain | None = None
     signed_out_on_change = False
@@ -191,7 +207,25 @@ def _plans(
         seed = f"{question_id}:{cursor}:{index}"
         extra: dict[str, Any] = {}
         try:
-            if op.get("op") == CALENDAR_ADD:
+            if op.get("op") == LIST_TASK_ADD:
+                key = list_key(str(op.get("list_title") or ""))
+                if key in lists_failed:
+                    continue
+                if not op.get("list"):
+                    try:
+                        list_id = _ensure_list(account, str(op.get("list_title") or ""))
+                    except errors.GoogleFailed:
+                        list_id = None
+                    if list_id is None:
+                        lists_failed.add(key)
+                        continue
+                    created = True
+                    _set_list(account, question_id, cursor, ops, key, list_id)
+                list_id = str(op.get("list"))
+                if retry and list_id not in list_open:
+                    list_open[list_id] = read.read_tasks(account, _deadline(), list_id=list_id)
+                result = _add_task(account, op, list_open.get(list_id) if retry else None, list_id)
+            elif op.get("op") == CALENDAR_ADD:
                 result = _add_event(account, op, seed, zone)
             elif op.get("op") == CALENDAR_UPDATE:
                 result = _update_event(account, op, zone)
@@ -217,7 +251,7 @@ def _plans(
         op["result"] = result
         wrote = True
         _keep_result(account, question_id, cursor, index, {**extra, "result": result})
-    finished = _finish(account, question_id, cursor, ops)
+    finished = _finish(account, question_id, cursor, ops, relisted=created)
     left = [op for op in ops if op.get("result") is None]
     text = _summary_text(account, _at_step(finished, cursor), failed=bool(left))
     advanced = int(finished.get("cursor") or 0) > cursor
@@ -286,9 +320,12 @@ def _add_event(account: Account, op: dict[str, Any], seed: str, zone: str) -> st
     return str(created.get("id") or own)
 
 
-def _add_task(account: Account, op: dict[str, Any], open_tasks: list[read.Task] | None) -> str | None:
+def _add_task(
+    account: Account, op: dict[str, Any], open_tasks: list[read.Task] | None, list_id: str | None = None
+) -> str | None:
     """Задача: `open_tasks` None (перша спроба) — створити без пошуку; інакше відкрита задача з тією самою назвою без
-    різниці регістру, якої немає в `existed` рядка, — уже записано; інакше створити («Запис у Google»)."""
+    різниці регістру, якої немає в `existed` рядка, — уже записано; інакше створити («Запис у Google»). `list_id` —
+    задача в список за назвою (картка 36б): `open_tasks` — задачі цього списку, а id — посилання (3.2)."""
     title = str(op.get("title") or "")
     if open_tasks is not None:
         existed = set(op.get("existed") or [])
@@ -297,10 +334,36 @@ def _add_task(account: Account, op: dict[str, Any], open_tasks: list[read.Task] 
                 return task.id
     raw_due = op.get("due")
     due = date.fromisoformat(str(raw_due)) if raw_due else None
-    created = write.create_task(account, title, due)
+    created = write.create_task(account, title, due, list_id)
+    if created is write.GONE or not created.get("id"):
+        return None
+    return read.ref(list_id, str(created["id"]))
+
+
+def _ensure_list(account: Account, title: str) -> str | None:
+    """Новий список після «Так» (картка 36б; 2.6, «Запис у Google»): спершу перечитати списки й шукати за назвою
+    (`find_list`) — є, то його id; немає — `create_list` одним запитом. Id списку чи None (Google не дав id)."""
+    found = read.find_list(read.read_lists(account, _deadline()), title)
+    if found is not None:
+        return found.id
+    created = write.create_list(account, title)
     if created is write.GONE or not created.get("id"):
         return None
     return str(created["id"])
+
+
+def _set_list(
+    account: Account, question_id: str, cursor: int, ops: list[dict[str, Any]], key: str, list_id: str
+) -> None:
+    """Id щойно знайденого чи створеного списку — одразу в `list` кожного рядка цього списку в кроці, а `line` —
+    «У список «…»: …» з частиною рядка: у локальних `ops` і в `questions/{id}` (`_keep_result`) — повторне «так»
+    другого списку не створить (2.6)."""
+    for index, op in enumerate(ops):
+        if op.get("op") != LIST_TASK_ADD or op.get("list") or list_key(str(op.get("list_title") or "")) != key:
+            continue
+        fields = {"list": list_id, "line": list_line(str(op.get("list_title") or ""), [op_fragment(op)], False)}
+        op.update(fields)
+        _keep_result(account, question_id, cursor, index, fields)
 
 
 def _read_task(account: Account, task_id: str) -> tuple[dict[str, Any] | None, bool]:
@@ -417,11 +480,15 @@ def _keep_result(account: Account, question_id: str, cursor: int, index: int, fi
     account.change(f"{QUESTIONS}/{question_id}", keep)
 
 
-def _finish(account: Account, question_id: str, cursor: int, ops: list[dict[str, Any]]) -> dict[str, Any]:
+def _finish(
+    account: Account, question_id: str, cursor: int, ops: list[dict[str, Any]], *, relisted: bool = False
+) -> dict[str, Any]:
     """Кінець кроку за таблицею станів (3.2): усі рядки з `result` і кроків більше немає — питання й крок `done`;
     усі з `result`, а за кроком ще крок — крок `done`, `cursor` + 1, наступний крок і питання `shown`, `shown_at` =
     зараз (10 хвилин наново); частина без `result` — `shown`, `shown_at` = зараз, текст кроку — лише рядки без
-    `result` (J-5 S7: «у пропозиції лишається тільки решта»), а крок з одним рядком — той самий текст і лічба."""
+    `result` (J-5 S7: «у пропозиції лишається тільки решта»), а крок з одним рядком — той самий текст і лічба.
+    `relisted` — цим «Так» створено чи знайдено новий список (картка 36б): текст кроку теж з рядків, навіть коли
+    жодного не записано («Новий список» став «У список»)."""
     now = datetime.now(UTC)
     left = [op for op in ops if op.get("result") is None]
 
@@ -447,7 +514,7 @@ def _finish(account: Account, question_id: str, cursor: int, ops: list[dict[str,
         if not left:
             steps[cursor] = {**steps[cursor], "ops": merged, "state": DONE}
             return {**current, "steps": steps, "state": DONE}
-        text = _rest_text(left) if len(left) < len(ops) else steps[cursor].get("text")
+        text = _rest_text(left) if len(left) < len(ops) or relisted else steps[cursor].get("text")
         steps[cursor] = {**steps[cursor], "ops": merged, "state": SHOWN, "text": text}
         return {**current, "steps": steps, "state": SHOWN, "shown_at": now.isoformat()}
 
@@ -460,8 +527,23 @@ def _at_step(question: dict[str, Any], cursor: int) -> dict[str, Any]:
 
 
 def _rest_text(left: list[dict[str, Any]]) -> str:
-    """Питання лише про рядки без `result`: «Пропоную:», їхні рядки (`line`), «Записати?»."""
-    return "\n".join([texts.PROPOSE.text, *(str(op.get("line") or "") for op in left), texts.ASK_WRITE.text])
+    """Питання лише про рядки без `result`: «Пропоную:», їхні рядки (`line`), «Записати?». Рядки одного названого
+    списку (картка 36б) — одним рядком «У список «…»: …» (чи «Новий список «…»: …», коли його ще немає)."""
+    lines: list[str] = []
+    listed: dict[str, tuple[int, list[dict[str, Any]]]] = {}
+    for op in left:
+        if op.get("op") != LIST_TASK_ADD:
+            lines.append(str(op.get("line") or ""))
+            continue
+        key = list_key(str(op.get("list_title") or ""))
+        if key not in listed:
+            listed[key] = (len(lines), [])
+            lines.append("")
+        listed[key][1].append(op)
+    for at, ops in listed.values():
+        title = str(ops[0].get("list_title") or "")
+        lines[at] = list_line(title, [op_fragment(op) for op in ops], new=not ops[0].get("list"))
+    return "\n".join([texts.PROPOSE.text, *lines, texts.ASK_WRITE.text])
 
 
 def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -> str:
@@ -474,7 +556,7 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
     zone = _zone(account, str(question.get("talk") or ""))
     tz = ZoneInfo(zone)
     step = _ops(question)
-    written = [op for op in step if op.get("op") in ADD_OPS and op.get("result") is not None]
+    written = [op for op in step if op.get("op") in WRITE_ADD_OPS and op.get("result") is not None]
     changed = [op for op in step if op.get("op") in CHANGE_OPS and op.get("result") is not None]
     if not written and not changed:
         if any(op.get("op") in CHANGE_OPS for op in step):
@@ -521,10 +603,33 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
             task = seen_tasks.get(str(op.get("result")))
             titles.append(task.title if task is not None else str(op.get("title") or ""))
         lines.append(texts.WRITTEN_TASKS.text.format(titles=", ".join(titles)))
+    lines.extend(_list_lines(account, [op for op in written if op.get("op") == LIST_TASK_ADD]))
     lines.extend(_change_lines(account, changed, zone))
     if failed:
         lines.append(texts.WRITE_REST_FAILED.text)
     return " ".join(lines)
+
+
+def _list_lines(account: Account, written: list[dict[str, Any]]) -> list[str]:
+    """Рядки підсумку задач названих списків (картка 36б; 2.6, 4.2 крок 6): кожен список — «Задачі без часу — у
+    списку «…»: …», назви — з перечитаного цього списку (2.5), а якщо Google ще віддає старе чи не відповів — із
+    записаного."""
+    by_list: dict[str, list[dict[str, Any]]] = {}
+    for op in written:
+        by_list.setdefault(str(op.get("list") or ""), []).append(op)
+    lines: list[str] = []
+    for list_id, ops in by_list.items():
+        try:
+            seen = {task.id: task for task in read.read_tasks(account, _deadline(), list_id=list_id or None)}
+        except (errors.GoogleFailed, errors.SignInAgain):
+            seen = {}
+        titles = []
+        for op in ops:
+            task = seen.get(str(op.get("result")))
+            titles.append(task.title if task is not None else str(op.get("title") or ""))
+        title = str(ops[0].get("list_title") or "")
+        lines.append(texts.WRITTEN_LIST_TASKS.text.format(list=title, titles=", ".join(titles)))
+    return lines
 
 
 def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) -> list[str]:

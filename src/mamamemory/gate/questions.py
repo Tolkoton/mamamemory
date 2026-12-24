@@ -39,12 +39,17 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 Натиск ✓ ✗ у рядку задачі (картка 28б, `ask_task`): docs/architecture.md — 2.6 (Згода приймає натиск ✓ ✗ у рядку
 задачі), 4.4 п. 2 («Згода будує те саме питання, що й на слова»), 3.2 (таблиця станів: натиск ✓ ✗ — `replaced`).
 
+Задача в список за назвою (картка 36б): docs/architecture.md — 2.6 («Задача в список за назвою»), 3.2 («Списки
+задач у питанні й на картці»: рядок `list_task_add` з `list`, `list_title`), «Запис у Google» (`existed` у межах
+списку, у новому — порожній), 4.2 крок 4; docs/essence.md — E-28, урок 21; «Так, додай цю таску. Це ж вроді
+базовий функціонал Tasks.» [власник, 2026-12-24]. Основи в старому коді немає: він писав лише в `@default`.
+
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
 
 import secrets
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -306,6 +311,11 @@ CALENDAR_ADD = "calendar_add"
 TASK_ADD = "task_add"
 ADD_OPS = (CALENDAR_ADD, TASK_ADD)
 """Додавання (картка 26)."""
+LIST_TASK_ADD = "list_task_add"
+"""Задача в список за назвою (картка 36б; architecture 3.2 «Списки задач у питанні й на картці»): ім'я операції в
+базі дає Згода з `task_add` з `list`; не в `OPS` і не для моделі."""
+WRITE_ADD_OPS = (*ADD_OPS, LIST_TASK_ADD)
+"""Рядки додавання в питанні: додавання моделі й задача в список за назвою."""
 CALENDAR_UPDATE = "calendar_update"
 CALENDAR_DELETE = "calendar_delete"
 TASK_UPDATE = "task_update"
@@ -331,7 +341,8 @@ NOTE_PROPOSED = "Нічого не записано: застосунок чек
 @dataclass(frozen=True)
 class _Add:
     """Перевірена пропозиція: подія (`start`, `end` — aware у поясі людини) чи задача (`due` — дата чи None);
-    `no_hour` — `calendar_add` з днем без години, що став задачею з терміном (Є-14)."""
+    `no_hour` — `calendar_add` з днем без години, що став задачею з терміном (Є-14); `list` — назва списку задач від
+    моделі (лише `task_add`, картка 36б; None — список задач)."""
 
     op: str
     title: str
@@ -339,6 +350,23 @@ class _Add:
     end: datetime | None = None
     due: date | None = None
     no_hour: bool = False
+    list: str | None = None
+
+
+@dataclass(frozen=True)
+class _Target:
+    """Названий список задачі (картка 36б): `id` — id списку в Google (None — його ще немає, створить Згода після
+    «Так»); `title` — назва з Google, а для нового — як сказала людина; `open` — відкриті задачі цього списку (id —
+    посилання) для `existed`."""
+
+    id: str | None
+    title: str
+    open: list[read.Task]
+
+
+def list_key(name: str) -> str:
+    """Ключ назви списку — та сама нормалізація, що в `read.find_list` (регістр, пробіли на краях)."""
+    return name.strip().casefold()
 
 
 @dataclass(frozen=True)
@@ -394,19 +422,21 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
     deadline = cards.monotonic_deadline(ctx.turn_deadline)
     events = [add for add in checked if add.op == CALENDAR_ADD]
     try:
+        checked, targets = _targets(ctx, checked, deadline)
         taken: list[read.Event] = []
         if events:
             low = min(add.start for add in events if add.start is not None)
             high = max(add.end for add in events if add.end is not None)
             taken = read.busy(read.read_events(ctx.account, low, high, deadline))
-        open_tasks = read.read_tasks(ctx.account, deadline) if len(events) < len(checked) else []
+        plain = any(add.op == TASK_ADD and add.list is None for add in checked)
+        open_tasks = read.read_tasks(ctx.account, deadline) if plain else []
     except errors.SignInAgain as error:
         raise errors.SignInAgain(SIGN_IN_WRITE) from error
     reread = _reread(ctx, asks, deadline)
     if isinstance(reread, str):
         return {"error": reread}
     found_all, missing = reread
-    steps = _steps(checked, taken, open_tasks, found_all, now, ctx.zone)
+    steps = _steps(checked, taken, open_tasks, found_all, now, ctx.zone, targets)
     if isinstance(steps, str):
         return {"error": steps}
     not_found = texts.NOT_FOUND.text.format(titles=", ".join(f"«{title}»" for title in missing)) if missing else ""
@@ -429,6 +459,34 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
     if missing:
         answer["not_found"] = missing
     return answer
+
+
+def _targets(ctx: Ctx, checked: list[_Add], deadline: float) -> tuple[list[_Add], dict[str, _Target]]:
+    """Названі списки задач пропозиції (картка 36б; architecture 2.6, 3.2): лише коли хоч один `task_add` має `list`
+    — `read_lists` раз і кожна назва через `find_list`. Знайдено список задач — задача без `list`, як досі; інший
+    список — його відкриті задачі (для `existed`); немає — новий список з назвою, як сказала людина. Однакові назви
+    (нормалізація `find_list`) — один список. Повертає задачі (зі знятим `list` там, де це список задач) і списки за
+    `list_key`."""
+    if not any(add.list for add in checked):
+        return checked, {}
+    lists = read.read_lists(ctx.account, deadline)
+    targets: dict[str, _Target] = {}
+    plain: set[str] = set()
+    for add in checked:
+        if not add.list:
+            continue
+        key = list_key(add.list)
+        if key in targets or key in plain:
+            continue
+        found = read.find_list(lists, add.list)
+        if found is None:
+            targets[key] = _Target(None, add.list, [])
+        elif found.default:
+            plain.add(key)
+        else:
+            targets[key] = _Target(found.id, found.title, read.read_tasks(ctx.account, deadline, list_id=found.id))
+    resolved = [replace(add, list=None) if add.list and list_key(add.list) in plain else add for add in checked]
+    return resolved, targets
 
 
 MARKED_OPS = (TASK_COMPLETE, TASK_DELETE)
@@ -508,10 +566,11 @@ def _steps(
     found: list[_Found],
     now: datetime,
     zone: str,
+    targets: dict[str, _Target] | None = None,
 ) -> list[dict[str, Any]] | str:
     """Кроки питання: крок 0 — додавання й зміни (один рядок — «…?», більше — рядки з крапкою й «Записати?»), далі
     по кроку на кожне видалення й «виконано»; `state` першого — `shown`, наступних — порожній. Зміна, яка нічого не
-    міняє чи веде в минуле, — причина рядком."""
+    міняє чи веде в минуле, — причина рядком. `targets` — названі списки задач (`_targets`, картка 36б)."""
     changes = [one for one in found if one.ask.op not in STEP_OPS]
     singles = [one for one in found if one.ask.op in STEP_OPS]
     rows: list[tuple[list[str], list[str]]] = []
@@ -529,7 +588,7 @@ def _steps(
         return "; ".join(problems)
     steps: list[dict[str, Any]] = []
     if checked or rows:
-        text, ops = _first_step(checked, taken, open_tasks, rows, zone)
+        text, ops = _first_step(checked, taken, open_tasks, rows, zone, targets or {})
         steps.append({"verb": WRITING_VERB, "text": text, "ops": [*ops, *change_ops], "state": SHOWN})
     for k, one in enumerate(singles, start=1):
         text = _single_text(one, k, len(singles), zone)
@@ -545,11 +604,12 @@ def _first_step(
     open_tasks: list[read.Task],
     rows: list[tuple[list[str], list[str]]],
     zone: str,
+    targets: dict[str, _Target],
 ) -> tuple[str, list[dict[str, Any]]]:
     """Текст і операції додавань кроку 0 (рядки змін — `rows`: головні рядки й рядок-додаток після них)."""
     ops: list[dict[str, Any]] = []
     if checked:
-        lines, ops = _describe(checked, taken, open_tasks, zone, alone=not rows)
+        lines, ops = _describe(checked, taken, open_tasks, zone, alone=not rows, targets=targets)
         if not rows:
             return lines[0] if len(lines) == 1 else (" " if len(lines) == 3 else "\n").join(lines), ops
         lines = lines[:-1]
@@ -668,12 +728,12 @@ def _date_words(day: date) -> str:
 
 
 def proposal(question: dict[str, Any]) -> bool:
-    """Питання з `propose_changes` (у поточному кроці є додавання) — для «Добре, нічого не записую.» і «Не
-    записано.» (картка 26)."""
+    """Питання з `propose_changes` (у поточному кроці є додавання, і задача в список за назвою — картка 36б) — для
+    «Добре, нічого не записую.» і «Не записано.» (картка 26)."""
     steps = question.get("steps") or []
     cursor = int(question.get("cursor") or 0)
     ops = (steps[cursor].get("ops") or []) if 0 <= cursor < len(steps) else []
-    return any(op.get("op") in ADD_OPS for op in ops)
+    return any(op.get("op") in WRITE_ADD_OPS for op in ops)
 
 
 def shown_text(question: dict[str, Any], state: str) -> str:
@@ -706,7 +766,8 @@ def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | _Ask |
             return f"{op} «{title}»: due {raw_due!r} — не дата YYYY-MM-DD"
         if due is not None and due < today:
             return f"{op} «{title}»: {due.isoformat()} уже минуло — спитай «На коли «{title}»?»"
-        return _Add(op, title, due=due)
+        named = str(change.get("list") or "").strip()
+        return _Add(op, title, due=due, list=named or None)
     raw_start = str(change.get("start") or "").strip()
     if not raw_start:
         return f"{op} «{title}»: потрібен start"
@@ -771,12 +832,19 @@ def _check_change(op: str, change: dict[str, Any], tz: ZoneInfo, now: datetime) 
 
 
 def _describe(
-    checked: list[_Add], taken: list[read.Event], open_tasks: list[read.Task], zone: str, alone: bool = True
+    checked: list[_Add],
+    taken: list[read.Event],
+    open_tasks: list[read.Task],
+    zone: str,
+    alone: bool = True,
+    targets: dict[str, _Target] | None = None,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     """Рядки питання (старий `_describe`, форма J-5 S3) і операції кроку. Події — рядком кожна, під нею «У цей
     час уже є «…».» на кожну зайняту подію, що з нею перетинається; задачі — одним рядком «Без часу: …» (термін —
     після своєї назви); один лише день без години (`alone` — без змін у кроці) — «Записати в список задач до
-    <день>, без години?» (Є-14)."""
+    <день>, без години?» (Є-14). Задачі названих списків (`targets`, картка 36б) — після «Без часу: …» рядком
+    кожного списку: «У список «<назва з Google>»: …» чи «Новий список «<як сказала людина>»: …», частини — як у
+    «Без часу»."""
     sole = checked[0]
     if alone and len(checked) == 1 and sole.no_hour and sole.due is not None:
         line = texts.TASK_NO_HOUR.text.format(day=cards.day_and_month(sole.due))
@@ -785,7 +853,11 @@ def _describe(
     ops: list[dict[str, Any]] = []
     fragments: list[str] = []
     tasks: list[_Add] = []
+    listed: dict[str, list[_Add]] = {}
     for add in checked:
+        if add.list and targets and list_key(add.list) in targets:
+            listed.setdefault(list_key(add.list), []).append(add)
+            continue
         if add.start is None or add.end is None:
             fragments.append(_fragment(add))
             tasks.append(add)
@@ -802,14 +874,42 @@ def _describe(
     if fragments:
         rows.append(texts.NO_TIME_LINE.text.format(titles=", ".join(fragments)))
         ops.extend(_op(add, texts.NO_TIME_LINE.text.format(titles=_fragment(add)), open_tasks) for add in tasks)
+    for key, adds in listed.items():
+        target = (targets or {})[key]
+        new = target.id is None
+        rows.append(list_line(target.title, [_fragment(add) for add in adds], new))
+        ops.extend(_list_op(add, target, list_line(target.title, [_fragment(add)], new)) for add in adds)
     return [texts.PROPOSE.text, *rows, texts.ASK_WRITE.text], ops
+
+
+def list_line(title: str, fragments: Sequence[str], new: bool) -> str:
+    """Рядок названого списку (картка 36б): «У список «…»: …» чи (`new`) «Новий список «…»: …»."""
+    line = texts.NEW_LIST_LINE if new else texts.LIST_LINE
+    return line.text.format(list=title, titles=", ".join(fragments))
+
+
+def op_fragment(op: dict[str, Any]) -> str:
+    """Частина рядка задачі з рядка питання (`title`, `due`) — та сама, що `_fragment`."""
+    raw_due = op.get("due")
+    return _fragment_of(str(op.get("title") or ""), date.fromisoformat(str(raw_due)) if raw_due else None)
 
 
 def _fragment(add: _Add) -> str:
     """Задача в рядку «Без часу: …»: назва, з терміном — «назва (до 24 грудня)»."""
-    if add.due is None:
-        return add.title
-    return texts.TASK_DUE.text.format(title=add.title, day=cards.day_and_month(add.due))
+    return _fragment_of(add.title, add.due)
+
+
+def _fragment_of(title: str, due: date | None) -> str:
+    if due is None:
+        return title
+    return texts.TASK_DUE.text.format(title=title, day=cards.day_and_month(due))
+
+
+def _list_op(add: _Add, target: _Target, line: str) -> dict[str, Any]:
+    """Рядок задачі в список за назвою (3.2): `list_task_add`, `list` — id списку (None — ще не створено),
+    `list_title`, `existed` — відкриті задачі цього списку з тією самою назвою (у новому — порожній)."""
+    op = _op(add, line, target.open)
+    return {**op, "op": LIST_TASK_ADD, "list": target.id, "list_title": target.title}
 
 
 def _op(add: _Add, line: str, open_tasks: list[read.Task]) -> dict[str, Any]:

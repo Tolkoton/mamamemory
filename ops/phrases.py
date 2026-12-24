@@ -38,7 +38,9 @@ DATASET = Path(__file__).resolve().parent.parent / "evals" / "local" / "real" / 
 COLLECTIONS = (CASES, MATERIALS, WORK, questions.QUESTIONS)
 """Колекції акаунта, нові документи яких прогін прибирає (п. 5 картки)."""
 EVENT_RESULT_OPS = (questions.CALENDAR_ADD, questions.TASK_TO_EVENT)
-TASK_RESULT_OPS = (questions.TASK_ADD,)
+TASK_RESULT_OPS = (questions.TASK_ADD, questions.LIST_TASK_ADD)
+"""Задачі за `result`: у списку задач — голий id, у списку за назвою — посилання (картка 36б; `delete_task` бере
+обидва)."""
 
 
 class BadDataset(ValueError):
@@ -85,6 +87,7 @@ class Tally:
     questions: int = 0
     skipped: int = 0
     rows: int = 0
+    new_lists: int = 0
     failures: int = 0
     seconds: list[float] = field(default_factory=list)
 
@@ -99,6 +102,15 @@ def _would_write(account: Account, talk: str, live: str | None, live_material: s
     cursor = int(question.get("cursor") or 0)
     ops = (steps[cursor].get("ops") or []) if 0 <= cursor < len(steps) else []
     return sum(1 for op in ops if op.get("result") is None)
+
+
+def _new_list(account: Account, live: str) -> bool:
+    """Живе питання пропонує «Новий список»: у поточному кроці є рядок `list_task_add` без id списку (картка 36б)."""
+    question = account.get(f"{questions.QUESTIONS}/{live}") or {}
+    steps = question.get("steps") or []
+    cursor = int(question.get("cursor") or 0)
+    ops = (steps[cursor].get("ops") or []) if 0 <= cursor < len(steps) else []
+    return any(op.get("op") == questions.LIST_TASK_ADD and not op.get("list") for op in ops)
 
 
 def _logged(text: str) -> list[dict[str, Any]]:
@@ -148,7 +160,10 @@ def _one(account: Account, talk: str, number: int, text: str, tally: Tally) -> N
     kinds = [str(item.get("kind")) for item in items]
     asked = any(item.get("kind") == "question" and item.get("state") == "live" for item in items)
     tally.questions += asked
-    live_now = consent.live_question(account, talk) is not None or consent.live_material(account, talk) is not None
+    live = consent.live_question(account, talk)
+    if asked and live is not None and _new_list(account, live):
+        tally.new_lists += 1
+    live_now = live is not None or consent.live_material(account, talk) is not None
     print(
         f"фраза {number}: секунд {seconds:.2f}; інструменти {', '.join(tools) or '—'}; елементи "
         f"{', '.join(kinds) or '—'}; питання {'так' if asked else 'ні'}; живе питання {'так' if live_now else 'ні'}; "
@@ -228,8 +243,9 @@ def run(account: Account, number: int, texts: list[str]) -> int:
     seconds = tally.seconds
     spread = f"{min(seconds):.2f} / {statistics.mean(seconds):.2f} / {max(seconds):.2f}" if seconds else "—"
     print(
-        f"разом: фраз {len(texts)}, надіслано {tally.phrases}, дали питання {tally.questions}, згод пропущено "
-        f"{tally.skipped}, рядків записалося б {tally.rows}, збоїв {tally.failures}; секунди найменші / середні / "
+        f"разом: фраз {len(texts)}, надіслано {tally.phrases}, дали питання {tally.questions}, з них «Новий список» "
+        f"{tally.new_lists}, згод пропущено {tally.skipped}, рядків записалося б {tally.rows}, збоїв "
+        f"{tally.failures}; секунди найменші / середні / "
         f"найбільші {spread}"
     )
     return 0 if cleaned else 1

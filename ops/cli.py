@@ -886,11 +886,13 @@ def _plans_probe(args: argparse.Namespace) -> int:
 
 def _unlabeled(question: Mapping[str, Any] | None) -> str | None:
     """Причина відмови «так»: питання немає або хоч один його рядок (назва в `steps[].ops[]` і, для запису з id,
-    його назва в Google зараз — `was`, картка 26а) не починається міткою запуску; None — кожен рядок з міткою."""
+    його назва в Google зараз — `was`, картка 26а; для задачі в список за назвою — і назва списку `list_title`,
+    картка 36б, architecture 2.13) не починається міткою запуску; None — кожен рядок з міткою."""
     if question is None:
         return "такого питання немає"
     ops = [op for step in question.get("steps") or [] for op in step.get("ops") or []]
     titles = [str(op.get("title") or "") for op in ops] + [str(op["was"] or "") for op in ops if "was" in op]
+    titles += [str(op["list_title"] or "") for op in ops if "list_title" in op]
     unlabeled = sum(1 for title in titles if LABEL.match(title) is None)
     if not titles or unlabeled:
         return f"рядків без мітки запуску {unlabeled} з {len(titles)}"
