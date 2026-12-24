@@ -687,16 +687,10 @@ def _say(args: argparse.Namespace) -> int:
             return 1
         account = Account(found[0])
         phrase = " ".join(args.phrase)
-        live = consent.live_question(account, talk) if turn.ID.fullmatch(talk) else None
-        live_material = consent.live_material(account, talk) if turn.ID.fullmatch(talk) else None
-        if (live is not None or live_material is not None) and consent.word(phrase) == questions.YES["id"]:
-            if live_material is not None:
-                refused = _unlabeled_material(account, live_material)
-            else:
-                refused = _unlabeled(account.get(f"{questions.QUESTIONS}/{live}"))
-            if refused:
-                print(f"відмова: слово згоди під живим питанням, {refused}, нічого не надіслано")
-                return 1
+        refused = _consent_refused(account, talk, phrase)
+        if refused:
+            print(f"відмова: слово згоди під живим питанням, {refused}, нічого не надіслано")
+            return 1
         limits = app.deadlines(config.load())
         started = datetime.now(UTC)
         captured = io.StringIO()
@@ -736,14 +730,40 @@ def _say(args: argparse.Namespace) -> int:
     for line in _tool_answers(account, talk, turn_id):
         print(line)
     used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
+    talk_tools, spoke = _talk_seen(account, talk, turn_id)
     _print_items(
         answer.get("items") or [],
-        model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)),
+        turn_id,
+        model_text_hidden=bool((used | talk_tools) & (FILE_TOOLS | PLANS_TOOLS)),
         quotes_masked="propose_changes" in used,
+        model_spoke=spoke,
     )
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
     return 0
+
+
+def _consent_refused(account: Account, talk: str, phrase: str) -> str | None:
+    """Причина відмови для фрази, що цілком є словом згоди (`consent.word`) під живим питанням розмови: рядок без
+    мітки (`_unlabeled`, `_unlabeled_material`); None — фраза не слово згоди, живого питання немає чи кожен рядок з
+    міткою (`mm say`, `mm call POST /api/say` — картка 36г)."""
+    if not turn.ID.fullmatch(talk) or consent.word(phrase) != questions.YES["id"]:
+        return None
+    live_material = consent.live_material(account, talk)
+    if live_material is not None:
+        return _unlabeled_material(account, live_material)
+    live = consent.live_question(account, talk)
+    if live is None:
+        return None
+    return _unlabeled(account.get(f"{questions.QUESTIONS}/{live}"))
+
+
+def _press_refused(account: Account, item: str) -> str | None:
+    """Причина відмови «yes» на питання `item`: `_unlabeled_material` для `m:…`, інакше `_unlabeled` (`mm press`,
+    `mm call POST /api/press` — картка 36г); None — кожен рядок з міткою."""
+    if item.startswith(questions.MATERIAL):
+        return _unlabeled_material(account, item.removeprefix(questions.MATERIAL))
+    return _unlabeled(account.get(f"{questions.QUESTIONS}/{item}") if turn.ID.fullmatch(item) else None)
 
 
 LABEL = re.compile(r"mm[0-9a-f]{6}")
@@ -971,39 +991,88 @@ def _document_shown(text: str) -> str:
     return f"{_folder_shown(folder)} · {day}" if folder else _folder_shown(text)
 
 
-QUOTED = re.compile(r"«([^«»]*)»")
+MASKED = "«(назва без мітки)»"
 
 
 def _quotes_shown(text: str) -> str:
-    """Назви в лапках «…»: з міткою запуску — як є, інша — «(назва без мітки)». Так рядок «У цей час уже є «…».»
-    пропозиції (і текст моделі після неї) не несе назв записів власника без мітки (картка 26, «Вивід `mm`»)."""
-    return QUOTED.sub(lambda found: found.group(0) if LABEL.match(found.group(1)) else "«(назва без мітки)»", text)
+    """Назви в лапках «…»: з міткою запуску на початку — як є, інша — «(назва без мітки)» цілком, від першої « до
+    парної їй », разом з лапками всередині («Ремонт «Дача»» — одна назва; картка 36г); лапка без пари — до кінця
+    тексту. Так рядок «У цей час уже є «…».» пропозиції (і текст моделі після неї) не несе назв записів власника без
+    мітки (картка 26, «Вивід `mm`»)."""
+    shown: list[str] = []
+    depth, start = 0, 0
+    for at, char in enumerate(text):
+        if char == "«":
+            if depth == 0:
+                start = at
+            depth += 1
+        elif char == "»" and depth:
+            depth -= 1
+            if depth == 0:
+                quoted = text[start : at + 1]
+                shown.append(quoted if LABEL.match(quoted[1:-1]) else MASKED)
+        elif depth == 0:
+            shown.append(char)
+    if depth:
+        quoted = text[start:]
+        shown.append(quoted if LABEL.match(quoted[1:]) else MASKED)
+    return "".join(shown)
 
 
-def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool = False) -> None:
+def _talk_seen(account: Account, talk: str, turn_id: str) -> tuple[set[str], bool]:
+    """З `talks/{talk}/turns/*.contents` dev-бази — лише назви викликів функцій моделі в усіх ходах розмови (картка
+    36г: після `FILE_TOOLS` чи `PLANS_TOOLS` у будь-якому ході текст моделі — лише довжиною і в наступних) і чи
+    говорила модель у ході `turn_id` (запис з `role` `model`; без нього елемент `text` з id ходу — текст застосунку
+    з `texts.py`, як підсумок «так»). Змісту не друкує."""
+    names: set[str] = set()
+    spoke = False
+    for found_id, record in account.list(f"{turn.TALKS}/{talk}/{turn.TURNS}"):
+        for content in record.get("contents") or []:
+            if not isinstance(content, dict) or content.get("role") != "model":
+                continue
+            spoke = spoke or found_id == turn_id
+            for part in content.get("parts") or []:
+                called = part.get("function_call") if isinstance(part, dict) else None
+                if isinstance(called, dict) and called.get("name"):
+                    names.add(str(called["name"]))
+    return names, spoke
+
+
+def _print_items(
+    items: list[Any],
+    turn_id: str | None,
+    model_text_hidden: bool,
+    quotes_masked: bool = False,
+    model_spoke: bool = True,
+) -> None:
     """Елементи відповіді: id, вид, стан, дії й текст; рядки картки чи вибору — `_row_shown` (з відбитком рядків, щоб
-    звірити ту саму картку з різних запусків), документ — `_document_shown`, адреса й тип; текст моделі після
-    `FILE_TOOLS` чи `PLANS_TOOLS` — лише довжиною; у тексті питання і, після `propose_changes` (`quotes_masked`), у
-    тексті моделі назви в лапках — `_quotes_shown`. Елемент «Не знайшов «…».» друкується через `_quotes_shown` лише
-    після `propose_changes`; інакше текст, що починається з «Не знайшов », — лише довжиною (картка 36в: модель може
-    переказати назви списків власника з `tasks_list`)."""
+    звірити ту саму картку з різних запусків), документ — `_document_shown`, адреса й тип. Текст моделі — елемент
+    `text` з id ходу `turn_id` (`talk/loop.py`; коли id ходу невідомий — кожен елемент `text`, крім карток
+    застосунку, і він лише довжиною; `model_spoke` False — у ході модель не говорила, і такий елемент — текст
+    застосунку): після `FILE_TOOLS` чи `PLANS_TOOLS` (`model_text_hidden`) — лише довжиною, хоч би з чого він
+    починався; у тексті питання і, після `propose_changes` (`quotes_masked`), у тексті моделі назви в лапках —
+    `_quotes_shown`. Елемент застосунку «Не знайшов «…».» (`gate/questions.py`, id `{хід}-{виклик}`) — завжди
+    `_quotes_shown`; його розпізнає id, а не початок тексту (картка 36г)."""
+    found_ids = re.compile(re.escape(turn_id) + r"-\d+") if turn_id else None
     for item in items:
         if not isinstance(item, dict):
             continue
         kind = str(item.get("kind"))
         text = str(item.get("text", ""))
+        item_id = str(item.get("id"))
         actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
         print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}")
+        model_text = (
+            kind == "text" and not _app_item(item_id) and model_spoke and (turn_id is None or item_id == turn_id)
+        )
+        not_found = (
+            kind == "text" and found_ids is not None and found_ids.fullmatch(item_id) is not None and _not_found(text)
+        )
         if kind == "document":
             print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
-        elif (
-            kind == "text"
-            and not _app_item(str(item.get("id")))
-            and (model_text_hidden or _not_found(text))
-            and not (quotes_masked and _not_found(text))
-        ):
+        elif model_text and (model_text_hidden or turn_id is None):
             print(f"  довжина тексту моделі: {len(text)}")
-        elif kind == "question" or (kind == "text" and quotes_masked and not _app_item(str(item.get("id")))):
+        elif kind == "question" or not_found or (kind == "text" and quotes_masked and not _app_item(item_id)):
             print(f"  текст: {_quotes_shown(text).replace(chr(10), ' / ')}")
         elif _named_list(str(item.get("id"))):
             print(f"  текст: {_list_title_shown(text)}")
@@ -1025,8 +1094,8 @@ def _print_items(items: list[Any], model_text_hidden: bool, quotes_masked: bool 
 
 
 def _not_found(text: str) -> bool:
-    """Текст, що починається як елемент застосунку «Не знайшов «…».» (`propose_changes`, картка 26а): після
-    `propose_changes` друкується з назвами через `_quotes_shown`, інакше — довжиною (картка 36в)."""
+    """Текст, що починається як елемент застосунку «Не знайшов «…».» (`propose_changes`, картка 26а); `_print_items`
+    питає це лише в елемента з id `{хід}-{виклик}` — текст моделі (id ходу) так не розпізнається (картка 36г)."""
     return text.startswith(texts.NOT_FOUND.text.split("{", 1)[0])
 
 
@@ -1132,10 +1201,9 @@ def _press(args: argparse.Namespace) -> int:
             print(f"відмова: {found}")
             return 1
         account = Account(found[0])
-        material_id = args.item.removeprefix(questions.MATERIAL) if args.item.startswith(questions.MATERIAL) else None
         question = account.get(f"{questions.QUESTIONS}/{args.item}") if turn.ID.fullmatch(args.item) else None
         if args.action == "yes":
-            refused = _unlabeled_material(account, material_id) if material_id else _unlabeled(question)
+            refused = _press_refused(account, args.item)
             if refused:
                 print(f"відмова: {refused}, нічого не надіслано")
                 return 1
@@ -1197,11 +1265,14 @@ def _press(args: argparse.Namespace) -> int:
         for line in _tool_answers(account, talk, turn_id):
             print(line)
     used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
+    talk_tools, spoke = _talk_seen(account, talk, turn_id)
     _print_items(
         answer.get("items") or [],
-        model_text_hidden=bool(used & (FILE_TOOLS | PLANS_TOOLS)),
+        turn_id,
+        model_text_hidden=bool((used | talk_tools) & (FILE_TOOLS | PLANS_TOOLS)),
         # «Вже немає «…».» / «Вже виконано «…».» на ✓ ✗ — назва без мітки не друкується (картка 28б)
         quotes_masked=picked or args.action in turn.MARKS,
+        model_spoke=spoke,
     )
     print(f"live: {answer.get('live')}")
     print(f"секунди команди: {seconds:.2f}")
@@ -1417,9 +1488,9 @@ def _print_turn(logged: list[dict[str, Any]]) -> None:
     _print_log(logged)
 
 
-def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str, Any]:
+def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str, Any, str, str]:
     """Id розмови й ходу (`--talk`, `--turn`, без них — нові випадкові): у GET і з `--file` — параметрами запиту, як
-    шле екран (картка 22), у POST — полями тіла (якщо тіло — JSON-об'єкт або його немає)."""
+    шле екран (картка 22), у POST — полями тіла (якщо тіло — JSON-об'єкт або його немає). Повертає й самі id."""
     talk = args.talk or _new_id("call")
     turn_id = args.turn or _new_id("call")
     print(f"розмова: {talk}; хід: {turn_id}")
@@ -1428,12 +1499,12 @@ def _with_turn_ids(args: argparse.Namespace, path: str, body: Any) -> tuple[str,
         query = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
         query = [(key, value) for key, value in query if key not in ("talk", "turn")]
         query += [("talk", talk), ("turn", turn_id)]
-        return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query))), body
+        return urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query))), body, talk, turn_id
     if body is None:
         body = {}
     if isinstance(body, dict):
         body = {**body, "talk": talk, "turn": turn_id}
-    return path, body
+    return path, body, talk, turn_id
 
 
 def _call(args: argparse.Namespace) -> int:
@@ -1454,7 +1525,7 @@ def _call(args: argparse.Namespace) -> int:
             return 1
     if args.file is not None and not args.turn:
         args.turn = _new_id("call")
-    path, parsed = _with_turn_ids(args, args.path, parsed)
+    path, parsed, talk, turn_id = _with_turn_ids(args, args.path, parsed)
     body = None if parsed is None else json.dumps(parsed, ensure_ascii=False).encode("utf-8")
     content_type = "application/json"
     if args.file is not None:
@@ -1476,6 +1547,10 @@ def _call(args: argparse.Namespace) -> int:
                 print(f"відмова: {found}")
                 return 1
             sub, email = found
+            refused = _call_refused(Account(sub), args.method.upper(), path, body)
+            if refused:
+                print(f"відмова: {refused}, нічого не надіслано")
+                return 1
             cookie = session.issue_session(sub, email, datetime.now(UTC))
             print("cookie: акаунт власника в dev-базі (значення не друкується)")
         with smoke.local_server() as base_url:
@@ -1490,6 +1565,7 @@ def _call(args: argparse.Namespace) -> int:
             if args.file is not None and urllib.parse.urlsplit(path).path != HEAR_PATH:
                 _print_file_answer(answer, logged, None if sub is None else Account(sub), args.turn)
                 return 0
+        talk_tools, spoke = _talk_seen(Account(sub), talk, turn_id) if sub is not None else (set(), True)
     except config.ConfigRefused as refused:
         print(f"відмова: {refused}")
         return 1
@@ -1503,16 +1579,50 @@ def _call(args: argparse.Namespace) -> int:
     except smoke.NoAnswer as error:
         print(f"сервер не відповів: {error}")
         return 1
-    _print_answer(answer, logged, email)
+    _print_answer(answer, logged, email, turn_id, talk_tools, spoke)
     if then is not None:
         print(f"далі: {args.then[0].upper()} {args.then[1]} з тією самою cookie")
-        _print_answer(*then, email)
+        then_query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(args.then[1]).query))
+        _print_answer(*then, email, then_query.get("turn"), talk_tools)
     return 0
 
 
-def _print_answer(answer: smoke.Answer, logged: list[dict[str, Any]], email: str | None) -> None:
+PRESS_PATH = "/api/press"
+SAY_PATH = "/api/say"
+
+
+def _call_refused(account: Account, method: str, path: str, body: bytes | None) -> str | None:
+    """Причина відмови `mm call` до запиту (картка 36г, 2.13 «Запобіжник міток»): `POST /api/press` з `"action":
+    "yes"` — `_press_refused` за `item`; `POST /api/say`, чий `text` цілком є словом згоди під живим питанням
+    розмови `talk`, — `_consent_refused`, як у `mm say`. Тіло — те, що піде на сервер (і з `--file`)."""
+    route = urllib.parse.urlsplit(path).path
+    if method != "POST" or route not in (PRESS_PATH, SAY_PATH) or not body:
+        return None
+    try:
+        sent = json.loads(body)
+    except ValueError:
+        return None
+    if not isinstance(sent, dict):
+        return None
+    if route == PRESS_PATH and sent.get("action") == "yes":
+        return _press_refused(account, str(sent.get("item") or ""))
+    if route == SAY_PATH and isinstance(sent.get("text"), str):
+        refused = _consent_refused(account, str(sent.get("talk") or ""), sent["text"])
+        return None if refused is None else f"слово згоди під живим питанням, {refused}"
+    return None
+
+
+def _print_answer(
+    answer: smoke.Answer,
+    logged: list[dict[str, Any]],
+    email: str | None,
+    turn_id: str | None,
+    talk_tools: set[str],
+    model_spoke: bool = True,
+) -> None:
     """Код, `Location`, `Cache-Control`, `Set-Cookie` без значень, тіло й журнал сервера. Адреса акаунта власника
-    в тілі (питання «Вийти з акаунта …?», картка 10) друкується як «АДРЕСА»."""
+    в тілі (питання «Вийти з акаунта …?», картка 10) друкується як «АДРЕСА». `turn_id`, `talk_tools`, `model_spoke`
+    — для тексту моделі в `_print_json` (картка 36г)."""
     print(f"код: {answer.status}")
     print(f"Location: {answer.header('Location')}")
     print(f"Cache-Control: {answer.header('Cache-Control')}")
@@ -1529,7 +1639,7 @@ def _print_answer(answer: smoke.Answer, logged: list[dict[str, Any]], email: str
         body = body.replace(email.encode("utf-8"), "АДРЕСА".encode())
     if plain == "application/json":
         used = {str(name) for line in logged if line.get("event") == "turn" for name in line.get("tools") or []}
-        _print_json(body, used)
+        _print_json(body, used, turn_id, talk_tools, model_spoke)
     elif plain.startswith("text/") or not body:
         print("тіло:")
         print(body.decode("utf-8", errors="replace"))
@@ -1571,11 +1681,15 @@ def _print_file_answer(
     _print_log(logged)
 
 
-def _print_json(body: bytes, used: set[str]) -> None:
+def _print_json(
+    body: bytes, used: set[str], turn_id: str | None, talk_tools: set[str], model_spoke: bool = True
+) -> None:
     """JSON-тіло: відповідь ходу `{items, live}` чи один елемент (`GET /api/card`) — через `_print_items` (описи
     файлів у рядках `d:…` лише довжиною); інше — як є. `used` — інструменти ходу з рядків `turn` перехопленого
-    журналу сервера, як у `_say` (картка 36в): текст моделі — лише довжиною поруч з карткою, вибором чи документом
-    або після `FILE_TOOLS` чи `PLANS_TOOLS`; після `propose_changes` назви в лапках — `_quotes_shown`."""
+    журналу сервера, як у `_say` (картка 36в), `talk_tools` — виклики моделі в усіх ходах розмови з dev-бази
+    (картка 36г): текст моделі (елемент з id ходу `turn_id`) — лише довжиною поруч з карткою, вибором чи документом
+    або після `FILE_TOOLS` чи `PLANS_TOOLS` у цьому чи раніших ходах; після `propose_changes` назви в лапках —
+    `_quotes_shown`."""
     try:
         parsed = json.loads(body)
     except ValueError:
@@ -1586,13 +1700,16 @@ def _print_json(body: bytes, used: set[str]) -> None:
         kinds = {str(item.get("kind")) for item in parsed["items"] if isinstance(item, dict)}
         _print_items(
             parsed["items"],
-            model_text_hidden=bool(kinds & {"card", "choice", "document"}) or bool(used & (FILE_TOOLS | PLANS_TOOLS)),
+            turn_id,
+            model_text_hidden=bool(kinds & {"card", "choice", "document"})
+            or bool((used | talk_tools) & (FILE_TOOLS | PLANS_TOOLS)),
             quotes_masked="propose_changes" in used,
+            model_spoke=model_spoke,
         )
         print(f"live: {parsed.get('live')}")
     elif isinstance(parsed, dict) and "kind" in parsed:
         print("тіло: елемент")
-        _print_items([parsed], model_text_hidden=True)
+        _print_items([parsed], None, model_text_hidden=True)
     else:
         print("тіло:")
         print(json.dumps(parsed, ensure_ascii=False))
