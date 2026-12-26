@@ -47,7 +47,11 @@ TOOL_RESULT_CHARS = 20_000
 def run(ctx: Ctx, said: str, record: dict[str, Any], file: tuple[str, str] | None = None) -> dict[str, Any]:
     """Хід моделі на фразу `said`; у `record` ходу дописує `contents`, `calls` (секунди й токени кожного виклику
     моделі, назви викликаних у ньому інструментів) і `tools`. `file` — `(gs_uri, mime)` фото ходу внесення: модель
-    бачить його частиною `gs://`, а в збережених `contents` лишається лише текст `said` (3.2, картка 19)."""
+    бачить його частиною `gs://`, а в збережених `contents` лишається лише текст `said` (3.2, картка 19).
+
+    Відповідь моделі без частин чи без тексту, коли хід уже має елементи (`ctx.items` — питання Згоди, картка), —
+    хід закінчується ними з тим самим `live`, без `ModelFailed`; без елементів — `ModelFailed` (картка 36з;
+    architecture «Хто що каже мамі», 4.9 п. 4 «Модель не відповіла»)."""
     system = instruction.build(ctx)
     contents = history.history(ctx.account, ctx.talk)
     said = "".join(f"[{note}]\n" for note in take_notes(ctx.account, ctx.talk)) + said
@@ -59,6 +63,10 @@ def run(ctx: Ctx, said: str, record: dict[str, Any], file: tuple[str, str] | Non
         model = response.candidates[0].content if response.candidates else None
         parts = (model.parts or []) if model else []
         if model is None or not parts:
+            # хід уже дав елементи (питання Згоди, картку) — закінчується ними: питання вже живе, і мама має його
+            # бачити (картка 36з; architecture «Хто що каже мамі», 4.9 п. 4); без елементів — «Не вдалося…»
+            if ctx.items:
+                return {"items": list(ctx.items), "live": live}
             raise ModelFailed("порожня відповідь")
         contents.append(model)
         record["contents"].append(history.entry(model))
