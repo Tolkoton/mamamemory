@@ -80,6 +80,11 @@ docs/facts.md П7 (GET видаленої задачі — 200 з `deleted: true
 увійди знову.»), 3.2 (рядок `task_move`: `result` — посилання там, куди, у списку задач — голий id, `gone`,
 `completed` чи `list_gone`), 9.2 П20 (`docs/facts.md`: той самий id; повтор і список, якого вже немає, — 404);
 docs/essence.md — уроки 20–22; знімок і слово власника 2026-12-26 (docs/answers.md).
+
+Крок, який бачив екран (картка 36и): docs/architecture.md — 2.6, 3.2 (таблиця станів: «Так» — `writing` лише коли
+`cursor` у транзакції дорівнює `step`), 4.2 «Де тримається згода», 4.9 п. 1, 9.1 ризик 23; docs/essence.md — урок 14;
+«підтвердити видалення кожне, це точно» [власник, 2026-11-15]. `apply(…, step)`: інший `cursor` — `Moved`, нічого не
+взято; `step_summary` — підсумок кроку, який показала б загублена відповідь.
 """
 
 import time
@@ -115,17 +120,17 @@ from mamamemory.gate.questions import (
     TASK_UPDATE,
     WRITE_ADD_OPS,
     WRITING,
+    Moved,
     close_talk,
     effective,
     item,
     list_key,
     list_line,
+    live_item,
     material,
     op_fragment,
     remind,
     shown_text,
-    step_actions,
-    step_text,
 )
 from mamamemory.plans import read, write
 from mamamemory.store.account import Account
@@ -151,23 +156,31 @@ LIST_GONE_RESULT = "list_gone"
 """`result` рядка `task_move`, коли списку, куди, вже немає (картка 36ж; 3.2): «Вже немає «<назва списку>».»."""
 
 
-def apply(account: Account, question_id: str, note: str) -> tuple[dict[str, Any], str | None]:
+def apply(
+    account: Account, question_id: str, note: str, step: int | None = None
+) -> tuple[dict[str, Any], str | None]:
     """«Так» на питання `questions/{question_id}`: (елемент питання в новому стані, текст підсумку чи None).
     Питання про папку — елемент `state=done` без тексту, як картка 16. Питання з додаванням у календар і задачі —
     `done` (чи `shown` з рядками без `result`, коли частина не записалась) і підсумок з перечитаного; на питання вже
     `done` чи `writing` — той самий підсумок без запису. Після запису в `talks/{talk}.notes` іде `note`
-    (`NOTE_SAID_YES` чи `NOTE_PRESSED`) з підсумком. 401 Google на записі — `SignInAgain("записати")`."""
+    (`NOTE_SAID_YES` чи `NOTE_PRESSED`) з підсумком. 401 Google на записі — `SignInAgain("записати")`. `step` —
+    крок, який бачив екран (картка 36и): у транзакції `cursor` інший — нічого не взято, `Moved`."""
     path = f"{QUESTIONS}/{question_id}"
     now = datetime.now(UTC)
     took: list[bool] = []
     again: list[bool] = []
     unknown: list[str] = []
+    moved: list[bool] = []
 
     def take(current: dict[str, Any] | None) -> dict[str, Any] | None:
         took.clear()
         again.clear()
         unknown.clear()
+        moved.clear()
         if current is None or effective(current, now) != SHOWN:
+            return None
+        if step is not None and step != int(current.get("cursor") or 0):
+            moved.append(True)
             return None
         unknown.extend(str(op.get("op")) for op in _ops(current) if op.get("op") not in KNOWN_OPS)
         if unknown:
@@ -178,6 +191,8 @@ def apply(account: Account, question_id: str, note: str) -> tuple[dict[str, Any]
         return {**current, "state": WRITING, "writing_at": now.isoformat()}
 
     taken = account.change(path, take)
+    if moved:
+        raise Moved(question_id)
     if unknown:
         raise ValueError(f"невідомий рядок питання: {unknown[0]!r}")
     if not took or taken is None:
@@ -321,11 +336,9 @@ def _plans(
         action = SIGN_IN_CHANGE if signed_out_on_change else SIGN_IN_WRITE
         raise errors.SignInAgain(action) from signed_out
     if advanced:
-        said = f"{text}\n{step_text(finished)}"
-        return item(question_id, "live", said, step_actions(finished)), None
+        return live_item(question_id, finished, text), None
     if left:
-        shown = item(question_id, "live", step_text(finished), step_actions(finished))
-        return shown, text
+        return live_item(question_id, finished), text
     return summary(finished, question_id), text
 
 
@@ -953,6 +966,14 @@ def place(account: Account, talk: str, material_id: str, note: str) -> str | Non
 
 def summary(question: dict[str, Any], question_id: str) -> dict[str, Any]:
     """Елемент питання в його нинішньому стані, без дій: текст поточного кроку; пропозиція `expired` — з рядком
-    «Не записано.» під ним (`shown_text`, картка 26)."""
+    «Не записано.» під ним (`shown_text`, картка 26); `step` — `cursor` (картка 36и)."""
     state = str(question.get("state") or "")
-    return item(question_id, DONE if state in (WRITING, DONE) else state, shown_text(question, state), [])
+    shown_state = DONE if state in (WRITING, DONE) else state
+    step = int(question.get("cursor") or 0)
+    return item(question_id, shown_state, shown_text(question, state), [], step=step)
+
+
+def step_summary(account: Account, question: dict[str, Any], step: int) -> str:
+    """Підсумок кроку `step` питання з перечитаного (`_summary_text`), як у відповіді, що записала цей крок, — для
+    натиску чи слова з кроком, який уже позаду (картка 36и; 3.2, 4.9 п. 1)."""
+    return _summary_text(account, _at_step(question, step), failed=False)

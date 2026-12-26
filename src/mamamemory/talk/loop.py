@@ -207,10 +207,18 @@ def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str | None
     return {"shown_to_user": text}, str(shown["id"])
 
 
-def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: int) -> dict[str, Any]:
+def say(
+    account: Account,
+    talk: str,
+    turn: str,
+    text: str,
+    call_s: int,
+    turn_s: int,
+    shown: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Хід `say`: `turn.say` — пояс календаря, якщо розмова його ще не знає, тоді Згода, тоді, якщо фраза не її,
     модель; пояс — `talks/{talk}.zone`, якщо є, інакше `clock.DEFAULT_ZONE`; `call_s` і `turn_s` — дедлайни виклику
-    моделі й ходу від Сервера."""
+    моделі й ходу від Сервера; `shown` — останнє живе питання на екрані `{question, step}` (картка 36и)."""
     turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
     deadline = time.monotonic() + turn_s
 
@@ -227,17 +235,26 @@ def say(account: Account, talk: str, turn: str, text: str, call_s: int, turn_s: 
         )
         return run(ctx, text, record)
 
-    return turn_say(account, talk, turn, text, work, deadline=deadline)
+    return turn_say(account, talk, turn, text, work, deadline=deadline, shown=shown)
 
 
-def press(account: Account, talk: str, turn: str, item: str, action: str, call_s: int, turn_s: int) -> dict[str, Any]:
+def press(
+    account: Account,
+    talk: str,
+    turn: str,
+    item: str,
+    action: str,
+    call_s: int,
+    turn_s: int,
+    step: int | None = None,
+) -> dict[str, Any]:
     """Хід `press`: натиск «вибрати» на рядку однакових подій чи задач (`events:ІД` / `tasks:ІД`, картка 26а) —
     `turn.pick`, що кличе модель, як `say`, з текстом застосунку «Вибрано: …»; кнопка меню `menu:…` (картка 32) —
     `turn.menu`, що кличе модель так само лише на вибір дії; решта натисків (і ✓ ✗ у рядку задачі, картка 28б) —
-    `turn.press`, без моделі, з тим самим дедлайном ходу."""
+    `turn.press`, без моделі, з тим самим дедлайном ходу; `step` — крок намальованого питання (картка 36и)."""
     deadline = time.monotonic() + turn_s
     if not turn_pick_row(item) and not turn_menu_row(item):
-        return turn_press(account, talk, turn, item, action, deadline=deadline)
+        return turn_press(account, talk, turn, item, action, deadline=deadline, step=step)
     turn_deadline = datetime.now(UTC) + timedelta(seconds=turn_s)
 
     def model(record: dict[str, Any], said: str) -> dict[str, Any]:

@@ -6,7 +6,9 @@
 оригінал файла — `GET /api/files/{id}` і чинний стан елемента — `GET /api/card` (картка 20: 2.11 «Запити», 4.7
 кроки 2–3, «Хід і відповідь»; docs/essence.md — E-59, E-60); `GET /api/card?id=sign_out` — питання вікна «Вийти»
 з адресою з cookie (картка 10: 2.12, J-4 S5); звук частини тексту — `POST /api/speak` (картка 29: 2.10, 2.11);
-текст запису голосу — `POST /api/hear` (картка 30: 2.10, 2.11; основа — `_transcribe`, `_body_up_to`).
+текст запису голосу — `POST /api/hear` (картка 30: 2.10, 2.11; основа — `_transcribe`, `_body_up_to`). Крок
+натиснутого питання `step` і останнє живе питання на екрані `shown` (картка 36и: 2.11 «Запити», 4.2 кроки 2 і 5, 4.9
+п. 1, 9.1 ризик 23).
 
 Джерело: docs/architecture.md — 2.11 «Сервер» («Запити»), 2.3 «Вхід — `signin`», 3.1 (`private/sign_out`, абзац
 «Cookie»), 4.1 (кроки 1–2, 4), «Спільні домовленості» («Журнал»), 9.1 ризик 21; docs/essence.md — E-01…E-06,
@@ -155,14 +157,17 @@ def open_talk(request: Request) -> Response:
 async def say(request: Request) -> Response:
     """Хід `say` для акаунта сесії: тіло `{talk, turn, text}` → `{items, live}`; інший хід цієї розмови ще йде —
     409 і `{"busy": true}`; id не той, тіло не JSON-об'єкт чи порожній текст — 400 без тіла. Дедлайни виклику
-    моделі й ходу — з `Deadlines` застосунку (картка 13)."""
+    моделі й ходу — з `Deadlines` застосунку (картка 13). `shown` — останнє живе питання на екрані (картка 36и;
+    2.11 «Запити»): немає чи `null` — як досі; `{question: рядок чи null, step: ціле ≥ 0 чи null}` — до Згоди;
+    інший вид — 400 `BadBody`."""
     claims: session.SessionClaims = request.state.session
     try:
         body = await request.json()
     except ValueError:
         body = None
     text = body.get("text") if isinstance(body, dict) else None
-    if not isinstance(body, dict) or not isinstance(text, str) or not text.strip():
+    shown_ok, shown = _shown(body.get("shown")) if isinstance(body, dict) else (False, None)
+    if not isinstance(body, dict) or not isinstance(text, str) or not text.strip() or not shown_ok:
         log.event("error", kind="BadBody", path=request.url.path, status=400)
         return Response(status_code=400)
     deadlines = request.app.state.deadlines
@@ -175,6 +180,7 @@ async def say(request: Request) -> Response:
             text,
             deadlines.call_s,
             deadlines.turn_s,
+            shown,
         )
     except turn.BadId as bad:
         log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
@@ -189,13 +195,16 @@ async def press(request: Request) -> Response:
     """Хід `press` для акаунта сесії: тіло `{talk, turn, item, action}` → `{items, live}`; інший хід цієї розмови
     ще йде — 409 і `{"busy": true}`; id не той, тіло не JSON-об'єкт чи дії Згода ще не приймає — 400 без тіла;
     такого питання в цій розмові немає — 404 без тіла (картка 16). Натиск «вибрати» на рядку однакових подій чи
-    задач кличе модель з дедлайнами `Deadlines` застосунку (картка 26а, `loop.press`)."""
+    задач кличе модель з дедлайнами `Deadlines` застосунку (картка 26а, `loop.press`). `step` — крок натиснутого
+    питання (картка 36и; 2.11 «Запити»): немає чи `null` — як досі; ціле ≥ 0 (не bool) — до Згоди; інший вид — 400
+    `BadBody`."""
     claims: session.SessionClaims = request.state.session
     try:
         body = await request.json()
     except ValueError:
         body = None
-    if not isinstance(body, dict):
+    step_ok, step = _step(body.get("step")) if isinstance(body, dict) else (False, None)
+    if not isinstance(body, dict) or not step_ok:
         log.event("error", kind="BadBody", path=request.url.path, status=400)
         return Response(status_code=400)
     deadlines = request.app.state.deadlines
@@ -209,6 +218,7 @@ async def press(request: Request) -> Response:
             str(body.get("action") or ""),
             deadlines.call_s,
             deadlines.turn_s,
+            step,
         )
     except turn.BadId as bad:
         log.event("error", kind="BadId", path=request.url.path, status=400, field=str(bad))
@@ -222,6 +232,30 @@ async def press(request: Request) -> Response:
         log.event("error", kind="NotHere", path=request.url.path, status=404)
         return Response(status_code=404)
     return JSONResponse(answer)
+
+
+def _step(value: Any) -> tuple[bool, int | None]:
+    """`step` з тіла (картка 36и): (чи прийнято, крок). `None` — (True, None); ціле ≥ 0, не bool — (True, крок);
+    інше — (False, None)."""
+    if value is None:
+        return True, None
+    if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+        return True, value
+    return False, None
+
+
+def _shown(value: Any) -> tuple[bool, dict[str, Any] | None]:
+    """`shown` з тіла (картка 36и): (чи прийнято, `{question, step}`). `None` — (True, None); об'єкт лише з ключами
+    `question` (рядок чи `null`) і `step` (`_step`) — (True, він); інше — (False, None)."""
+    if value is None:
+        return True, None
+    if not isinstance(value, dict) or not set(value) <= {"question", "step"}:
+        return False, None
+    question = value.get("question")
+    step_ok, step = _step(value.get("step"))
+    if not step_ok or not (question is None or isinstance(question, str)):
+        return False, None
+    return True, {"question": question, "step": step}
 
 
 @router.post("/api/file")

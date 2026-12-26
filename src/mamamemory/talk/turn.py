@@ -211,10 +211,13 @@ def waiting_text(n: int) -> str:
     return texts.WAITING_MANY.text.format(n=n)
 
 
-def press(account: Account, talk: str, turn: str, item: str, action: str, *, deadline: float) -> dict[str, Any]:
+def press(
+    account: Account, talk: str, turn: str, item: str, action: str, *, deadline: float, step: int | None = None
+) -> dict[str, Any]:
     """Хід `press` (`{talk, turn, item, action}`, картка 16): натиск кнопки питання — до Згоди
     (`gate/consent.py`), без моделі; ✓ ✗ у рядку задачі — `_mark` (картка 28б); повтор з тим самим id ходу —
-    збережена відповідь. `deadline` — момент `time.monotonic()`, дедлайн ходу (читання Google на ✓ ✗)."""
+    збережена відповідь. `deadline` — момент `time.monotonic()`, дедлайн ходу (читання Google на ✓ ✗). `step` —
+    крок намальованого питання (картка 36и) — лише до `consent.press`."""
     if item.startswith(listing.DOCUMENT_ROW):
         return _show(account, talk, turn, item.removeprefix(listing.DOCUMENT_ROW), action)
     if action in MARKS:
@@ -223,7 +226,7 @@ def press(account: Account, talk: str, turn: str, item: str, action: str, *, dea
     check_id(action, "action")
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
-        return consent.press(account, talk, item, action, turn)
+        return consent.press(account, talk, item, action, turn, step)
 
     return run_turn(account, talk, turn, "press", work)
 
@@ -497,8 +500,7 @@ def card(account: Account, item_id: str, talk: str | None, deadline: datetime) -
     if question is None:
         return None
     if questions.effective(question, datetime.now(UTC)) == questions.SHOWN:
-        actions = questions.step_actions(question)
-        return questions.item(item_id, "live", questions.step_text(question), actions)
+        return questions.live_item(item_id, question)
     return apply.summary(question, item_id)
 
 
@@ -545,14 +547,24 @@ def _zone(account: Account, talk: str | None) -> str:
     return str((account.get(f"{TALKS}/{talk}") or {}).get("zone") or clock.DEFAULT_ZONE)
 
 
-def say(account: Account, talk: str, turn: str, text: str, model: Work, *, deadline: float) -> dict[str, Any]:
+def say(
+    account: Account,
+    talk: str,
+    turn: str,
+    text: str,
+    model: Work,
+    *,
+    deadline: float,
+    shown: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Хід `say` (картки 13, 17, 23): розмова ще не знає поясу — спершу `_learn_zone`; тоді Згода (`consent.said`) —
     точне слово згоди, відмови чи перепитування під живим питанням цієї розмови стає ходом Згоди без моделі; інакше
-    (живе питання тоді `replaced`) — `model`. `deadline` — момент `time.monotonic()`, дедлайн ходу."""
+    (живе питання тоді `replaced`) — `model`. `deadline` — момент `time.monotonic()`, дедлайн ходу. `shown` —
+    останнє живе питання на екрані `{question, step}` (картка 36и) — до `consent.said`."""
 
     def work(record: dict[str, Any]) -> dict[str, Any]:
         _learn_zone(account, talk, deadline)
-        answered = consent.said(account, talk, text, turn)
+        answered = consent.said(account, talk, text, turn, shown)
         if answered is not None:
             return answered
         return model(record)

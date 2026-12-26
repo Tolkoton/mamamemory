@@ -676,7 +676,9 @@ def _open(args: argparse.Namespace) -> int:
 def _say(args: argparse.Namespace) -> int:
     """Хід `say` для акаунта власника в dev-базі — та сама функція, що в `POST /api/say`, з дедлайнами Сервера:
     id розмови й ходу, кроки з викликами інструментів, секунди, токени і кожен елемент; повтор того самого ходу —
-    «зі збереженої, моделі не кликали». Рядок журналу — без id акаунта."""
+    «зі збереженої, моделі не кликали». Рядок журналу — без id акаунта. `--shown П` чи `none` і `--step N` — те, що
+    шле екран, який живого питання не дістав; без них — живе питання розмови і його крок (`_say_shown`, картка 36и),
+    рядок «показано: …»."""
     talk = args.talk or _new_id("say")
     turn_id = args.turn or _new_id("say")
     print(f"розмова: {talk}; хід: {turn_id}")
@@ -691,12 +693,14 @@ def _say(args: argparse.Namespace) -> int:
         if refused:
             print(f"відмова: слово згоди під живим питанням, {refused}, нічого не надіслано")
             return 1
+        shown, shown_line = _say_shown(account, talk, args.shown, args.step)
+        print(shown_line)
         limits = app.deadlines(config.load())
         started = datetime.now(UTC)
         captured = io.StringIO()
         try:
             with contextlib.redirect_stdout(captured):
-                answer = loop.say(account, talk, turn_id, phrase, limits.call_s, limits.turn_s)
+                answer = loop.say(account, talk, turn_id, phrase, limits.call_s, limits.turn_s, shown)
         finally:
             seconds = (datetime.now(UTC) - started).total_seconds()
             logged = _parse_log(captured.getvalue())
@@ -1105,7 +1109,7 @@ def _print_items(
         text = str(item.get("text", ""))
         item_id = str(item.get("id"))
         actions = ", ".join(str(action.get("label")) for action in item.get("actions") or []) or "—"
-        print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}")
+        print(f"елемент: id {item.get('id')}; kind {kind}; state {item.get('state')}; дії {actions}{_step_shown(item)}")
         model_text = (
             kind == "text" and not _app_item(item_id) and model_spoke and (turn_id is None or item_id == turn_id)
         )
@@ -1141,6 +1145,15 @@ def _print_items(
         for row in rows:
             row_actions = ", ".join(str(action.get("label")) for action in row.get("actions") or []) or "—"
             print(f"  рядок: id {row.get('id')}; дії {row_actions}; {_row_shown(row, kind)}")
+
+
+def _step_shown(item: Mapping[str, Any]) -> str:
+    """Крок елемента питання для рядка `елемент:` (architecture «Вивід `mm`», картка 36и): «; крок N»; у `m:…` —
+    «; відбиток» без числа (його рахують з назви папки); без `step` — порожньо."""
+    step = item.get("step")
+    if not isinstance(step, int) or isinstance(step, bool):
+        return ""
+    return "; відбиток" if str(item.get("id")).startswith(questions.MATERIAL) else f"; крок {step}"
 
 
 def _not_found(text: str) -> bool:
@@ -1241,17 +1254,21 @@ def _press(args: argparse.Namespace) -> int:
     """Хід `press` для акаунта власника в dev-базі — та сама функція, що в `POST /api/press`. `yes` — лише коли
     кожен рядок питання (назва в `steps[].ops[]`) починається міткою запуску, інакше відмова (код 1, нічого не
     надіслано). Друкує, скільки хвилин минуло від `shown_at` (картка 17), елементи відповіді, `live`, секунди й
-    рядок журналу (без id акаунта)."""
+    рядок журналу (без id акаунта). `--step N` — крок, який шле екран зі старим кроком; без нього — нинішній
+    (`_press_step`, картка 36и); «крок N» чи «відбиток» — у першому рядку."""
     talk = args.talk or _new_id("press")
     turn_id = args.turn or _new_id("press")
-    print(f"розмова: {talk}; хід: {turn_id}; питання: {args.item}; дія: {args.action}")
+    first = f"розмова: {talk}; хід: {turn_id}; питання: {args.item}; дія: {args.action}"
     try:
         found = dev_account(args.profile)
         if isinstance(found, str):
+            print(first)
             print(f"відмова: {found}")
             return 1
         account = Account(found[0])
         question = account.get(f"{questions.QUESTIONS}/{args.item}") if turn.ID.fullmatch(args.item) else None
+        step, step_line = _press_step(account, args.item, question, args.step)
+        print(first + step_line)
         if args.action == "yes":
             refused = _press_refused(account, args.item)
             if refused:
@@ -1264,7 +1281,9 @@ def _press(args: argparse.Namespace) -> int:
         captured = io.StringIO()
         try:
             with contextlib.redirect_stdout(captured):
-                answer = loop.press(account, talk, turn_id, args.item, args.action, limits.call_s, limits.turn_s)
+                answer = loop.press(
+                    account, talk, turn_id, args.item, args.action, limits.call_s, limits.turn_s, step
+                )
         finally:
             seconds = (datetime.now(UTC) - started).total_seconds()
             logged = _parse_log(captured.getvalue())
@@ -1329,6 +1348,57 @@ def _press(args: argparse.Namespace) -> int:
     if not picked:
         _print_log(logged)
     return 0
+
+
+def _press_step(
+    account: Account, item: str, question: Mapping[str, Any] | None, given: int | None
+) -> tuple[int | None, str]:
+    """Крок, який шле `mm press` (картка 36и; architecture 2.6 «Справжній запуск», «Вивід `mm`»), і хвіст першого
+    рядка: `--step N` — він («; крок N»); без нього — `cursor` питання, як екран, що дістав кожну відповідь, а для
+    `m:…` — відбиток (`questions.material_step`, «; відбиток» без числа); рядки й `d:…` — без кроку."""
+    if given is not None:
+        return given, f"; крок {given}"
+    if item.startswith(questions.MATERIAL):
+        found = questions.material(account, item.removeprefix(questions.MATERIAL))
+        if found is None or found.state != questions.PENDING:
+            return None, ""
+        return questions.material_step(found), "; відбиток"
+    if question is None:
+        return None, ""
+    cursor = int(question.get("cursor") or 0)
+    return cursor, f"; крок {cursor}"
+
+
+def _say_shown(account: Account, talk: str, given: str | None, step: int | None) -> tuple[dict[str, Any] | None, str]:
+    """`shown`, який шле `mm say` (картка 36и), і рядок «показано: …»: `--shown none` — `{question: null, step:
+    --step чи null}` (екран живого питання не показав); `--shown П` — П і `--step`, а без нього — нинішній крок П
+    (`cursor`; для `m:…` — відбиток); без `--shown` — живе питання розмови (`talks/{talk}.live`) і так само його крок,
+    як екран, що дістав кожну відповідь; живого питання немає — без `shown`, як досі."""
+    if given == "none":
+        return {"question": None, "step": step}, f"показано: none, крок {'null' if step is None else step}"
+    named = given
+    if named is None and turn.ID.fullmatch(talk):
+        live = (account.get(f"{turn.TALKS}/{talk}") or {}).get("live")
+        named = live if isinstance(live, str) and live else None
+    if named is None:
+        return None, "показано: — (без shown)"
+    if step is not None:
+        return {"question": named, "step": step}, f"показано: {named}, крок {step}"
+    seen, tail = _press_step(account, named, _question_of(account, named), None)
+    shown_tail = tail.removeprefix("; ") if tail else "крок null"
+    return {"question": named, "step": seen}, f"показано: {named}, {shown_tail}"
+
+
+def _step_arg(value: str) -> int:
+    """`--step N`: ціле ≥ 0 (картка 36и)."""
+    step = int(value)
+    if step < 0:
+        raise argparse.ArgumentTypeError("крок — ціле ≥ 0")
+    return step
+
+
+def _question_of(account: Account, item: str) -> Mapping[str, Any] | None:
+    return account.get(f"{questions.QUESTIONS}/{item}") if turn.ID.fullmatch(item) else None
 
 
 AUDIO_TYPES = {".ogg": "audio/ogg", ".webm": "audio/webm"}
@@ -2011,6 +2081,18 @@ def main() -> None:
     )
     say_command.add_argument("--talk", metavar="Т", help="id розмови; без нього — нова розмова")
     say_command.add_argument("--turn", metavar="Т1", help="id ходу; без нього — новий випадковий")
+    say_command.add_argument(
+        "--shown",
+        metavar="П",
+        help="останнє живе питання на екрані (id чи m:…), none — екран живого питання не показав; без нього — живе "
+        "питання розмови",
+    )
+    say_command.add_argument(
+        "--step",
+        type=_step_arg,
+        metavar="N",
+        help="крок питання, який бачив екран; без нього — нинішній крок (для m:… — відбиток)",
+    )
     say_command.set_defaults(run=_say)
     press_command = commands.add_parser(
         "press",
@@ -2034,6 +2116,12 @@ def main() -> None:
         help="id розмови, у якій показано питання; без нього — нова розмова (питання m:… до розмови не прив'язане)",
     )
     press_command.add_argument("--turn", metavar="ХІД", help="id ходу; без нього — новий випадковий")
+    press_command.add_argument(
+        "--step",
+        type=_step_arg,
+        metavar="N",
+        help="крок намальованого питання, як шле екран; без нього — нинішній крок (для m:… — відбиток)",
+    )
     press_command.set_defaults(run=_press)
     file_command = commands.add_parser(
         "file",

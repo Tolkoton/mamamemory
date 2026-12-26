@@ -69,10 +69,16 @@ docs/essence.md — урок 21; знімок і слово власника 202
 питання (не `m:`) — `propose` (і `folder_create` у `talk/loop.py`) питання не будує й попереднього не гасить
 (`asked_in_turn`, `ONE_PER_TURN`).
 
+Крок, який бачив екран (картка 36и): docs/architecture.md — 2.6 («лише на тому кроці й під тим питанням, які бачив
+екран»), «Хід і відповідь» (`step` елемента: `cursor` питання; у живого `m:…` — відбиток тексту питання, `zlib.crc32`),
+3.2 (таблиця станів; абзац «Питання про папку для внесеного»), 4.9 п. 1, 9.1 ризик 23; docs/essence.md — урок 14.
+`item(…, step)`, `live_item` (живе питання на нинішньому кроці, текст — після `said`), `material_step`, `Moved`.
+
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
 
 import secrets
+import zlib
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
@@ -131,6 +137,11 @@ class NoWayOut(ValueError):
     """Питання без дії «Ні» не будується (2.6)."""
 
 
+class Moved(LookupError):
+    """Натиск чи слово несе крок (`step`), а `cursor` питання в транзакції вже інший (картка 36и; 3.2): нічого не
+    записано й не пропущено."""
+
+
 def build(
     account: Account,
     talk: str,
@@ -172,12 +183,32 @@ def build(
 
     account.change(f"{TALKS}/{talk}", live)
     text = str(steps[0]["text"])
-    return item(question_id, "live", text, [dict(action) for action in actions])
+    return item(question_id, "live", text, [dict(action) for action in actions], step=0)
 
 
-def item(question_id: str, state: str, text: str, actions: list[dict[str, Any]]) -> dict[str, Any]:
-    """Елемент питання у відповіді ходу (форма «Хід і відповідь»)."""
-    return {"id": question_id, "kind": "question", "state": state, "text": text, "actions": actions, "speech": text}
+def item(
+    question_id: str, state: str, text: str, actions: list[dict[str, Any]], step: int | None = None
+) -> dict[str, Any]:
+    """Елемент питання у відповіді ходу (форма «Хід і відповідь»); `step` — крок, який показує елемент (`cursor`
+    питання; у живого `m:…` — відбиток тексту, `material_step`), ключ лише коли дано (картка 36и)."""
+    shown: dict[str, Any] = {
+        "id": question_id,
+        "kind": "question",
+        "state": state,
+        "text": text,
+        "actions": actions,
+        "speech": text,
+    }
+    if step is not None:
+        shown["step"] = step
+    return shown
+
+
+def live_item(question_id: str, question: dict[str, Any], said: str | None = None) -> dict[str, Any]:
+    """Живе питання на нинішньому кроці (картка 36и): текст кроку (`step_text`) — після `said` і нового рядка, коли
+    `said` є (підсумок попереднього кроку); «Так» і «Ні» кроку (`step_actions`); `step` — `cursor`."""
+    text = step_text(question) if said is None else f"{said}\n{step_text(question)}"
+    return item(question_id, "live", text, step_actions(question), step=int(question.get("cursor") or 0))
 
 
 def material(account: Account, material_id: str) -> Material | None:
@@ -196,14 +227,20 @@ def material_text(found: Material) -> str:
     return texts.FOLDER_CREATE.text.format(name=found.pending_case or "")
 
 
+def material_step(found: Material) -> int:
+    """Відбиток тексту питання матеріалу (`zlib.crc32` від `material_text`; «Хід і відповідь», картка 36и): назва
+    папки може змінитися під тим самим id `m:…`."""
+    return zlib.crc32(material_text(found).encode("utf-8"))
+
+
 def material_item(found: Material) -> dict[str, Any]:
-    """Елемент `m:{id}`: `pending` з `asked=create` — «Так» і «Ні», з `asked=which` — «Не треба»; матеріал не
-    `pending` — `state=done` без дій."""
+    """Елемент `m:{id}`: `pending` з `asked=create` — «Так» і «Ні», з `asked=which` — «Не треба», і відбиток тексту
+    (`step`, `material_step`); матеріал не `pending` — `state=done` без дій."""
     question_id = MATERIAL + found.material_id
     if found.state != PENDING:
         return item(question_id, DONE, material_text(found), [])
     actions = [dict(SKIP)] if found.asked == WHICH else [dict(action) for action in ACTIONS]
-    return item(question_id, "live", material_text(found), actions)
+    return item(question_id, "live", material_text(found), actions, step=material_step(found))
 
 
 def ask_material(account: Account, talk: str, material_id: str) -> dict[str, Any] | None:
