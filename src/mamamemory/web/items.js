@@ -78,6 +78,8 @@ export function drawItem(item, onAction) {
   node.dataset.id = item.id;
   node.dataset.kind = item.kind;
   node.dataset.state = item.state;
+  // крок питання, який бачив екран, — для натиску й ➤ (2.12, 4.2; картка 36і)
+  if (Number.isInteger(item.step)) node.dataset.step = String(item.step);
   if (item.kind === "card") {
     node.append(paragraph(item.text, "item-title"));
   } else if (item.kind === "notice") {

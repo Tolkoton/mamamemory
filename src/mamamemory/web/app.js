@@ -163,9 +163,11 @@ function watchQuestion(node) {
   }, QUESTION_MS);
 }
 
-/** Елемент → вузол через `drawItem` з натиском `press`; живий елемент позначено; поки йде запит — кнопки сірі. */
+/** Елемент → вузол через `drawItem` з натиском `press`, який знає свій вузол (картка 36і); живий елемент позначено;
+ *  поки йде запит — кнопки сірі. */
 function draw(item, live) {
-  const node = drawItem(item, press);
+  // кличеться лише після натиску, коли `node` уже є
+  const node = drawItem(item, (it, row, action) => press(it, row, action, node));
   if (!node) return null;
   if (item.id === live) node.dataset.live = "true";
   if (waiting) hold(node);
@@ -322,8 +324,9 @@ function finish(thinking, nodes) {
 }
 
 /** Відповідь ходу на місці рядка з дієсловом: збій словами; `inPlace` — елемент, чий id уже на екрані, замінює
- *  його на місці. */
-function place(answer, mine, thinking, inPlace) {
+ *  його на місці: натиснутий вузол `pressed`, коли він ще на сторінці й id той самий, інакше перший вузол з цим id
+ *  (картка 36і). */
+function place(answer, mine, thinking, inPlace, pressed = null) {
   if (answer.offline) {
     markNotSent(mine);
     finish(thinking, [noticeNode(NO_INTERNET)]);
@@ -339,7 +342,9 @@ function place(answer, mine, thinking, inPlace) {
   }
   const rest = [];
   for (const node of drawAnswer(answer)) {
-    const shown = inPlace ? conversation.querySelector(`[data-id="${CSS.escape(node.dataset.id)}"]`) : null;
+    let shown = null;
+    if (inPlace && pressed && pressed.isConnected && pressed.dataset.id === node.dataset.id) shown = pressed;
+    else if (inPlace) shown = conversation.querySelector(`[data-id="${CSS.escape(node.dataset.id)}"]`);
     if (shown) shown.replaceWith(node);
     else rest.push(node);
   }
@@ -360,7 +365,9 @@ function greyMenus() {
 }
 
 /** ➤: фраза праворуч, поле порожніє, під нею «Думаю…»; відповідь стає на місце «Думаю…» і видна з початку; без
- *  інтернету фраза повертається на початок поля. */
+ *  інтернету фраза повертається на початок поля. У тілі ще `shown` — останнє живе питання на екрані й його крок
+ *  (`{question, step}`, без кроку — `step: null`; немає живого — обидва `null`), щоб сказане «так» чи «ні» стосувалося
+ *  лише того питання, яке вона бачить (2.12, 4.2; картка 36і). */
 async function sendDraft() {
   const text = draft.value.trim();
   if (waiting || text === "") return;
@@ -368,25 +375,33 @@ async function sendDraft() {
   const { mine, thinking } = mineWith(text, THINKING);
   draft.value = "";
   micSent();
+  const seen = liveQuestions(true).at(-1);
+  const shown = seen
+    ? { question: seen.dataset.id, step: seen.dataset.step === undefined ? null : Number(seen.dataset.step) }
+    : { question: null, step: null };
   begin();
-  const answer = await turnRequest("/api/say", JSON.stringify({ talk, turn: crypto.randomUUID(), text }), JSON_TYPE);
+  const body = { talk, turn: crypto.randomUUID(), text, shown };
+  const answer = await turnRequest("/api/say", JSON.stringify(body), JSON_TYPE);
   if (!answer) return;
   if (answer.offline) draft.value = draft.value ? `${text} ${draft.value}` : text;
   place(answer, mine, thinking, false);
 }
 
 /** Натиск кнопки (`onAction` для `drawItem`): кнопка стає її реплікою з `label`, під нею `verb`; `POST /api/press`
- *  з новим id ходу — `item` — id рядка, якщо натиснуто в рядку, інакше id елемента (`m:…` як прийшло). */
-async function press(item, row, action) {
+ *  з новим id ходу — `item` — id рядка, якщо натиснуто в рядку, інакше id елемента (`m:…` як прийшло); кнопка самого
+ *  елемента з цілим `item.step` — ще `step`, крок, який бачив екран. Відповідь стає на місце натиснутого вузла
+ *  `pressed` (2.12, 4.2; картка 36і). */
+async function press(item, row, action, pressed) {
   if (waiting) return;
   discardHeard();
   updateSend();
   const { mine, thinking } = mineWith(action.label, action.verb || "");
   begin();
   const body = { talk, turn: crypto.randomUUID(), item: row ? row.id : item.id, action: action.id };
+  if (!row && Number.isInteger(item.step)) body.step = item.step;
   const answer = await turnRequest("/api/press", JSON.stringify(body), JSON_TYPE);
   if (!answer) return;
-  place(answer, mine, thinking, true);
+  place(answer, mine, thinking, true, row ? null : pressed);
 }
 
 /** Хід з файлом (plus.js): її репліка `label` праворуч, під нею `verb`; `POST /api/file?talk=…&turn=id` з тілом —
