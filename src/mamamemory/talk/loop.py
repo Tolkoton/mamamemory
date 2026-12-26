@@ -164,15 +164,28 @@ def _ask(ctx: Ctx, question: dict[str, Any]) -> tuple[dict[str, Any], str | None
     показано. `{"material": id}` (нотатка чи перекладання в нову назву, картка 18а) — `ask_material`: елемент
     `m:{id}` з самого матеріалу, без документа `questions`, моделі — ще й id матеріалу; інакше (`folder_create`,
     картка 16) — `build` пише документ питання. Повертає й id живого питання — `live` відповіді ходу (None —
-    живим питання не стало)."""
+    живим питання не стало).
+
+    Одне питання на хід (картка 36є; architecture 2.6 «Одне питання на хід», 4.8 п. 3): у ході вже показано питання
+    (не `m:`, `questions.asked_in_turn`) — `folder_create` дає моделі `questions.ONE_PER_TURN`, нічого не прочитано й
+    не збережено; живе питання про папку для внесеного (`m:`) Згода ставить, гасячи показане, — тож елементи такого
+    питання в `ctx.items` стають `replaced` без кнопок, і у відповіді ходу немає питання, намальованого живим."""
     if "material" in question:
         material_id = str(question.get("material") or "")
         asked = questions.ask_material(ctx.account, ctx.talk, material_id)
         if asked is None:
             return {"error": "немає такого матеріалу"}, None
+        if asked.get("state") == "live":
+            for index, shown in enumerate(ctx.items):
+                if questions.asked_in_turn([shown]):
+                    ctx.items[index] = questions.item(
+                        str(shown["id"]), questions.REPLACED, str(shown.get("text") or ""), []
+                    )
         ctx.items.append(asked)
         live = str(asked["id"]) if asked.get("state") == "live" else None
         return {"shown_to_user": asked["text"], "material": material_id}, live
+    if questions.asked_in_turn(ctx.items):
+        return {"error": questions.ONE_PER_TURN}, None
     title = str(question.get("title") or "")
     text = texts.FOLDER_CREATE.text.format(name=title)
     step = {

@@ -51,10 +51,16 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 краще зробити просто пустий список, якщо можливо.» [власник, 2026-12-26].
 
 Видалити список (картка 36е): docs/architecture.md — 2.6 («Видалити список»: список за назвою, `find_list`; немає —
-«Не знайшов «…».»; список задач — помилка моделі без назви; окремий крок «Видалити список «…»? Задач у ньому: N.»,
-кілька — з лічбою; «Ні» — «Добре, «…» лишаю.»), 2.7 (`propose_changes`: `list_delete`), 3.2 (рядок `list_delete`),
+«Не знайшов «…».»; список задач — помилка моделі без назви; окремий крок «Видалити список «…»? Задач у ньому: N.»;
+«Ні» — «Добре, «…» лишаю.»), 2.7 (`propose_changes`: `list_delete`), 3.2 (рядок `list_delete`),
 4.4; docs/essence.md — E-36, E-38, уроки 20, 22; «Ну і функціонал витрати список не присутній.» [власник,
-2026-12-26]; «підтвердити видалення кожне, це точно» [власник, 2026-11-15].
+2026-12-26]; «підтвердити видалення кожне, це точно» [власник, 2026-11-15]. Лише саме (картка 36є; 2.6 «Видалити
+список», 4.9 п. 1, 9.1 ризик 23): `list_delete` і ще бодай один рядок пропозиції — помилка моделі «видалення списку —
+окремою пропозицією, лише цей один рядок»; тож видалення списку — завжди єдиний крок свого питання, без лічби.
+
+Одне питання на хід (картка 36є; architecture 2.6 «Одне питання на хід», 4.8 п. 3): у `ctx.items` ходу вже є живе
+питання (не `m:`) — `propose` (і `folder_create` у `talk/loop.py`) питання не будує й попереднього не гасить
+(`asked_in_turn`, `ONE_PER_TURN`).
 
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
@@ -342,7 +348,8 @@ TASK_DELETE = "task_delete"
 TASK_TO_EVENT = "task_to_event"
 LIST_DELETE = "list_delete"
 """Видалити список (картка 36е; architecture 2.6 «Видалити список», 3.2 рядок `list_delete`): `title` — назва точно з
-`lists`, без `id`; у рядку кроку `id` — id списку в Google, `title` і `was` — його назва з Google."""
+`lists`, без `id`; у рядку кроку `id` — id списку в Google, `title` і `was` — його назва з Google. Лише саме: єдиний
+рядок пропозиції й єдиний крок питання (картка 36є; 2.6, 4.9 п. 1)."""
 EVENT_OPS = (CALENDAR_UPDATE, CALENDAR_DELETE)
 TASK_OPS = (TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
 STEP_OPS = (CALENDAR_DELETE, TASK_DELETE, TASK_COMPLETE, LIST_DELETE)
@@ -369,6 +376,21 @@ SIGN_IN_CHANGE = "змінити"
 """Дія в «Щоб змінити, увійди знову.» (essence E-06; J-2 S13) — 401 на перечитуванні того, що змінюють."""
 NOTE_PROPOSED = "Нічого не записано: застосунок чекає «так» людини."
 """Примітка моделі після показу пропозиції — дослівно з `_propose` старого `lead.py`."""
+ONE_PER_TURN = "у цьому ході питання вже показано — решту людина скаже після відповіді на нього"
+"""Помилка моделі, коли в ході вже показано питання (architecture 2.6 «Одне питання на хід», картка 36є)."""
+LIST_DELETE_ALONE = f"{LIST_DELETE}: видалення списку — окремою пропозицією, лише цей один рядок"
+"""Помилка моделі на `list_delete` поруч з іншим рядком (architecture 2.6 «Видалити список», картка 36є)."""
+
+
+def asked_in_turn(items: Sequence[dict[str, Any]]) -> bool:
+    """У елементах ходу вже є питання в стані `live` з id не `m:` (architecture 2.6 «Одне питання на хід», 4.8 п. 3;
+    картка 36є): нова пропозиція й `folder_create` тоді питання не будують."""
+    return any(
+        item.get("kind") == "question"
+        and item.get("state") == "live"
+        and not str(item.get("id") or "").startswith(MATERIAL)
+        for item in items
+    )
 
 
 @dataclass(frozen=True)
@@ -437,7 +459,13 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
     календаря на час подій (`read.busy`) і відкритих задач (`existed`); зміни — перечитування кожного запису за id
     (назви лише з Google, урок 21); немає, скасовано чи без id — «Не знайшов «…».» перед першим питанням, а не
     знайдено нічого — елемент `text` без питання. Рядки — у поясі розмови (`ctx.zone`). 401 Google —
-    `SignInAgain("записати")` на читанні для додавань, `SignInAgain("змінити")` на перечитуванні змін."""
+    `SignInAgain("записати")` на читанні для додавань, `SignInAgain("змінити")` на перечитуванні змін.
+
+    Картка 36є (2.6 «Видалити список», «Одне питання на хід», 4.9 п. 1): у ході вже показано питання (не `m:`) —
+    `ONE_PER_TURN` до будь-якого читання; `list_delete` поруч з іншим рядком — `LIST_DELETE_ALONE`; тож видалення
+    списку — завжди єдиний крок свого питання. На помилку нічого не прочитано й не збережено."""
+    if asked_in_turn(ctx.items):
+        return {"error": ONE_PER_TURN}
     if not changes:
         return {"error": "порожня пропозиція: changes — щонайменше одна зміна"}
     tz = ZoneInfo(ctx.zone)
@@ -455,6 +483,8 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
             checked.append(found)
     if problems:
         return {"error": "; ".join(problems)}
+    if any(ask.op == LIST_DELETE for ask in asks) and len(changes) > 1:
+        return {"error": LIST_DELETE_ALONE}
     deadline = cards.monotonic_deadline(ctx.turn_deadline)
     events = [add for add in checked if add.op == CALENDAR_ADD]
     try:
@@ -754,13 +784,12 @@ def _change(one: _Found, now: datetime, zone: str) -> tuple[list[str], list[str]
 def _single_text(one: _Found, k: int, n: int, zone: str) -> str:
     """Питання кроку видалення чи «виконано»: один такий крок — «Видалити задачу «X»?», «Видалити подію «X»
     (<день тижня>, <ГГ:ХХ>)?», «Позначити «X» виконаною?»; кілька — з лічбою «(k з n)»; входження повторюваної
-    події — «лише цього разу (<день>, <ГГ:ХХ>)»; список (картка 36е) — «Видалити список «X»? Задач у ньому: N.»,
-    кілька — «Видалити список «X» (k з n)? Задач у ньому: N.»."""
+    події — «лише цього разу (<день>, <ГГ:ХХ>)»; список (картка 36е) — лише «Видалити список «X»? Задач у ньому:
+    N.», без лічби: видалення списку — єдиний крок свого питання (`propose`; 2.6 «Видалити список», 4.9 п. 1,
+    картка 36є)."""
     name = one.name
     if one.ask.op == LIST_DELETE:
-        if n == 1:
-            return texts.DELETE_LIST.text.format(list=name, count=one.count)
-        return texts.DELETE_LIST_COUNTED.text.format(list=name, k=k, n=n, count=one.count)
+        return texts.DELETE_LIST.text.format(list=name, count=one.count)
     if one.ask.op == TASK_COMPLETE:
         if n == 1:
             return texts.COMPLETE.text.format(title=name)

@@ -755,15 +755,56 @@ def _consent_refused(account: Account, talk: str, phrase: str) -> str | None:
     live = consent.live_question(account, talk)
     if live is None:
         return None
-    return _unlabeled(account.get(f"{questions.QUESTIONS}/{live}"))
+    question = account.get(f"{questions.QUESTIONS}/{live}")
+    return _unlabeled(question) or _list_refused(account, question)
 
 
 def _press_refused(account: Account, item: str) -> str | None:
-    """Причина відмови «yes» на питання `item`: `_unlabeled_material` для `m:…`, інакше `_unlabeled` (`mm press`,
-    `mm call POST /api/press` — картка 36г); None — кожен рядок з міткою."""
+    """Причина відмови «yes» на питання `item`: `_unlabeled_material` для `m:…`, інакше `_unlabeled` і
+    `_list_refused` (`mm press`, `mm call POST /api/press` — картки 36г, 36є); None — кожен рядок з міткою."""
     if item.startswith(questions.MATERIAL):
         return _unlabeled_material(account, item.removeprefix(questions.MATERIAL))
-    return _unlabeled(account.get(f"{questions.QUESTIONS}/{item}") if turn.ID.fullmatch(item) else None)
+    question = account.get(f"{questions.QUESTIONS}/{item}") if turn.ID.fullmatch(item) else None
+    return _unlabeled(question) or _list_refused(account, question)
+
+
+LIST_CHECK_DEADLINE_S = 30
+"""Дедлайн читання задач списку перед «Так» на його видалення (`_list_refused`, картка 36є)."""
+
+
+def _list_refused(account: Account, question: Mapping[str, Any] | None) -> str | None:
+    """Причина відмови «так» на видалення списку (architecture 2.13 «Запобіжник міток», картка 36є): питання ще може
+    записати (`questions.effective` — `shown`), а в поточному кроці рядок `list_delete` без `result` — задачі цього
+    списку читаються разом з виконаними й прихованими, як у `--clean` (`_clean_list` у `ops/probes.py`); бодай одна
+    без мітки — відмова числом. Читання не вдалося (`errors.Failure`) — списки перечитуються: цього id серед них
+    немає — не відмова (видаляти нічого, застосунок скаже «Вже немає «…».»), інакше — відмова з видом збою. Назв не
+    друкує; винятків назовні не пускає. None — не відмова."""
+    if question is None or questions.effective(dict(question), datetime.now(UTC)) != questions.SHOWN:
+        return None
+    steps = question.get("steps") or []
+    cursor = int(question.get("cursor") or 0)
+    ops = (steps[cursor].get("ops") or []) if 0 <= cursor < len(steps) else []
+    deadline = time.monotonic() + LIST_CHECK_DEADLINE_S
+    for op in ops:
+        if op.get("op") != questions.LIST_DELETE or op.get("result") is not None:
+            continue
+        list_id = str(op.get("id") or "")
+        try:
+            inside = plans_read.read_tasks(account, deadline, completed=True, list_id=list_id)
+        except errors.Failure as failure:
+            try:
+                lists = plans_read.read_lists(account, deadline)
+            except Exception as again:  # noqa: BLE001 — запобіжник відмовляє, а не падає
+                return f"задачі списку не прочитались ({type(failure).__name__}), списки теж ({type(again).__name__})"
+            if all(one.id != list_id for one in lists):
+                continue
+            return f"задачі списку не прочитались ({type(failure).__name__})"
+        except Exception as error:  # noqa: BLE001 — запобіжник відмовляє, а не падає
+            return f"задачі списку не прочитались ({type(error).__name__})"
+        unlabeled = sum(1 for task in inside if LABEL.match(task.title) is None)
+        if unlabeled:
+            return f"у списку задач без мітки запуску {unlabeled} з {len(inside)}"
+    return None
 
 
 LABEL = re.compile(r"mm[0-9a-f]{6}")
@@ -1052,7 +1093,10 @@ def _print_items(
     застосунку): після `FILE_TOOLS` чи `PLANS_TOOLS` (`model_text_hidden`) — лише довжиною, хоч би з чого він
     починався; у тексті питання і, після `propose_changes` (`quotes_masked`), у тексті моделі назви в лапках —
     `_quotes_shown`. Елемент застосунку «Не знайшов «…».» (`gate/questions.py`, id `{хід}-{виклик}`) — завжди
-    `_quotes_shown`; його розпізнає id, а не початок тексту (картка 36г)."""
+    `_quotes_shown`; його розпізнає id, а не початок тексту (картка 36г). Текст застосунку в ході, де модель не
+    говорила (`model_spoke` False: підсумок «так», «Добре, «…» лишаю.» на «Ні» кнопкою чи словом), — так само, як
+    текст питання, `_quotes_shown`: назва в лапках без мітки маскується (architecture «Вивід `mm`», 2.13, картка
+    36є)."""
     found_ids = re.compile(re.escape(turn_id) + r"-\d+") if turn_id else None
     for item in items:
         if not isinstance(item, dict):
@@ -1068,11 +1112,17 @@ def _print_items(
         not_found = (
             kind == "text" and found_ids is not None and found_ids.fullmatch(item_id) is not None and _not_found(text)
         )
+        app_text = kind == "text" and not model_spoke and not _app_item(item_id)
         if kind == "document":
             print(f"  текст: {_document_shown(text)}; file {item.get('file')}; mime {item.get('mime')}")
         elif model_text and (model_text_hidden or turn_id is None):
             print(f"  довжина тексту моделі: {len(text)}")
-        elif kind == "question" or not_found or (kind == "text" and quotes_masked and not _app_item(item_id)):
+        elif (
+            kind == "question"
+            or not_found
+            or app_text
+            or (kind == "text" and quotes_masked and not _app_item(item_id))
+        ):
             print(f"  текст: {_quotes_shown(text).replace(chr(10), ' / ')}")
         elif _named_list(str(item.get("id"))):
             print(f"  текст: {_list_title_shown(text)}")
