@@ -363,8 +363,8 @@ def _when(event: plans_read.Event, zone: str) -> str:
 
 
 def plans_probe(account: Account, mark: str, keep: bool) -> int:
-    """Проби П6, П7, П8 у календарі й задачах власника записами з міткою `mark`; без `keep` прибирає все своє
-    тією самою командою, і після збою теж; з `keep` лише створює подію, задачу й серію і друкує їхні id і час."""
+    """Проби П6, П7, П8, П19, П20 у календарі й задачах власника записами з міткою `mark`; без `keep` прибирає все
+    своє тією самою командою, і після збою теж; з `keep` лише створює подію, задачу й серію і друкує їхні id і час."""
     _listen()
     print(f"мітка: {mark}")
     zone = plans_read.read_zone(account, _deadline_s())
@@ -384,6 +384,7 @@ def plans_probe(account: Account, mark: str, keep: bool) -> int:
         _series_probe(account, mark, zone, sid, made)
         _task_probe(account, mark, tomorrow, made)
         _list_probe(account, mark, made)
+        _move_probe(account, mark, made)
         return 0
     except NotMine as refused:
         print(f"відмова: {refused}")
@@ -594,6 +595,127 @@ def _list_probe(account: Account, mark: str, made: dict[str, str]) -> None:
     made.pop("list", None)
 
 
+# П20 (картка 36ж): docs/architecture.md — 2.5 («Списки задач за назвою»: `move_task`), 3.2 (рядок `task_move`;
+# посилання `<id списку>.<id задачі>`), 9.2 П20, 2.13 («Запобіжник міток»: списки з міткою на початку назви, задачі
+# з міткою); документація Google Tasks `tasks.move`. Підзадача — сирим запитом з `parent` (як `_create_series`): у
+# продукті підзадач Згода не створює. Друкує лише коди, так/ні й секунди: ні id, ні назв.
+MOVE_LISTS = ("move_from", "move_to")
+"""Ключі `made` двох списків П20: прибираються останніми, як `list` (`_clean_made`)."""
+
+
+def _starts(mark: str) -> Callable[[str], bool]:
+    """Назва починається міткою `mark` (без огляду на регістр) — список з міткою (2.13)."""
+    return lambda title: title.lower().startswith(mark.lower())
+
+
+def _marked(mark: str) -> Callable[[str], bool]:
+    """У назві є мітка `mark` (без огляду на регістр) — задача з міткою (2.13)."""
+    return lambda title: mark.lower() in title.lower()
+
+
+def _create_subtask(account: Account, list_id: str, parent: str, title: str) -> str:
+    """Підзадача під `parent` у списку `list_id` — одним `POST lists/{id}/tasks?parent=…`; голий id чи ""."""
+    response = oauth.google_session(account).post(
+        plans_read.list_tasks(list_id),
+        params={"parent": parent},
+        json={"title": title},
+        timeout=config.load().call_timeout_s,
+    )
+    _STATUS.take()
+    answer = response.json() if response.status_code == 200 else {}
+    print(f"  POST підзадачі (parent): HTTP {response.status_code}; parent той самий — {answer.get('parent') == parent}")
+    return str(answer.get("id") or "")
+
+
+def _in_list(account: Account, list_id: str | None, bare: str) -> plans_read.Task | None:
+    """Відкрита задача з голим id `bare` серед `read_tasks` списку `list_id` (None — `@default`)."""
+    tasks = plans_read.read_tasks(account, _deadline_s(), list_id=list_id)
+    _STATUS.take()
+    return next((task for task in tasks if plans_read.split_ref(task.id)[1] == bare), None)
+
+
+def _moved(answer: write.Answer, bare: str) -> str:
+    """Код відповіді `move_task` і чи id у відповіді той самий."""
+    same = not isinstance(answer, write.Gone) and answer.get("id") == bare
+    return f"{_answer(answer)}; id той самий — {same}"
+
+
+def _sub_line(account: Account, list_id: str | None, sub: str, parent: str) -> str:
+    found = _in_list(account, list_id, sub)
+    return f"є — {found is not None}; і далі підзадача — {found is not None and found.parent == parent}"
+
+
+def _move_probe(account: Account, mark: str, made: dict[str, str]) -> None:
+    print("П20 перенесення між списками:")
+    lists = plans_read.read_lists(account, _deadline_s())
+    _STATUS.take()
+    default = next((one for one in lists if one.default), None)
+    if default is None:
+        print("  списку задач (@default) серед read_lists немає — далі не питаю")
+        return
+    ids: dict[str, str] = {}
+    for key, n in zip(MOVE_LISTS, (1, 2), strict=True):
+        created = write.create_list(account, f"{mark} проба перенос {n}")
+        ids[key] = "" if isinstance(created, write.Gone) else str(created.get("id") or "")
+        if ids[key]:
+            made[key] = ids[key]
+        print(f"  create_list {n}: {_answer(created)}")
+        if not ids[key]:
+            return
+        _mine(_title(created), mark)
+    source, target = ids["move_from"], ids["move_to"]
+    task = write.create_task(account, f"{mark} проба перенос", None, source)
+    bare = "" if isinstance(task, write.Gone) else str(task.get("id") or "")
+    print(f"  create_task у списку 1: {_answer(task)}")
+    if not bare:
+        return
+    made["move_task"] = plans_read.ref(source, bare)
+    sub = _create_subtask(account, source, bare, f"{mark} проба перенос підзадача")
+    if sub:
+        made["move_sub"] = plans_read.ref(source, sub)
+    old, new = plans_read.ref(source, bare), plans_read.ref(target, bare)
+    moved = write.move_task(account, old, target)
+    print(f"  move_task у список 2: {_moved(moved, bare)}")
+    if not isinstance(moved, write.Gone) and moved.get("id") == bare:
+        made["move_task"] = new
+    print(f"  read_task за посиланням у списку 2: {_code(plans_read.read_task(account, new, _deadline_s()))}")
+    left = plans_read.read_task(account, old, _deadline_s())
+    print(f"  read_task за старим посиланням (список 1): {_read(left, 'deleted', 'hidden', 'status')}")
+    seen = _seen_after(time.monotonic(), lambda: _in_list(account, target, bare) is not None)
+    print(f"  read_tasks списку 2 бачить задачу через {seen}")
+    if sub:
+        print(f"  підзадача в списку 2: {_sub_line(account, target, sub, bare)}")
+        print(f"  підзадача ще в списку 1 — {_in_list(account, source, sub) is not None}")
+        if _in_list(account, target, sub) is not None:
+            made["move_sub"] = plans_read.ref(target, sub)
+    print(f"  move_task удруге тим самим запитом: {_failed(lambda: write.move_task(account, old, target), 'id')}")
+    home = write.move_task(account, new, default.id)
+    print(f"  move_task у список задач (id з @default): {_moved(home, bare)}")
+    if not isinstance(home, write.Gone):
+        made["move_task"] = bare
+    print(f"  read_task за голим id через @default: {_code(plans_read.read_task(account, bare, _deadline_s()))}")
+    if sub:
+        print(f"  підзадача в списку задач: {_sub_line(account, None, sub, bare)}")
+        if _in_list(account, None, sub) is not None:
+            made["move_sub"] = sub
+    back = write.move_task(account, bare, target)
+    print(f"  move_task зі списку задач назад у список 2: {_moved(back, bare)}")
+    if not isinstance(back, write.Gone):
+        made["move_task"] = new
+    if sub:
+        print(f"  підзадача знову в списку 2: {_sub_line(account, target, sub, bare)}")
+        if _in_list(account, target, sub) is not None:
+            made["move_sub"] = plans_read.ref(target, sub)
+    removed = _clean_list(account, source, _starts(mark), _marked(mark))
+    _STATUS.take()
+    print(f"  список 1 видалено — {removed >= 0}; задач у ньому було {max(removed, 0)}")
+    if removed >= 0:
+        made.pop("move_from", None)
+        gone = _failed(lambda: write.move_task(account, new, source), "id")
+        print(f"  move_task у список, якого вже немає: {gone}")
+        print(f"  задача й далі в списку 2 — {_in_list(account, target, bare) is not None}")
+
+
 def _clean_list(account: Account, list_id: str, starts: Callable[[str], bool], marked: Callable[[str], bool]) -> int:
     """Список, чия назва починається міткою (`starts`) і в якому немає задач без мітки (`marked`): спершу його задачі
     з міткою, тоді сам список (2.13). Скільки задач видалено; -1 — список не чіпано (немає, без мітки, з чужими
@@ -615,19 +737,15 @@ def _clean_made(account: Account, mark: str, made: dict[str, str]) -> None:
     if not made:
         print("прибрано: усе своє видалено самою пробою")
         return
-    for kind, record_id in sorted(made.items(), key=lambda one: one[0] == "list"):
+    lists = ("list", *MOVE_LISTS)
+    for kind, record_id in sorted(made.items(), key=lambda one: one[0] in lists):
         try:
-            if kind == "list":
-                removed = _clean_list(
-                    account,
-                    record_id,
-                    lambda t: t.lower().startswith(mark.lower()),
-                    lambda t: mark.lower() in t.lower(),
-                )
+            if kind in lists:
+                removed = _clean_list(account, record_id, _starts(mark), _marked(mark))
                 _STATUS.take()
                 left = "не чіпано (немає, без мітки чи з задачами без мітки)" if removed < 0 else "видалено"
                 print(f"прибрано: список — {left}; задач у ньому {max(removed, 0)}")
-            elif kind == "list_task":
+            elif kind in ("list_task", "move_task", "move_sub"):
                 task = plans_read.read_task(account, record_id, _deadline_s())
                 if task is not None and not task.get("deleted"):
                     _mine(task.get("title"), mark)

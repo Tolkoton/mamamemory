@@ -72,6 +72,14 @@ docs/facts.md П7 (GET видаленої задачі — 200 з `deleted: true
 «Видалив список «…».», 404 і 410 — «Вже немає «…».», збій — «Не вдалося змінити, спробуй ще раз.», 401 — «Щоб
 змінити, увійди знову.»), 3.2 (рядок `list_delete`: `result` — id списку чи `gone`); docs/essence.md — E-36, урок 22;
 «Ну і функціонал витрати список не присутній.» [власник, 2026-12-26].
+
+Перенести задачу в інший список (картка 36ж): docs/architecture.md — 2.5 («Списки задач за назвою»: `move_task`, один
+запит без повтору), 2.6 («Перенести задачу в інший список»: «Записую…»; повторне «так» після обриву спершу шукає
+задачу в списку, куди; підсумок «Переніс у список «…»: «…», «…».» з перечитаного списку, куди; «Вже немає «…».»,
+«Вже виконано «…».», «Вже немає «<назва списку>».»; збій — «Не вдалося змінити, спробуй ще раз.»; 401 — «Щоб змінити,
+увійди знову.»), 3.2 (рядок `task_move`: `result` — посилання там, куди, у списку задач — голий id, `gone`,
+`completed` чи `list_gone`), 9.2 П20 (`docs/facts.md`: той самий id; повтор і список, якого вже немає, — 404);
+docs/essence.md — уроки 20–22; знімок і слово власника 2026-12-26 (docs/answers.md).
 """
 
 import time
@@ -101,6 +109,7 @@ from mamamemory.gate.questions import (
     TASK_ADD,
     TASK_COMPLETE,
     TASK_DELETE,
+    TASK_MOVE,
     TASK_OPS,
     TASK_TO_EVENT,
     TASK_UPDATE,
@@ -123,20 +132,23 @@ from mamamemory.store.account import Account
 
 FOLDER_CREATE = "folder_create"
 MATERIAL_PLACE = "material_place"
-CHANGE_OPS = (*EVENT_OPS, *TASK_OPS, LIST_DELETE)
-"""Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а), і видалення списку (картка 36е)."""
+CHANGE_OPS = (*EVENT_OPS, *TASK_OPS, LIST_DELETE, TASK_MOVE)
+"""Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а), видалення списку (картка 36е) і перенесення
+задачі в інший список (картка 36ж)."""
 PLAN_OPS = (*ADD_OPS, LIST_TASK_ADD, LIST_ADD, *CHANGE_OPS)
 """Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28), зміна,
 «виконано», видалення задачі й задача на годину (картка 28а), задача в список за назвою (картка 36б), порожній
-список (картка 36д), видалення списку (картка 36е)."""
+список (картка 36д), видалення списку (картка 36е), перенесення задачі (картка 36ж)."""
 KNOWN_OPS = (FOLDER_CREATE, *PLAN_OPS)
 """Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28), задачі (28а), задача в
-список за назвою (36б), порожній список (36д), видалення списку (36е)."""
+список за назвою (36б), порожній список (36д), видалення списку (36е), перенесення задачі (36ж)."""
 GONE_RESULT = "gone"
 """`result` рядка зміни чи видалення, коли запису вже немає (урок 22): id події в Calendar — від 5 знаків, тож
 з id не сплутати."""
 DONE_RESULT = "completed"
 """`result` рядка задачі, яку вже було виконано до запису (урок 22): «Вже виконано «…».», рядок не писано."""
+LIST_GONE_RESULT = "list_gone"
+"""`result` рядка `task_move`, коли списку, куди, вже немає (картка 36ж; 3.2): «Вже немає «<назва списку>».»."""
 
 
 def apply(account: Account, question_id: str, note: str) -> tuple[dict[str, Any], str | None]:
@@ -276,6 +288,8 @@ def _plans(
                 result = _delete_event(account, op)
             elif op.get("op") == TASK_TO_EVENT:
                 result = _task_to_event(account, op, seed, zone)
+            elif op.get("op") == TASK_MOVE:
+                result = _move_task(account, op)
             elif op.get("op") in TASK_OPS:
                 result = _change_task(account, op, extra, others)
             else:
@@ -490,6 +504,37 @@ def _change_task(account: Account, op: dict[str, Any], extra: dict[str, Any], ot
         extra["next"] = _next_one(account, task, others)
     # задача названого списку: `result` — посилання (3.2), Google віддає голий id тієї самої задачі (П7, П19)
     return task_id if list_id else str(changed.get("id") or task_id)
+
+
+def _move_task(account: Account, op: dict[str, Any]) -> str | None:
+    """`task_move` (картка 36ж; architecture 2.5, 2.6 «Перенести задачу в інший список», 3.2 рядок `task_move`, 9.2
+    П20): перечитати задачу там, звідки (`_read_task`); виконана — `DONE_RESULT`; є — `move_task` одним запитом без
+    повтору, `result` — посилання там, куди (у списку задач — голий id; той самий id — П20). Немає чи `GONE` (повтор
+    того самого запиту й список, якого вже немає, Google відповідає 404 — П20) — шукати її там, куди (повтор після
+    обриву, урок 20): є — її посилання; немає, а списку, куди, немає (`_list_gone`) — `LIST_GONE_RESULT`; інакше
+    `GONE_RESULT`. None — Google не дав відповіді-об'єкта."""
+    task_id = str(op.get("id") or "")
+    list_id = str(op.get("list") or "")
+    into = list_id if "list_title" in op else None
+    found, completed = _read_task(account, task_id)
+    if found is not None and completed:
+        return DONE_RESULT
+    if found is not None:
+        moved = write.move_task(account, task_id, list_id)
+        if moved is not write.GONE:
+            bare = str(moved.get("id") or "")
+            return read.ref(into, bare) if bare else None
+    bare = read.split_ref(task_id)[1]
+    try:
+        there = read.read_tasks(account, _deadline(), list_id=into)
+    except errors.GoogleFailed:
+        if _list_gone(account, list_id):
+            return LIST_GONE_RESULT
+        raise
+    same = next((task.id for task in there if read.split_ref(task.id)[1] == bare), None)
+    if same is not None:
+        return same
+    return LIST_GONE_RESULT if _list_gone(account, list_id) else GONE_RESULT
 
 
 def _next_one(account: Account, task: read.Task, others: set[str]) -> str | None:
@@ -725,9 +770,11 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
     `originalStartTime`; назва й час — з перечитаного з накладеним записаним (Google кілька секунд віддає старе), не
     відповів — із записаного. Перенесено — «Переніс «<назва до зміни>» на <день тижня>, <дата>, <ГГ:ХХ>.»;
     перейменовано — «Змінив назву: «<нова назва>».»; видалено — «Видалив «<назва>».»; видалено список (картка 36е) —
-    «Видалив список «<назва з Google>».»."""
+    «Видалив список «<назва з Google>».». Перенесення задач (картка 36ж) подіями не читаються: списку, куди, вже
+    немає — «Вже немає «<назва списку>».», решта — `_moved_lines` після інших рядків."""
     tz = ZoneInfo(zone)
     lines: list[str] = []
+    transfers: list[dict[str, Any]] = []
     for op in changed:
         was = str(op.get("was") or op.get("title") or "")
         if op.get("result") == GONE_RESULT:
@@ -735,6 +782,12 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
             continue
         if op.get("result") == DONE_RESULT:
             lines.append(texts.ALREADY_DONE.text.format(title=was))
+            continue
+        if op.get("op") == TASK_MOVE:
+            if op.get("result") == LIST_GONE_RESULT:
+                lines.append(texts.ALREADY_GONE.text.format(title=str(op.get("list_title") or "")))
+            else:
+                transfers.append(op)
             continue
         if op.get("op") == LIST_DELETE:
             lines.append(texts.LIST_DELETED.text.format(list=was))
@@ -764,6 +817,33 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
             name = title if event is None or event.title == was else event.title
             named = texts.EVENT_RENAMED_ONCE if once else texts.EVENT_RENAMED
             lines.append(named.text.format(title=name, day=day, time=time))
+    lines.extend(_moved_lines(account, transfers))
+    return lines
+
+
+def _moved_lines(account: Account, moved: list[dict[str, Any]]) -> list[str]:
+    """Рядки підсумку перенесень (картка 36ж; architecture 2.6, 2.5): на кожен список, куди, — «Переніс у список
+    «…»: «…», «…».» (у список задач — «у список задач»), назви — з перечитаного списку, куди, а якщо Google ще віддає
+    старе чи не відповів — із записаного (`was`)."""
+    by_list: dict[str, list[dict[str, Any]]] = {}
+    for op in moved:
+        by_list.setdefault(str(op.get("list") or ""), []).append(op)
+    lines: list[str] = []
+    for list_id, ops in by_list.items():
+        into = list_id if "list_title" in ops[0] else None
+        try:
+            seen = {task.id: task for task in read.read_tasks(account, _deadline(), list_id=into)}
+        except (errors.GoogleFailed, errors.SignInAgain):
+            seen = {}
+        names = []
+        for op in ops:
+            task = seen.get(str(op.get("result")))
+            names.append(task.title if task is not None else str(op.get("was") or op.get("title") or ""))
+        titles = ", ".join(f"«{name}»" for name in names)
+        if into is None:
+            lines.append(texts.MOVED_TO_TASKS.text.format(titles=titles))
+        else:
+            lines.append(texts.MOVED_TO_LIST.text.format(list=str(ops[0].get("list_title") or ""), titles=titles))
     return lines
 
 

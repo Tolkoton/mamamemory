@@ -58,6 +58,13 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 список», 4.9 п. 1, 9.1 ризик 23): `list_delete` і ще бодай один рядок пропозиції — помилка моделі «видалення списку —
 окремою пропозицією, лише цей один рядок»; тож видалення списку — завжди єдиний крок свого питання, без лічби.
 
+Перенести задачу в інший список (картка 36ж): docs/architecture.md — 2.6 («Перенести задачу в інший список»: задача
+за id з `tasks_list` того списку, звідки, — одним читанням на список; список, куди, — `find_list`; немає — помилка
+моделі «такого списку немає», задача вже в ньому — «задача вже в цьому списку», без назв; підзадача, чия батьківська
+теж переноситься, — без свого рядка; рядки в кроці 0 з «Записати?», один рядок сам — з «?»), 2.7 (`propose_changes`:
+`task_move`), 3.2 (рядок `task_move`), 9.2 П20 (`docs/facts.md`: той самий id, підзадачі йдуть з батьківською);
+docs/essence.md — урок 21; знімок і слово власника 2026-12-26 (docs/answers.md).
+
 Одне питання на хід (картка 36є; architecture 2.6 «Одне питання на хід», 4.8 п. 3): у `ctx.items` ходу вже є живе
 питання (не `m:`) — `propose` (і `folder_create` у `talk/loop.py`) питання не будує й попереднього не гасить
 (`asked_in_turn`, `ONE_PER_TURN`).
@@ -350,6 +357,10 @@ LIST_DELETE = "list_delete"
 """Видалити список (картка 36е; architecture 2.6 «Видалити список», 3.2 рядок `list_delete`): `title` — назва точно з
 `lists`, без `id`; у рядку кроку `id` — id списку в Google, `title` і `was` — його назва з Google. Лише саме: єдиний
 рядок пропозиції й єдиний крок питання (картка 36є; 2.6, 4.9 п. 1)."""
+TASK_MOVE = "task_move"
+"""Перенести задачу в інший список (картка 36ж; architecture 2.6 «Перенести задачу в інший список», 3.2 рядок
+`task_move`, 9.2 П20): `id` — посилання з `tasks_list` того списку, звідки, `list` — назва списку, куди, точно з
+`lists` (без неї чи «список задач» — список задач). Зміна кроку 0, не окремий крок."""
 EVENT_OPS = (CALENDAR_UPDATE, CALENDAR_DELETE)
 TASK_OPS = (TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
 STEP_OPS = (CALENDAR_DELETE, TASK_DELETE, TASK_COMPLETE, LIST_DELETE)
@@ -365,9 +376,10 @@ OPS = (
     TASK_TO_EVENT,
     LIST_ADD,
     LIST_DELETE,
+    TASK_MOVE,
 )
 """Усі операції `propose_changes` (architecture 2.7; `OPS` старого `lead.py`, нова `task_to_event` — картка 26а,
-`list_add` — картка 36д, `list_delete` — картка 36е)."""
+`list_add` — картка 36д, `list_delete` — картка 36е, `task_move` — картка 36ж)."""
 EVENT_LENGTH = timedelta(minutes=60)
 """Подія без названого кінця — 60 хвилин («3 так» [власник, 2026-11-27]; essence E-32)."""
 SIGN_IN_WRITE = "записати"
@@ -429,7 +441,7 @@ def list_key(name: str) -> str:
 class _Ask:
     """Перевірена зміна запису, якого ще не перечитано (картка 26а): `record` — id зі щойно прочитаного списку (без
     нього — «Не знайшов «title».»); `title` — нова назва (для змін) чи названа; `start`/`end` — aware у поясі людини,
-    `due` — дата."""
+    `due` — дата; `list` — назва списку, куди переносять (`task_move`, картка 36ж; порожня — список задач)."""
 
     op: str
     record: str
@@ -437,12 +449,14 @@ class _Ask:
     start: datetime | None = None
     end: datetime | None = None
     due: date | None = None
+    list: str = ""
 
 
 @dataclass(frozen=True)
 class _Found:
     """Зміна з перечитаним записом: `name` — назва з Google (урок 21); `once` — входження повторюваної події;
-    `count` — відкриті задачі списку, який видаляють (`list_delete`, картка 36е; `ask.record` — id списку)."""
+    `count` — відкриті задачі списку, який видаляють (`list_delete`, картка 36е; `ask.record` — id списку);
+    `target` — список, куди переносять задачу (`task_move`, картка 36ж), з `read_lists`."""
 
     ask: _Ask
     name: str
@@ -450,6 +464,7 @@ class _Found:
     task: read.Task | None = None
     once: bool = False
     count: int = 0
+    target: read.TaskList | None = None
 
 
 def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
@@ -623,11 +638,22 @@ def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], 
     Видалити список (`list_delete`, картка 36е; architecture 2.6 «Видалити список», 3.2): `read_lists` раз на
     пропозицію й `find_list` за назвою; немає — назва в «Не знайшов»; сам список задач (`default`, і названий «список
     задач») — помилка моделі без назви, питання не будується; інакше — id списку, назва з Google і число його
-    відкритих задач (`read_tasks` цього списку)."""
+    відкритих задач (`read_tasks` цього списку).
+
+    Перенести задачу (`task_move`, картка 36ж; 2.6 «Перенести задачу в інший список») — `_moves`, після решти."""
     found: list[_Found] = []
     missing: list[str] = []
     lists: list[read.TaskList] | None = None
+    moves = [ask for ask in asks if ask.op == TASK_MOVE]
+    asks = [ask for ask in asks if ask.op != TASK_MOVE]
     try:
+        if moves:
+            lists = read.read_lists(ctx.account, deadline)
+            moved = _moves(ctx, moves, lists, deadline)
+            if isinstance(moved, str):
+                return moved
+            found.extend(moved[0])
+            missing.extend(moved[1])
         for ask in asks:
             if ask.op == LIST_DELETE:
                 if list_key(ask.title) == DEFAULT_LIST_NAME:
@@ -668,6 +694,51 @@ def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], 
     return found, missing
 
 
+def _moves(
+    ctx: Ctx, moves: list[_Ask], lists: list[read.TaskList], deadline: float
+) -> tuple[list[_Found], list[str]] | str:
+    """Перечитати задачі, які переносять (`task_move`, картка 36ж; architecture 2.6 «Перенести задачу в інший
+    список», 9.2 П20): одним `read_tasks` на кожен список, звідки (за посиланням `id`; голий id — список задач);
+    задачі там немає (чи `id` немає) — назва в «Не знайшов». Список, куди, — з `lists` (прочитано раз на пропозицію)
+    через `find_list`, без назви чи «список задач» — список задач: немає — помилка моделі «такого списку немає»,
+    задача вже в ньому — «задача вже в цьому списку» (обидві без назв). Однакові — одна; підзадача, чия батьківська
+    теж переноситься, свого рядка не має: Google переносить її разом з батьківською (П20, `docs/facts.md`)."""
+    default = next((one for one in lists if one.default), None)
+    if default is None:
+        raise errors.GoogleFailed("task lists: немає @default")
+    read_from: dict[str | None, dict[str, read.Task]] = {}
+    found: list[_Found] = []
+    missing: list[str] = []
+    for ask in moves:
+        if not ask.record:
+            missing.append(ask.title)
+            continue
+        source = read.split_ref(ask.record)[0]
+        if source not in read_from:
+            read_from[source] = {task.id: task for task in read.read_tasks(ctx.account, deadline, list_id=source)}
+        task = read_from[source].get(ask.record)
+        if task is None:
+            missing.append(ask.title or ask.record)
+            continue
+        plain = not ask.list or list_key(ask.list) == DEFAULT_LIST_NAME
+        target = default if plain else read.find_list(lists, ask.list)
+        if target is None:
+            return f"{TASK_MOVE}: такого списку немає"
+        if target.id == (source or default.id):
+            return f"{TASK_MOVE}: задача вже в цьому списку"
+        if all(one.ask.record != ask.record for one in found):
+            found.append(_Found(ask, task.title, task=task, target=target))
+    moving = {read.split_ref(one.ask.record) for one in found}
+    kept = [
+        one
+        for one in found
+        if one.task is None
+        or one.task.parent is None
+        or (read.split_ref(one.ask.record)[0], one.task.parent) not in moving
+    ]
+    return kept, missing
+
+
 def _steps(
     checked: list[_Add],
     taken: list[read.Event],
@@ -680,7 +751,7 @@ def _steps(
     """Кроки питання: крок 0 — додавання й зміни (один рядок — «…?», більше — рядки з крапкою й «Записати?»), далі
     по кроку на кожне видалення й «виконано»; `state` першого — `shown`, наступних — порожній. Зміна, яка нічого не
     міняє чи веде в минуле, — причина рядком. `targets` — названі списки задач (`_targets`, картка 36б)."""
-    changes = [one for one in found if one.ask.op not in STEP_OPS]
+    changes = [one for one in found if one.ask.op not in (*STEP_OPS, TASK_MOVE)]
     singles = [one for one in found if one.ask.op in STEP_OPS]
     rows: list[tuple[list[str], list[str]]] = []
     change_ops: list[dict[str, Any]] = []
@@ -695,6 +766,9 @@ def _steps(
         change_ops.append(op)
     if problems:
         return "; ".join(problems)
+    move_rows, move_ops = _move_rows([one for one in found if one.ask.op == TASK_MOVE])
+    rows.extend(move_rows)
+    change_ops.extend(move_ops)
     steps: list[dict[str, Any]] = []
     if checked or rows:
         text, ops = _first_step(checked, taken, open_tasks, rows, zone, targets or {})
@@ -779,6 +853,37 @@ def _change(one: _Found, now: datetime, zone: str) -> tuple[list[str], list[str]
     end = ask.end or start + EVENT_LENGTH
     line = texts.TO_EVENT.text.format(title=name, to=f"{clock.day_words(start, zone)}, {start:%H:%M}")
     return [line], [texts.TO_EVENT_GONE.text], _change_op(one, name, line, start=start, end=end)
+
+
+def _move_rows(moves: list[_Found]) -> tuple[list[tuple[list[str], list[str]]], list[dict[str, Any]]]:
+    """Рядки й операції перенесень кроку 0 (картка 36ж; architecture 2.6 «Перенести задачу в інший список», 3.2
+    рядок `task_move`): рядок на кожен список, куди, — «Перенести у список «<назва з Google>»: «…», «…»», одна
+    задача — «Перенести «<назва з Google>» у список «…»», у список задач — «у список задач». Операція: `id` —
+    посилання там, звідки, `title` і `was` — назва з Google, `list` — id списку, куди, `list_title` — його назва з
+    Google (у список задач — без ключа), `line` — рядок однієї задачі, `result` None."""
+    groups: dict[str, tuple[read.TaskList, list[_Found]]] = {}
+    for one in moves:
+        if one.target is not None:
+            groups.setdefault(one.target.id, (one.target, []))[1].append(one)
+    rows: list[tuple[list[str], list[str]]] = []
+    ops: list[dict[str, Any]] = []
+    for target, group in groups.values():
+        rows.append(([_move_line(target, [one.name for one in group])], []))
+        for one in group:
+            op = {**_change_op(one, one.name, _move_line(target, [one.name])), "list": target.id}
+            if not target.default:
+                op["list_title"] = target.title
+            ops.append(op)
+    return rows, ops
+
+
+def _move_line(target: read.TaskList, names: Sequence[str]) -> str:
+    """Рядок перенесення в список `target` (без крапки й «?» — їх ставить `_first_step`)."""
+    if len(names) == 1:
+        one = texts.MOVE_ONE_TO_TASKS if target.default else texts.MOVE_ONE_TO_LIST
+        return one.text.format(title=names[0], list=target.title)
+    many = texts.MOVE_TO_TASKS if target.default else texts.MOVE_TO_LIST
+    return many.text.format(list=target.title, titles=", ".join(f"«{name}»" for name in names))
 
 
 def _single_text(one: _Found, k: int, n: int, zone: str) -> str:
@@ -915,13 +1020,18 @@ def _check_change(op: str, change: dict[str, Any], tz: ZoneInfo, now: datetime) 
     """Перевірка зміни до перечитування (картка 26а): є `id` чи хоч `title`; `start`/`end` — місцевий час з годиною
     (у `calendar_update` і `task_to_event`), `due` — дата (у `task_update`); є що змінювати; кінець пізніше початку;
     не в минуле — причина рядком. `list_delete` (картка 36е) — потрібна `title`, назва списку з `lists`; `id` не
-    береться (список Згода знайде за назвою)."""
+    береться (список Згода знайде за назвою). `task_move` (картка 36ж) — потрібен `id` (без нього, з `title`, —
+    «Не знайшов»); `list` — назва списку, куди (порожня — список задач)."""
     record = str(change.get("id") or "").strip()
     title = str(change.get("title") or "").strip()
     if op == LIST_DELETE:
         if not title:
             return f"{op}: потрібна title — назва списку точно з lists (tasks_list)"
         return _Ask(op, "", title)
+    if op == TASK_MOVE:
+        if not record and not title:
+            return f"{op}: потрібен id задачі з tasks_list того списку, звідки переносиш"
+        return _Ask(op, record, title, list=str(change.get("list") or "").strip())
     if not record and not title:
         return f"{op}: потрібен id зі щойно прочитаного (calendar_list, tasks_list) або title"
     raw_start = str(change.get("start") or "").strip() if op in (CALENDAR_UPDATE, TASK_TO_EVENT) else ""

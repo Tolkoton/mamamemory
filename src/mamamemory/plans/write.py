@@ -9,7 +9,9 @@ Google — створити, змінити, видалити подію; ств
 урок 22, E-44; картка 24. Списки задач (картка 36а): 2.5 («Списки задач за назвою»: створює список
 `POST users/@me/lists {title}` одним запитом без повтору; `delete_list` — `DELETE users/@me/lists/{id}` одним
 запитом без повтору, його кличуть Згода (картка 36е, «Видалити список» 2.6), проби й прибирання Пульта),
-3.2 (функції задач приймають і посилання `<id списку>.<id задачі>`; голий id — `@default`).
+3.2 (функції задач приймають і посилання `<id списку>.<id задачі>`; голий id — `@default`). Перенести задачу в інший
+список (картка 36ж): 2.5 (`move_task` — `POST …/tasks/{id}/move` з `destinationTasklist`, один запит без повтору),
+3.2 (рядок `task_move`), 9.2 П20.
 
 Усі запити — через `signin.oauth.google_session(account)`. Кожна функція повертає JSON відповіді Google (`DELETE`
 без тіла — `{}`); 404 і 410 — `GONE`; інша відповідь, мережа чи таймаут — `GoogleFailed` з кодом (без тіла
@@ -121,6 +123,15 @@ def complete_task(account: Account, task_id: str) -> Answer:
 def delete_task(account: Account, task_id: str) -> Answer:
     """`DELETE` задачі."""
     return _send(account, "DELETE", _task_url(task_id), None, {}, "delete_task")
+
+
+def move_task(account: Account, task_ref: str, list_id: str) -> Answer:
+    """`POST lists/{звідки}/tasks/{id}/move?destinationTasklist={куди}` — перенести задачу (за голим id `@default`
+    чи посиланням) у список `list_id`, один запит без повтору (2.5 «Списки задач за назвою», картка 36ж; документація
+    Google Tasks `tasks.move`). Що Google відповідає — той самий id, підзадачі, повтор, список, якого вже немає, — П20
+    (9.2, `docs/facts.md`)."""
+    params = {"destinationTasklist": list_id}
+    return _send(account, "POST", f"{_task_url(task_ref)}/move", None, params, "move_task")
 
 
 def _when(moment: datetime, zone: str | None) -> dict[str, str]:
