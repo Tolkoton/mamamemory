@@ -1100,8 +1100,15 @@ def _print_items(
     `_quotes_shown`; його розпізнає id, а не початок тексту (картка 36г). Текст застосунку в ході, де модель не
     говорила (`model_spoke` False: підсумок «так», «Добре, «…» лишаю.» на «Ні» кнопкою чи словом), — так само, як
     текст питання, `_quotes_shown`: назва в лапках без мітки маскується (architecture «Вивід `mm`», 2.13, картка
-    36є)."""
+    36є). Коли у відповіді є живе питання (`kind` `question`, `state` `live`), під рядком тексту моделі — лише числа
+    `phrases.shared_words`: «слів тексту моделі: N, з них є в питанні: M, з них не слова застосунку: J», без самих
+    слів (architecture «Вивід `mm`», картка 36ї)."""
     found_ids = re.compile(re.escape(turn_id) + r"-\d+") if turn_id else None
+    live_texts = [
+        str(item.get("text", ""))
+        for item in items
+        if isinstance(item, dict) and item.get("kind") == "question" and item.get("state") == "live"
+    ]
     for item in items:
         if not isinstance(item, dict):
             continue
@@ -1132,6 +1139,9 @@ def _print_items(
             print(f"  текст: {_list_title_shown(text)}")
         else:
             print(f"  текст: {text.replace(chr(10), ' / ')}")
+        if model_text and live_texts:
+            total, shared, own = phrases.shared_words(text, live_texts)
+            print(f"  слів тексту моделі: {total}, з них є в питанні: {shared}, з них не слова застосунку: {own}")
         rows = [row for row in item.get("rows") or [] if isinstance(row, dict)]
         if not rows:
             continue

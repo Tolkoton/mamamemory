@@ -12,26 +12,34 @@ git) ідуть строго по одній у нову розмову акау
 «так» не записує її справи в календар власника; рахуються рядки, що записалися б. Прибирання — тим самим запуском,
 хоч би яким він вийшов: розмова з її ходами й усі документи `cases`, `materials`, `work`, `questions`, що з'явились
 за прогін; перед `questions` — записане в Google за `result` їхніх рядків (має бути нуль).
+
+У рядку фрази з живим питанням і текстом моделі (елемент `text` з id ходу) — лише числа `shared_words`: скільки
+слів тексту моделі, скільки з них є в питанні і скільки з цих — не слова застосунку (architecture «Вивід `mm`»,
+картка 36ї); самих слів не друкує.
 """
 
 import contextlib
+import functools
 import io
 import json
+import re
 import signal
 import statistics
 import sys
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import FrameType
 from typing import Any
 
 from mamamemory.api import app
-from mamamemory.base import config, errors
+from mamamemory.base import config, errors, texts
 from mamamemory.gate import consent, questions
 from mamamemory.plans import write
 from mamamemory.store.account import CASES, MATERIALS, WORK, Account, firestore_client
 from mamamemory.talk import loop
+from ops import probes
 
 DATASET = Path(__file__).resolve().parent.parent / "evals" / "local" / "real" / "conversations.jsonl"
 """Набір справжніх розмов (поза git): рядок — розмова (як `DATASET` старого `real_eval.py`)."""
@@ -166,11 +174,82 @@ def _one(account: Account, talk: str, number: int, text: str, tally: Tally) -> N
     if asked and live is not None and _new_list(account, live):
         tally.new_lists += 1
     live_now = live is not None or consent.live_material(account, talk) is not None
+    words = ""
+    model_texts = [
+        str(item.get("text", "")) for item in items if item.get("kind") == "text" and item.get("id") == turn_id
+    ]
+    if asked and model_texts:
+        asked_texts = [
+            str(item.get("text", ""))
+            for item in items
+            if item.get("kind") == "question" and item.get("state") == "live"
+        ]
+        total, shared, own = shared_words("\n".join(model_texts), asked_texts)
+        words = f"; слів тексту моделі: {total}, з них є в питанні: {shared}, з них не слова застосунку: {own}"
     print(
         f"фраза {number}: секунд {seconds:.2f}; інструменти {', '.join(tools) or '—'}; елементи "
         f"{', '.join(kinds) or '—'}; питання {'так' if asked else 'ні'}; живе питання {'так' if live_now else 'ні'}; "
-        f"збій {kind}"
+        f"збій {kind}{words}"
     )
+
+
+APOSTROPHES = str.maketrans("", "", "'’ʼ")
+PREFIX = 5
+"""Слова від стількох знаків з однаковими першими стількома — те саме слово (architecture «Вивід `mm`», картка 36ї)."""
+
+
+def _word_set(text: str) -> set[str]:
+    """Різні слова тексту: без апострофів ' ’ ʼ, найдовші послідовності знаків `str.isalnum()` від 4, `casefold`."""
+    words: set[str] = set()
+    current: list[str] = []
+    for char in text.translate(APOSTROPHES) + " ":
+        if char.isalnum():
+            current.append(char)
+            continue
+        if len(current) >= 4:
+            words.add("".join(current).casefold())
+        current = []
+    return words
+
+
+def _matches(word: str, words: set[str], prefixes: set[str]) -> bool:
+    """Слово дорівнює одному з `words` або обидва від `PREFIX` знаків і перші `PREFIX` однакові."""
+    return word in words or (len(word) >= PREFIX and word[:PREFIX] in prefixes)
+
+
+def _prefixes(words: set[str]) -> set[str]:
+    return {word[:PREFIX] for word in words if len(word) >= PREFIX}
+
+
+@functools.cache
+def _app_words() -> tuple[set[str], set[str]]:
+    """Слова сталих текстів `base/texts.py`, крім «Що я вмію» (`GUIDE`), без місць `{…}`, і їхні перші `PREFIX`."""
+    found: set[str] = set()
+    for name, one in texts.all_texts().items():
+        if name != "GUIDE":
+            found |= _word_set(re.sub(r"\{[^{}]*\}", " ", one.text))
+    return found, _prefixes(found)
+
+
+def shared_words(text: str, questions: Iterable[str]) -> tuple[int, int, int]:
+    """N, M, J тексту моделі поруч з живим питанням (architecture «Вивід `mm`», картка 36ї): N — його різних слів;
+    M — з них є в тексті питань `questions` (те саме слово чи обидва від 5 знаків з однаковими першими п'ятьма); J —
+    з цих M ті, що тим самим правилом не слова застосунку (`_app_words`) і не мітка запуску (`probes.PLAN_LABEL`).
+    J > 0 — текст повторює з питання назви чи дні; M > 0 при J = 0 — спільні лише слова застосунку; M = 0 переказу не
+    виключає: інші форми слів і слова до 4 знаків не рахуються. Самих слів ніхто не друкує."""
+    model = _word_set(text)
+    asked: set[str] = set()
+    for one in questions:
+        asked |= _word_set(one)
+    asked_prefixes = _prefixes(asked)
+    app_words, app_prefixes = _app_words()
+    shared = [word for word in model if _matches(word, asked, asked_prefixes)]
+    own = [
+        word
+        for word in shared
+        if not _matches(word, app_words, app_prefixes) and probes.PLAN_LABEL.fullmatch(word) is None
+    ]
+    return len(model), len(shared), len(own)
 
 
 def _known(account: Account) -> dict[str, set[str]]:

@@ -70,6 +70,10 @@ essence E-67; J-6 S2 — ввічлива фраза без справи → к�
 (`OPS`), `id` — з `tasks_list` того списку, звідки, `title` — нинішня назва, `list` — куди (у список задач — без
 `list`); в описі `propose_changes` — перенести задачу в інший список, «перенеси … на <день>» — термін; перейменувати
 список — і далі не можна.
+
+Картка 36ї (architecture «Хто що каже мамі», 2.7 рядок `guide()`; essence E-65; основа — опис `help` у
+`src/mamamemory/tools.py` і `help` у `_route_prompt` (`src/mamamemory/assistant.py`) гілки
+`backup/before-rewrite-2026-12-17`): в описі `guide` — «Лише коли людина про це питає: не після propose_changes.».
 """
 
 from typing import Any
@@ -99,7 +103,10 @@ def _guide(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
 
 guide = Tool(
     "guide",
-    "Розгорнути людині «Що я вмію» — що вміє застосунок. Для «що ти вмієш?», «як з тобою працювати?», «допоможи».",
+    # «Лише коли людина про це питає…» — картка 36ї: architecture «Хто що каже мамі»; основа — опис `help` у
+    # `src/mamamemory/tools.py` гілки `backup/before-rewrite-2026-12-17` («Use for «що ти вмієш?», …»)
+    "Розгорнути людині «Що я вмію» — що вміє застосунок. Для «що ти вмієш?», «як з тобою працювати?», «допоможи». "
+    "Лише коли людина про це питає: не після propose_changes.",
     NO_ARGS,
     _guide,
 )
