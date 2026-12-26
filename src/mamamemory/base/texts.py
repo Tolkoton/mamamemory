@@ -475,6 +475,17 @@ COMPLETE_COUNTED = Text(
     "Позначити «{title}» виконаною ({k} з {n})?",
     f"essence E-38; architecture 4.4 п. 4; {_J2.format(state='S6')}; «або «так» на кожну окремо» [власник, 2026-11-15]",
 )
+# Видалити список (картка 36е): architecture 2.6 («Видалити список»: окремий крок з лічбою задач, які Google видалить
+# разом зі списком), 3.2 (рядок `list_delete`); форми — «Видалити задачу «…»?» і «(k з n)» (E-36, E-38)
+_LIST_DELETE_SAID = "«Ну і функціонал витрати список не присутній.» [власник, 2026-12-26]"
+DELETE_LIST = Text(
+    "Видалити список «{list}»? Задач у ньому: {count}.",
+    f"{_LIST_DELETE_SAID}; architecture 2.6 («Видалити список»); essence E-36; {_EACH}",
+)
+DELETE_LIST_COUNTED = Text(
+    "Видалити список «{list}» ({k} з {n})? Задач у ньому: {count}.",
+    f"{_LIST_DELETE_SAID}; architecture 2.6 («Видалити список»: кілька — з лічбою); essence E-38; {_EACH}",
+)
 DELETING = Text("Видаляю…", "essence E-36 («Видаляю…»); architecture 2.12 (кнопка стає реплікою з дієсловом), урок 23")
 MARKING = Text("Позначаю…", "essence E-37 («Позначаю…»); architecture 2.12 (кнопка стає реплікою з дієсловом), урок 23")
 NOT_FOUND = Text(
@@ -512,6 +523,11 @@ EVENT_DELETED = Text(
     f"essence E-36, E-38; architecture 4.4 п. 4; {_J2.format(state='S4, S6 («Видалила «aSXSA».»)')}; {_EACH}; {_TY}",
 )
 EVENT_DELETED_ONCE = Text("Видалив лише цього разу ({day}, {time}): «{title}».", f"{EVENT_DELETED.source}; {_ONCE}")
+LIST_DELETED = Text(
+    "Видалив список «{list}».",
+    f"{_LIST_DELETE_SAID}; architecture 2.6 («Видалити список»: підсумок «Видалив список «…».»); форма «Видалив "
+    f"«…».» — essence E-36; {_TY}",
+)
 ALREADY_GONE = Text(
     "Вже немає «{title}».",
     "essence урок 22; architecture 4.4 п. 6; " + _J2.format(state="S2, S6, AC-37 («Вже немає «aSXSA».»)"),

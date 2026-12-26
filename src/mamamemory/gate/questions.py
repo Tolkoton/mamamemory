@@ -50,6 +50,12 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 `list_add`), 3.2 («Списки задач у питанні й на картці»: рядок `list_add`); docs/essence.md — E-35, урок 20; «Але
 краще зробити просто пустий список, якщо можливо.» [власник, 2026-12-26].
 
+Видалити список (картка 36е): docs/architecture.md — 2.6 («Видалити список»: список за назвою, `find_list`; немає —
+«Не знайшов «…».»; список задач — помилка моделі без назви; окремий крок «Видалити список «…»? Задач у ньому: N.»,
+кілька — з лічбою; «Ні» — «Добре, «…» лишаю.»), 2.7 (`propose_changes`: `list_delete`), 3.2 (рядок `list_delete`),
+4.4; docs/essence.md — E-36, E-38, уроки 20, 22; «Ну і функціонал витрати список не присутній.» [власник,
+2026-12-26]; «підтвердити видалення кожне, це точно» [власник, 2026-11-15].
+
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
 
@@ -334,13 +340,27 @@ TASK_UPDATE = "task_update"
 TASK_COMPLETE = "task_complete"
 TASK_DELETE = "task_delete"
 TASK_TO_EVENT = "task_to_event"
+LIST_DELETE = "list_delete"
+"""Видалити список (картка 36е; architecture 2.6 «Видалити список», 3.2 рядок `list_delete`): `title` — назва точно з
+`lists`, без `id`; у рядку кроку `id` — id списку в Google, `title` і `was` — його назва з Google."""
 EVENT_OPS = (CALENDAR_UPDATE, CALENDAR_DELETE)
 TASK_OPS = (TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
-STEP_OPS = (CALENDAR_DELETE, TASK_DELETE, TASK_COMPLETE)
-"""Видалення й «виконано» — кожне свій крок питання зі своїм «так» (architecture 4.4, «Де тримається згода»)."""
-OPS = (*ADD_OPS, CALENDAR_UPDATE, CALENDAR_DELETE, TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT, LIST_ADD)
+STEP_OPS = (CALENDAR_DELETE, TASK_DELETE, TASK_COMPLETE, LIST_DELETE)
+"""Видалення й «виконано» — кожне свій крок питання зі своїм «так» (architecture 4.4, «Де тримається згода»;
+видалення списку — картка 36е, 2.6)."""
+OPS = (
+    *ADD_OPS,
+    CALENDAR_UPDATE,
+    CALENDAR_DELETE,
+    TASK_UPDATE,
+    TASK_COMPLETE,
+    TASK_DELETE,
+    TASK_TO_EVENT,
+    LIST_ADD,
+    LIST_DELETE,
+)
 """Усі операції `propose_changes` (architecture 2.7; `OPS` старого `lead.py`, нова `task_to_event` — картка 26а,
-`list_add` — картка 36д)."""
+`list_add` — картка 36д, `list_delete` — картка 36е)."""
 EVENT_LENGTH = timedelta(minutes=60)
 """Подія без названого кінця — 60 хвилин («3 так» [власник, 2026-11-27]; essence E-32)."""
 SIGN_IN_WRITE = "записати"
@@ -399,13 +419,15 @@ class _Ask:
 
 @dataclass(frozen=True)
 class _Found:
-    """Зміна з перечитаним записом: `name` — назва з Google (урок 21); `once` — входження повторюваної події."""
+    """Зміна з перечитаним записом: `name` — назва з Google (урок 21); `once` — входження повторюваної події;
+    `count` — відкриті задачі списку, який видаляють (`list_delete`, картка 36е; `ask.record` — id списку)."""
 
     ask: _Ask
     name: str
     event: read.Event | None = None
     task: read.Task | None = None
     once: bool = False
+    count: int = 0
 
 
 def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
@@ -566,11 +588,31 @@ def kept(question: dict[str, Any]) -> str | None:
 def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], list[str]] | str:
     """Перечитати кожен запис змін за id (`read_event` / `read_task`): немає (404, 410), скасована подія, видалена
     задача чи зміна без id — назва в «Не знайшов»; id цілої серії замість входження — помилка моделі. 401 —
-    `SignInAgain("змінити")`."""
+    `SignInAgain("змінити")`.
+
+    Видалити список (`list_delete`, картка 36е; architecture 2.6 «Видалити список», 3.2): `read_lists` раз на
+    пропозицію й `find_list` за назвою; немає — назва в «Не знайшов»; сам список задач (`default`, і названий «список
+    задач») — помилка моделі без назви, питання не будується; інакше — id списку, назва з Google і число його
+    відкритих задач (`read_tasks` цього списку)."""
     found: list[_Found] = []
     missing: list[str] = []
+    lists: list[read.TaskList] | None = None
     try:
         for ask in asks:
+            if ask.op == LIST_DELETE:
+                if list_key(ask.title) == DEFAULT_LIST_NAME:
+                    return f"{LIST_DELETE}: це список задач, його видалити не можна"
+                if lists is None:
+                    lists = read.read_lists(ctx.account, deadline)
+                named = read.find_list(lists, ask.title)
+                if named is None:
+                    missing.append(ask.title)
+                    continue
+                if named.default:
+                    return f"{LIST_DELETE}: це список задач, його видалити не можна"
+                open_tasks = read.read_tasks(ctx.account, deadline, list_id=named.id)
+                found.append(_Found(replace(ask, record=named.id), named.title, count=len(open_tasks)))
+                continue
             if not ask.record:
                 missing.append(ask.title)
                 continue
@@ -712,8 +754,13 @@ def _change(one: _Found, now: datetime, zone: str) -> tuple[list[str], list[str]
 def _single_text(one: _Found, k: int, n: int, zone: str) -> str:
     """Питання кроку видалення чи «виконано»: один такий крок — «Видалити задачу «X»?», «Видалити подію «X»
     (<день тижня>, <ГГ:ХХ>)?», «Позначити «X» виконаною?»; кілька — з лічбою «(k з n)»; входження повторюваної
-    події — «лише цього разу (<день>, <ГГ:ХХ>)»."""
+    події — «лише цього разу (<день>, <ГГ:ХХ>)»; список (картка 36е) — «Видалити список «X»? Задач у ньому: N.»,
+    кілька — «Видалити список «X» (k з n)? Задач у ньому: N.»."""
     name = one.name
+    if one.ask.op == LIST_DELETE:
+        if n == 1:
+            return texts.DELETE_LIST.text.format(list=name, count=one.count)
+        return texts.DELETE_LIST_COUNTED.text.format(list=name, k=k, n=n, count=one.count)
     if one.ask.op == TASK_COMPLETE:
         if n == 1:
             return texts.COMPLETE.text.format(title=name)
@@ -838,9 +885,14 @@ def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | _Ask |
 def _check_change(op: str, change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Ask | str:
     """Перевірка зміни до перечитування (картка 26а): є `id` чи хоч `title`; `start`/`end` — місцевий час з годиною
     (у `calendar_update` і `task_to_event`), `due` — дата (у `task_update`); є що змінювати; кінець пізніше початку;
-    не в минуле — причина рядком."""
+    не в минуле — причина рядком. `list_delete` (картка 36е) — потрібна `title`, назва списку з `lists`; `id` не
+    береться (список Згода знайде за назвою)."""
     record = str(change.get("id") or "").strip()
     title = str(change.get("title") or "").strip()
+    if op == LIST_DELETE:
+        if not title:
+            return f"{op}: потрібна title — назва списку точно з lists (tasks_list)"
+        return _Ask(op, "", title)
     if not record and not title:
         return f"{op}: потрібен id зі щойно прочитаного (calendar_list, tasks_list) або title"
     raw_start = str(change.get("start") or "").strip() if op in (CALENDAR_UPDATE, TASK_TO_EVENT) else ""

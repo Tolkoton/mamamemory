@@ -7,7 +7,8 @@ Google — створити, змінити, видалити подію; ств
 `.importlinter`), «Спільні домовленості» («Запис у Google»: запис наосліп не повторюється — ні на 5xx, ні на
 таймаут; «Напрям залежностей»; «Збій для мами»: 401 — `SignInAgain("")`); docs/essence.md — §4.8, урок 20,
 урок 22, E-44; картка 24. Списки задач (картка 36а): 2.5 («Списки задач за назвою»: створює список
-`POST users/@me/lists {title}` одним запитом без повтору; `delete_list` кличуть лише проби й прибирання Пульта),
+`POST users/@me/lists {title}` одним запитом без повтору; `delete_list` — `DELETE users/@me/lists/{id}` одним
+запитом без повтору, його кличуть Згода (картка 36е, «Видалити список» 2.6), проби й прибирання Пульта),
 3.2 (функції задач приймають і посилання `<id списку>.<id задачі>`; голий id — `@default`).
 
 Усі запити — через `signin.oauth.google_session(account)`. Кожна функція повертає JSON відповіді Google (`DELETE`
@@ -94,7 +95,9 @@ def create_list(account: Account, title: str) -> Answer:
 
 
 def delete_list(account: Account, list_id: str) -> Answer:
-    """`DELETE users/@me/lists/{id}` — лише для проб і прибирання Пульта (`ops`), у продукті не кличеться (2.5)."""
+    """`DELETE users/@me/lists/{id}` — один запит без повтору; Google видаляє список разом з усіма його задачами.
+    Кличуть Згода після «Так» на «Видалити список «…»?» (`gate/apply.py`, картка 36е; 2.6) і проби й прибирання
+    Пульта (`ops`) (2.5)."""
     return _send(account, "DELETE", f"{LISTS}/{urllib.parse.quote(list_id, safe='')}", None, {}, "delete_list")
 
 

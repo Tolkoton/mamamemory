@@ -66,6 +66,12 @@ docs/facts.md П7 (GET видаленої задачі — 200 з `deleted: true
 питання), 3.2 (рядок `list_add`: після «Так» `list` і `result` — id створеного чи знайденого за назвою списку),
 «Запис у Google»; docs/essence.md — E-35, урок 20; «Але краще зробити просто пустий список, якщо можливо.» [власник,
 2026-12-26].
+
+Видалити список (картка 36е): docs/architecture.md — 2.5 («Списки задач за назвою»: `DELETE users/@me/lists/{id}`,
+один запит без повтору; Google видаляє список разом з його задачами), 2.6 («Видалити список»: «Видаляю…», підсумок
+«Видалив список «…».», 404 і 410 — «Вже немає «…».», збій — «Не вдалося змінити, спробуй ще раз.», 401 — «Щоб
+змінити, увійди знову.»), 3.2 (рядок `list_delete`: `result` — id списку чи `gone`); docs/essence.md — E-36, урок 22;
+«Ну і функціонал витрати список не присутній.» [власник, 2026-12-26].
 """
 
 import time
@@ -84,6 +90,7 @@ from mamamemory.gate.questions import (
     EVENT_LENGTH,
     EVENT_OPS,
     LIST_ADD,
+    LIST_DELETE,
     LIST_TASK_ADD,
     MATERIAL,
     QUESTIONS,
@@ -116,15 +123,15 @@ from mamamemory.store.account import Account
 
 FOLDER_CREATE = "folder_create"
 MATERIAL_PLACE = "material_place"
-CHANGE_OPS = (*EVENT_OPS, *TASK_OPS)
-"""Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а)."""
+CHANGE_OPS = (*EVENT_OPS, *TASK_OPS, LIST_DELETE)
+"""Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а), і видалення списку (картка 36е)."""
 PLAN_OPS = (*ADD_OPS, LIST_TASK_ADD, LIST_ADD, *CHANGE_OPS)
 """Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28), зміна,
 «виконано», видалення задачі й задача на годину (картка 28а), задача в список за назвою (картка 36б), порожній
-список (картка 36д)."""
+список (картка 36д), видалення списку (картка 36е)."""
 KNOWN_OPS = (FOLDER_CREATE, *PLAN_OPS)
 """Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28), задачі (28а), задача в
-список за назвою (36б), порожній список (36д)."""
+список за назвою (36б), порожній список (36д), видалення списку (36е)."""
 GONE_RESULT = "gone"
 """`result` рядка зміни чи видалення, коли запису вже немає (урок 22): id події в Calendar — від 5 знаків, тож
 з id не сплутати."""
@@ -259,6 +266,8 @@ def _plans(
                 result = _ensure_list(account, str(op.get("list_title") or ""))
                 if result is not None:
                     extra["list"] = result
+            elif op.get("op") == LIST_DELETE:
+                result = _delete_list(account, op)
             elif op.get("op") == CALENDAR_ADD:
                 result = _add_event(account, op, seed, zone)
             elif op.get("op") == CALENDAR_UPDATE:
@@ -336,6 +345,14 @@ def _delete_event(account: Account, op: dict[str, Any]) -> str:
     event_id = str(op.get("id") or "")
     deleted = write.delete_event(account, event_id)
     return GONE_RESULT if deleted is write.GONE else event_id
+
+
+def _delete_list(account: Account, op: dict[str, Any]) -> str:
+    """`list_delete` (картка 36е; 2.5, 2.6 «Видалити список»): `delete_list` за id списку одним запитом без повтору
+    (Google видаляє його разом з усіма його задачами); 404 і 410 — `GONE_RESULT`, інакше id списку."""
+    list_id = str(op.get("id") or "")
+    deleted = write.delete_list(account, list_id)
+    return GONE_RESULT if deleted is write.GONE else list_id
 
 
 def _add_event(account: Account, op: dict[str, Any], seed: str, zone: str) -> str | None:
@@ -707,7 +724,8 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
     подія перечитується за id (2.5): входження серії (`recurringEventId`) — «лише цього разу (<день>, <ГГ:ХХ>)» з
     `originalStartTime`; назва й час — з перечитаного з накладеним записаним (Google кілька секунд віддає старе), не
     відповів — із записаного. Перенесено — «Переніс «<назва до зміни>» на <день тижня>, <дата>, <ГГ:ХХ>.»;
-    перейменовано — «Змінив назву: «<нова назва>».»; видалено — «Видалив «<назва>».»."""
+    перейменовано — «Змінив назву: «<нова назва>».»; видалено — «Видалив «<назва>».»; видалено список (картка 36е) —
+    «Видалив список «<назва з Google>».»."""
     tz = ZoneInfo(zone)
     lines: list[str] = []
     for op in changed:
@@ -717,6 +735,9 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
             continue
         if op.get("result") == DONE_RESULT:
             lines.append(texts.ALREADY_DONE.text.format(title=was))
+            continue
+        if op.get("op") == LIST_DELETE:
+            lines.append(texts.LIST_DELETED.text.format(list=was))
             continue
         if op.get("op") in TASK_OPS:
             lines.extend(_task_lines(account, op, was, zone))
