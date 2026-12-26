@@ -105,12 +105,14 @@ def _would_write(account: Account, talk: str, live: str | None, live_material: s
 
 
 def _new_list(account: Account, live: str) -> bool:
-    """Живе питання пропонує «Новий список»: у поточному кроці є рядок `list_task_add` без id списку (картка 36б)."""
+    """Живе питання пропонує «Новий список»: у поточному кроці є рядок `list_task_add` (картка 36б) чи `list_add`
+    (порожній список, картка 36д; architecture 2.6, 3.2) без id списку."""
     question = account.get(f"{questions.QUESTIONS}/{live}") or {}
     steps = question.get("steps") or []
     cursor = int(question.get("cursor") or 0)
     ops = (steps[cursor].get("ops") or []) if 0 <= cursor < len(steps) else []
-    return any(op.get("op") == questions.LIST_TASK_ADD and not op.get("list") for op in ops)
+    new_ops = (questions.LIST_TASK_ADD, questions.LIST_ADD)
+    return any(op.get("op") in new_ops and not op.get("list") for op in ops)
 
 
 def _logged(text: str) -> list[dict[str, Any]]:

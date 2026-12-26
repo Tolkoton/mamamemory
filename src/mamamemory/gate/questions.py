@@ -44,6 +44,12 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 списку, у новому — порожній), 4.2 крок 4; docs/essence.md — E-28, урок 21; «Так, додай цю таску. Це ж вроді
 базовий функціонал Tasks.» [власник, 2026-12-24]. Основи в старому коді немає: він писав лише в `@default`.
 
+Порожній список (картка 36д): docs/architecture.md — 2.6 («Порожній список»: рядок «Новий список «…».» у «Пропоную:
+… Записати?»; задача з назвою свого списку — теж лише порожній список; поруч із задачами того самого списку — лише
+«Новий список «…»: …»; однакові — один рядок; список уже є — помилка моделі без назв з Google), 2.7 (`propose_changes`:
+`list_add`), 3.2 («Списки задач у питанні й на картці»: рядок `list_add`); docs/essence.md — E-35, урок 20; «Але
+краще зробити просто пустий список, якщо можливо.» [власник, 2026-12-26].
+
 Не робить: нічого не пише в папки й Google; згоди не приймає (це `consent.py`) і не записує (це `apply.py`).
 """
 
@@ -314,8 +320,14 @@ ADD_OPS = (CALENDAR_ADD, TASK_ADD)
 LIST_TASK_ADD = "list_task_add"
 """Задача в список за назвою (картка 36б; architecture 3.2 «Списки задач у питанні й на картці»): ім'я операції в
 базі дає Згода з `task_add` з `list`; не в `OPS` і не для моделі."""
-WRITE_ADD_OPS = (*ADD_OPS, LIST_TASK_ADD)
-"""Рядки додавання в питанні: додавання моделі й задача в список за назвою."""
+LIST_ADD = "list_add"
+"""Порожній список (картка 36д; architecture 2.6 «Порожній список», 3.2): `title` — назва, як сказала людина."""
+WRITE_ADD_OPS = (*ADD_OPS, LIST_TASK_ADD, LIST_ADD)
+"""Рядки додавання в питанні: додавання моделі, задача в список за назвою й порожній список (на «Ні» — «Добре, нічого
+не записую.», згасло — «Не записано.»)."""
+DEFAULT_LIST_NAME = "список задач"
+"""Так людина й застосунок називають список задач (`@default`; «у списку задач» [власник, 2026-11-27]): порожнього
+списку з такою назвою Згода не пропонує (architecture 2.6 «Порожній список», картка 36д)."""
 CALENDAR_UPDATE = "calendar_update"
 CALENDAR_DELETE = "calendar_delete"
 TASK_UPDATE = "task_update"
@@ -326,8 +338,9 @@ EVENT_OPS = (CALENDAR_UPDATE, CALENDAR_DELETE)
 TASK_OPS = (TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
 STEP_OPS = (CALENDAR_DELETE, TASK_DELETE, TASK_COMPLETE)
 """Видалення й «виконано» — кожне свій крок питання зі своїм «так» (architecture 4.4, «Де тримається згода»)."""
-OPS = (*ADD_OPS, CALENDAR_UPDATE, CALENDAR_DELETE, TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT)
-"""Усі операції `propose_changes` (architecture 2.7; `OPS` старого `lead.py` і нова `task_to_event`; картка 26а)."""
+OPS = (*ADD_OPS, CALENDAR_UPDATE, CALENDAR_DELETE, TASK_UPDATE, TASK_COMPLETE, TASK_DELETE, TASK_TO_EVENT, LIST_ADD)
+"""Усі операції `propose_changes` (architecture 2.7; `OPS` старого `lead.py`, нова `task_to_event` — картка 26а,
+`list_add` — картка 36д)."""
 EVENT_LENGTH = timedelta(minutes=60)
 """Подія без названого кінця — 60 хвилин («3 так» [власник, 2026-11-27]; essence E-32)."""
 SIGN_IN_WRITE = "записати"
@@ -342,7 +355,8 @@ NOTE_PROPOSED = "Нічого не записано: застосунок чек
 class _Add:
     """Перевірена пропозиція: подія (`start`, `end` — aware у поясі людини) чи задача (`due` — дата чи None);
     `no_hour` — `calendar_add` з днем без години, що став задачею з терміном (Є-14); `list` — назва списку задач від
-    моделі (лише `task_add`, картка 36б; None — список задач)."""
+    моделі (лише `task_add`, картка 36б; None — список задач). Порожній список (`list_add`, картка 36д) — `title`
+    назва списку від моделі, `list` None."""
 
     op: str
     title: str
@@ -422,7 +436,10 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
     deadline = cards.monotonic_deadline(ctx.turn_deadline)
     events = [add for add in checked if add.op == CALENDAR_ADD]
     try:
-        checked, targets = _targets(ctx, checked, deadline)
+        targeted = _targets(ctx, checked, deadline)
+        if isinstance(targeted, str):
+            return {"error": targeted}
+        checked, targets = targeted
         taken: list[read.Event] = []
         if events:
             low = min(add.start for add in events if add.start is not None)
@@ -461,15 +478,35 @@ def propose(ctx: Ctx, changes: Sequence[Any]) -> dict[str, Any]:
     return answer
 
 
-def _targets(ctx: Ctx, checked: list[_Add], deadline: float) -> tuple[list[_Add], dict[str, _Target]]:
+def _targets(ctx: Ctx, checked: list[_Add], deadline: float) -> tuple[list[_Add], dict[str, _Target]] | str:
     """Названі списки задач пропозиції (картка 36б; architecture 2.6, 3.2): лише коли хоч один `task_add` має `list`
-    — `read_lists` раз і кожна назва через `find_list`. Знайдено список задач — задача без `list`, як досі; інший
-    список — його відкриті задачі (для `existed`); немає — новий список з назвою, як сказала людина. Однакові назви
-    (нормалізація `find_list`) — один список. Повертає задачі (зі знятим `list` там, де це список задач) і списки за
-    `list_key`."""
-    if not any(add.list for add in checked):
+    чи є `list_add` — `read_lists` раз і кожна назва через `find_list`. Знайдено список задач — задача без `list`, як
+    досі; інший список — його відкриті задачі (для `existed`); немає — новий список з назвою, як сказала людина.
+    Однакові назви (нормалізація `find_list`) — один список. Повертає задачі (зі знятим `list` там, де це список
+    задач) і списки за `list_key`.
+
+    Порожні списки (`list_add`, картка 36д; 2.6 «Порожній список»): той, чию назву має `list` якогось `task_add` цієї
+    пропозиції, прибрано (той рядок уже створить чи знайде список); однакові — один; список з такою назвою вже є
+    (`find_list`; сам список задач — і за назвою «список задач») — помилка моделі рядком, без назв з Google."""
+    empties = [add for add in checked if add.op == LIST_ADD]
+    if not empties and not any(add.list for add in checked):
         return checked, {}
     lists = read.read_lists(ctx.account, deadline)
+    named = {list_key(add.list) for add in checked if add.list}
+    seen: set[str] = set()
+    kept: list[_Add] = []
+    for add in checked:
+        if add.op != LIST_ADD:
+            kept.append(add)
+            continue
+        key = list_key(add.title)
+        if key in named or key in seen:
+            continue
+        if key == DEFAULT_LIST_NAME or read.find_list(lists, add.title) is not None:
+            return f"{LIST_ADD} «{add.title}»: такий список уже є"
+        seen.add(key)
+        kept.append(add)
+    checked = kept
     targets: dict[str, _Target] = {}
     plain: set[str] = set()
     for add in checked:
@@ -748,17 +785,25 @@ def shown_text(question: dict[str, Any], state: str) -> str:
 def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | _Ask | str:
     """Перевірка до показу (старий `_check`): відома операція, є назва, у події є `start`, дати розбираються; день
     без години — задача з терміном (Є-14); без кінця — +60 хв; кінець не пізніше початку, день до сьогодні чи
-    година сьогодні, що вже минула, — причина рядком. Зміни, видалення й «виконано» — `_check_change`."""
+    година сьогодні, що вже минула, — причина рядком. Зміни, видалення й «виконано» — `_check_change`. `list_add`
+    (картка 36д) — потрібна `title`, назва списку; `task_add` з `list`, чия `title` дорівнює `list` за `list_key`, —
+    теж порожній список, без цієї задачі (2.6 «Порожній список»)."""
     op = str(change.get("op") or "")
     if op not in OPS:
         return f"невідома операція {op!r}: лише {', '.join(OPS)}"
-    if op not in ADD_OPS:
+    if op not in (*ADD_OPS, LIST_ADD):
         return _check_change(op, change, tz, now)
     title = str(change.get("title") or "").strip()
     if not title:
-        return f"{op}: потрібна title"
+        return f"{op}: потрібна title" + (" — назва списку, як сказала людина" if op == LIST_ADD else "")
+    if op == LIST_ADD:
+        return _Add(LIST_ADD, title)
     today = now.date()
     if op == TASK_ADD:
+        named = str(change.get("list") or "").strip()
+        if named and list_key(title) == list_key(named):
+            # задача з назвою свого списку — лише порожній список, без цієї задачі (2.6 «Порожній список», 36д)
+            return _Add(LIST_ADD, named)
         raw_due = str(change.get("due") or "").strip()
         try:
             due = date.fromisoformat(raw_due) if raw_due else None
@@ -766,7 +811,6 @@ def _check(change: dict[str, Any], tz: ZoneInfo, now: datetime) -> _Add | _Ask |
             return f"{op} «{title}»: due {raw_due!r} — не дата YYYY-MM-DD"
         if due is not None and due < today:
             return f"{op} «{title}»: {due.isoformat()} уже минуло — спитай «На коли «{title}»?»"
-        named = str(change.get("list") or "").strip()
         return _Add(op, title, due=due, list=named or None)
     raw_start = str(change.get("start") or "").strip()
     if not raw_start:
@@ -844,7 +888,8 @@ def _describe(
     після своєї назви); один лише день без години (`alone` — без змін у кроці) — «Записати в список задач до
     <день>, без години?» (Є-14). Задачі названих списків (`targets`, картка 36б) — після «Без часу: …» рядком
     кожного списку: «У список «<назва з Google>»: …» чи «Новий список «<як сказала людина>»: …», частини — як у
-    «Без часу»."""
+    «Без часу». Порожні списки (`list_add`, картка 36д) — після рядків названих списків рядком «Новий список «…».»
+    кожен; сам — «Пропоную: Новий список «…». Записати?» (2.6 «Порожній список»)."""
     sole = checked[0]
     if alone and len(checked) == 1 and sole.no_hour and sole.due is not None:
         line = texts.TASK_NO_HOUR.text.format(day=cards.day_and_month(sole.due))
@@ -854,7 +899,11 @@ def _describe(
     fragments: list[str] = []
     tasks: list[_Add] = []
     listed: dict[str, list[_Add]] = {}
+    empties: list[_Add] = []
     for add in checked:
+        if add.op == LIST_ADD:
+            empties.append(add)
+            continue
         if add.list and targets and list_key(add.list) in targets:
             listed.setdefault(list_key(add.list), []).append(add)
             continue
@@ -879,6 +928,10 @@ def _describe(
         new = target.id is None
         rows.append(list_line(target.title, [_fragment(add) for add in adds], new))
         ops.extend(_list_op(add, target, list_line(target.title, [_fragment(add)], new)) for add in adds)
+    for add in empties:
+        line = texts.EMPTY_LIST_LINE.text.format(list=add.title)
+        rows.append(line)
+        ops.append(_empty_list_op(add, line))
     return [texts.PROPOSE.text, *rows, texts.ASK_WRITE.text], ops
 
 
@@ -910,6 +963,12 @@ def _list_op(add: _Add, target: _Target, line: str) -> dict[str, Any]:
     `list_title`, `existed` — відкриті задачі цього списку з тією самою назвою (у новому — порожній)."""
     op = _op(add, line, target.open)
     return {**op, "op": LIST_TASK_ADD, "list": target.id, "list_title": target.title}
+
+
+def _empty_list_op(add: _Add, line: str) -> dict[str, Any]:
+    """Рядок порожнього списку (картка 36д; architecture 3.2): `list_add`, `title` і `list_title` — назва, як сказала
+    людина, `list` — None (id списку Згода поставить після «Так»), порожній `result`."""
+    return {"op": LIST_ADD, "title": add.title, "list_title": add.title, "list": None, "line": line, "result": None}
 
 
 def _op(add: _Add, line: str, open_tasks: list[read.Task]) -> dict[str, Any]:

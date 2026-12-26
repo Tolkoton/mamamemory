@@ -60,6 +60,12 @@ docs/facts.md П7 (GET видаленої задачі — 200 з `deleted: true
 Список, якого вже немає (картка 36ґ): docs/architecture.md — 2.6 («Списку з рядка вже немає…»), «Запис у Google»,
 3.2 («Списки задач у питанні й на картці»; таблиця станів: рядок «частина рядків не записалась»); docs/essence.md —
 уроки 20, 22; перевірка коду головною сесією 2026-12-24.
+
+Порожній список (картка 36д): docs/architecture.md — 2.6 («Порожній список»: після «Так» — той самий шлях, що в нового
+списку, `_ensure_list`; підсумок «Створив список «…».»; не вдалося — «Не вдалося записати, спробуй ще раз.» і те саме
+питання), 3.2 (рядок `list_add`: після «Так» `list` і `result` — id створеного чи знайденого за назвою списку),
+«Запис у Google»; docs/essence.md — E-35, урок 20; «Але краще зробити просто пустий список, якщо можливо.» [власник,
+2026-12-26].
 """
 
 import time
@@ -77,6 +83,7 @@ from mamamemory.gate.questions import (
     DONE,
     EVENT_LENGTH,
     EVENT_OPS,
+    LIST_ADD,
     LIST_TASK_ADD,
     MATERIAL,
     QUESTIONS,
@@ -111,12 +118,13 @@ FOLDER_CREATE = "folder_create"
 MATERIAL_PLACE = "material_place"
 CHANGE_OPS = (*EVENT_OPS, *TASK_OPS)
 """Зміни, видалення й «виконано» записів, що вже є (картки 28, 28а)."""
-PLAN_OPS = (*ADD_OPS, LIST_TASK_ADD, *CHANGE_OPS)
+PLAN_OPS = (*ADD_OPS, LIST_TASK_ADD, LIST_ADD, *CHANGE_OPS)
 """Рядки календаря й задач, які пише цей модуль: додавання (картка 27), зміна й видалення події (картка 28), зміна,
-«виконано», видалення задачі й задача на годину (картка 28а), задача в список за назвою (картка 36б)."""
+«виконано», видалення задачі й задача на годину (картка 28а), задача в список за назвою (картка 36б), порожній
+список (картка 36д)."""
 KNOWN_OPS = (FOLDER_CREATE, *PLAN_OPS)
 """Рядки, які пише цей модуль: папка (16), додавання (27), зміна й видалення події (28), задачі (28а), задача в
-список за назвою (36б)."""
+список за назвою (36б), порожній список (36д)."""
 GONE_RESULT = "gone"
 """`result` рядка зміни чи видалення, коли запису вже немає (урок 22): id події в Calendar — від 5 знаків, тож
 з id не сплутати."""
@@ -246,6 +254,11 @@ def _plans(
                         _drop_list(account, question_id, cursor, ops, key, list_id)
                         lists_failed.add(key)
                     continue
+            elif op.get("op") == LIST_ADD:
+                # порожній список (картка 36д; 2.6): шлях нового списку, id — у `list` і `result`
+                result = _ensure_list(account, str(op.get("list_title") or ""))
+                if result is not None:
+                    extra["list"] = result
             elif op.get("op") == CALENDAR_ADD:
                 result = _add_event(account, op, seed, zone)
             elif op.get("op") == CALENDAR_UPDATE:
@@ -602,8 +615,9 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
     `plans/read.py`; свій рядок — з прочитаного за id, а якщо Google ще віддає старе (чи не відповів) — із
     записаного. «Записав у календар: …», «Задачі без часу — у списку задач: …»; частина не записалась —
     записане й «Решту записати не вдалося — натисни «так» ще раз.»; нічого — «Не вдалося записати, спробуй ще
-    раз.»; у кроці зміни чи видалення — «Не вдалося змінити, спробуй ще раз.». Зміни й видалення подій — рядком
-    кожна після додавань (`_change_lines`)."""
+    раз.»; у кроці зміни чи видалення — «Не вдалося змінити, спробуй ще раз.». Записаний порожній список (картка
+    36д) — «Створив список «…».» (назва з `list_title`) після рядків задач названих списків. Зміни й видалення подій —
+    рядком кожна після додавань (`_change_lines`)."""
     zone = _zone(account, str(question.get("talk") or ""))
     tz = ZoneInfo(zone)
     step = _ops(question)
@@ -655,6 +669,11 @@ def _summary_text(account: Account, question: dict[str, Any], *, failed: bool) -
             titles.append(task.title if task is not None else str(op.get("title") or ""))
         lines.append(texts.WRITTEN_TASKS.text.format(titles=", ".join(titles)))
     lines.extend(_list_lines(account, [op for op in written if op.get("op") == LIST_TASK_ADD]))
+    lines.extend(
+        texts.LIST_CREATED.text.format(list=str(op.get("list_title") or ""))
+        for op in written
+        if op.get("op") == LIST_ADD
+    )
     lines.extend(_change_lines(account, changed, zone))
     if failed:
         lines.append(texts.WRITE_REST_FAILED.text)
