@@ -784,10 +784,13 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
     відповів — із записаного. Перенесено — «Переніс «<назва до зміни>» на <день тижня>, <дата>, <ГГ:ХХ>.»;
     перейменовано — «Змінив назву: «<нова назва>».»; видалено — «Видалив «<назва>».»; видалено список (картка 36е) —
     «Видалив список «<назва з Google>».». Перенесення задач (картка 36ж) подіями не читаються: списку, куди, вже
-    немає — «Вже немає «<назва списку>».», решта — `_moved_lines` після інших рядків."""
+    немає — «Вже немає «<назва списку>».», решта — `_moved_lines` після інших рядків. «Вже немає» про список — раз на
+    список (`op['list']`), на місці першого такого рядка, хоч би скільки задач туди переносили (картка 36й; 2.6
+    «Перенести задачу в інший список»)."""
     tz = ZoneInfo(zone)
     lines: list[str] = []
     transfers: list[dict[str, Any]] = []
+    lists_gone: set[str] = set()
     for op in changed:
         was = str(op.get("was") or op.get("title") or "")
         if op.get("result") == GONE_RESULT:
@@ -798,7 +801,10 @@ def _change_lines(account: Account, changed: list[dict[str, Any]], zone: str) ->
             continue
         if op.get("op") == TASK_MOVE:
             if op.get("result") == LIST_GONE_RESULT:
-                lines.append(texts.ALREADY_GONE.text.format(title=str(op.get("list_title") or "")))
+                gone = str(op.get("list") or "")
+                if gone not in lists_gone:
+                    lists_gone.add(gone)
+                    lines.append(texts.ALREADY_GONE.text.format(title=str(op.get("list_title") or "")))
             else:
                 transfers.append(op)
             continue

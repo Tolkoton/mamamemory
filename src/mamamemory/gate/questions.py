@@ -63,7 +63,9 @@ docs/journeys/J-2-zminyty-chy-vydalyty.md S3, S6, S8, S9, AC-63; «підтве�
 моделі «такого списку немає», задача вже в ньому — «задача вже в цьому списку», без назв; підзадача, чия батьківська
 теж переноситься, — без свого рядка; рядки в кроці 0 з «Записати?», один рядок сам — з «?»), 2.7 (`propose_changes`:
 `task_move`), 3.2 (рядок `task_move`), 9.2 П20 (`docs/facts.md`: той самий id, підзадачі йдуть з батьківською);
-docs/essence.md — урок 21; знімок і слово власника 2026-12-26 (docs/answers.md).
+docs/essence.md — урок 21; знімок і слово власника 2026-12-26 (docs/answers.md). Картка 36й (2.6 там само): список,
+звідки, якого вже немає, — задача в «Не знайшов», без читання; перенесення й інша зміна тієї самої задачі чи її
+підзадачі в одній пропозиції — `MOVE_AND_CHANGE`, питання не будується.
 
 Одне питання на хід (картка 36є; architecture 2.6 «Одне питання на хід», 4.8 п. 3): у `ctx.items` ходу вже є живе
 питання (не `m:`) — `propose` (і `folder_create` у `talk/loop.py`) питання не будує й попереднього не гасить
@@ -427,6 +429,13 @@ NOTE_PROPOSED = "Нічого не записано: застосунок чек
 """Примітка моделі після показу пропозиції — дослівно з `_propose` старого `lead.py`."""
 ONE_PER_TURN = "у цьому ході питання вже показано — решту людина скаже після відповіді на нього"
 """Помилка моделі, коли в ході вже показано питання (architecture 2.6 «Одне питання на хід», картка 36є)."""
+MOVE_AND_CHANGE = (
+    f"{TASK_MOVE}: іншої зміни задачі, яку переносиш, чи її підзадачі в цій пропозиції не давай — запропонуй без неї, "
+    "а людині скажи своїми словами, що цю зміну треба сказати ще раз після відповіді на питання, — застосунок сам "
+    "про неї не спитає; коли людина її скаже, id візьми з нового tasks_list: після перенесення старий не діє"
+)
+"""Помилка моделі без назв на перенесення й іншу зміну тієї самої задачі чи її підзадачі в одній пропозиції (картка
+36й; architecture 2.6 «Перенести задачу в інший список», 9.2 П20: після перенесення старе посилання дає 404)."""
 LIST_DELETE_ALONE = f"{LIST_DELETE}: видалення списку — окремою пропозицією, лише цей один рядок"
 """Помилка моделі на `list_delete` поруч з іншим рядком (architecture 2.6 «Видалити список», картка 36є)."""
 
@@ -677,12 +686,15 @@ def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], 
     задач») — помилка моделі без назви, питання не будується; інакше — id списку, назва з Google і число його
     відкритих задач (`read_tasks` цього списку).
 
-    Перенести задачу (`task_move`, картка 36ж; 2.6 «Перенести задачу в інший список») — `_moves`, після решти."""
+    Перенести задачу (`task_move`, картка 36ж; 2.6 «Перенести задачу в інший список») — `_moves`, до решти. Інша
+    зміна задачі (`TASK_OPS`), чий голий id чи `parent` перечитаної задачі — серед голих id задач, які переносять, —
+    `MOVE_AND_CHANGE` без назв, питання немає (картка 36й; 9.2 П20: після перенесення старе посилання дає 404)."""
     found: list[_Found] = []
     missing: list[str] = []
     lists: list[read.TaskList] | None = None
     moves = [ask for ask in asks if ask.op == TASK_MOVE]
     asks = [ask for ask in asks if ask.op != TASK_MOVE]
+    moving: set[str] = set()
     try:
         if moves:
             lists = read.read_lists(ctx.account, deadline)
@@ -691,6 +703,7 @@ def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], 
                 return moved
             found.extend(moved[0])
             missing.extend(moved[1])
+            moving = {read.split_ref(one.ask.record)[1] for one in moved[0]}
         for ask in asks:
             if ask.op == LIST_DELETE:
                 if list_key(ask.title) == DEFAULT_LIST_NAME:
@@ -720,11 +733,15 @@ def _reread(ctx: Ctx, asks: list[_Ask], deadline: float) -> tuple[list[_Found], 
                 once = bool(item.get("recurringEventId"))
                 found.append(_Found(ask, event.title, event=event, once=once))
                 continue
+            if ask.op in TASK_OPS and read.split_ref(ask.record)[1] in moving:
+                return MOVE_AND_CHANGE
             raw = read.read_task(ctx.account, ask.record, deadline)
             if raw is None or raw.get("deleted"):
                 missing.append(ask.title or ask.record)
                 continue
             task = read.task_of(raw)
+            if ask.op in TASK_OPS and task.parent is not None and task.parent in moving:
+                return MOVE_AND_CHANGE
             found.append(_Found(ask, task.title, task=task))
     except errors.SignInAgain as error:
         raise errors.SignInAgain(SIGN_IN_CHANGE) from error
@@ -736,7 +753,8 @@ def _moves(
 ) -> tuple[list[_Found], list[str]] | str:
     """Перечитати задачі, які переносять (`task_move`, картка 36ж; architecture 2.6 «Перенести задачу в інший
     список», 9.2 П20): одним `read_tasks` на кожен список, звідки (за посиланням `id`; голий id — список задач);
-    задачі там немає (чи `id` немає) — назва в «Не знайшов». Список, куди, — з `lists` (прочитано раз на пропозицію)
+    задачі там немає (чи `id` немає) — назва в «Не знайшов»; списку, звідки, немає серед `lists` — так само «Не
+    знайшов», без `read_tasks` (картка 36й: досі це давало збій усього ходу). Список, куди, — з `lists` (прочитано раз на пропозицію)
     через `find_list`, без назви чи «список задач» — список задач: немає — помилка моделі «такого списку немає»,
     задача вже в ньому — «задача вже в цьому списку» (обидві без назв). Однакові — одна; підзадача, чия батьківська
     теж переноситься, свого рядка не має: Google переносить її разом з батьківською (П20, `docs/facts.md`)."""
@@ -751,6 +769,9 @@ def _moves(
             missing.append(ask.title)
             continue
         source = read.split_ref(ask.record)[0]
+        if source is not None and all(one.id != source for one in lists):
+            missing.append(ask.title or ask.record)
+            continue
         if source not in read_from:
             read_from[source] = {task.id: task for task in read.read_tasks(ctx.account, deadline, list_id=source)}
         task = read_from[source].get(ask.record)
