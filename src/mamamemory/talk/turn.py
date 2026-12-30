@@ -26,7 +26,8 @@ docs/journeys/J-6-ne-zrozumila-meniu.md S3–S7, 3b (`replaced`), 4b; «J-6 та
 «Ні» — без моделі, вибір дії — модель з першою фразою, як `pick`. Список задач за назвою (картка 36а) — 2.5, 3.2
 («Списки задач у питанні й на картці»: id рядка — посилання `<id списку>.<id задачі>`, кожна частина перевіряється
 як id, `check_ref`; картка `tasks:{хід}:{id списку}`), 4.4 кроки 1–2 і 6; «Так, додай цю таску. Це ж вроді базовий
-функціонал Tasks. Так,» [власник, 2026-12-24].
+функціонал Tasks. Так,» [власник, 2026-12-24]. Причина збою моделі чи часу (`reason`) у записі ходу й рядку `turn`
+(картка 36к) — «Журнал», 3.2 (поле `reason`), 4.9 п. 4; «Так, тут щось заглючило.» [власник, 2026-12-30].
 
 Не робить: моделі розмови сам не кличе (її хід дає `talk/loop.py`; картка файлів лише дописує опис файлу без нього);
 у Google ходить лише читати — по пояс календаря (`plans/read.py`, хід `say`), по картку планів (`card`) і по задачу натиску ✓ ✗ (`_mark`); `lead/…` не
@@ -139,6 +140,7 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
         "tools": [],
         "seconds": None,
         "error": None,
+        "reason": None,
         "revision": settings.revision,
         "expire_at": expire_at,
     }
@@ -147,7 +149,11 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
         response = work(record)
     except Exception as error:
         seconds = round(time.monotonic() - started, 3)
-        account.set(turn_path, {**record, "state": FAILED, "seconds": seconds, "error": type(error).__name__})
+        reason = _reason(error)
+        account.set(
+            turn_path,
+            {**record, "state": FAILED, "seconds": seconds, "error": type(error).__name__, "reason": reason},
+        )
         _release(account, talk_path, turn, at)
         log.event(
             "turn",
@@ -158,6 +164,7 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
             tools=record["tools"],
             items=[],
             error=type(error).__name__,
+            reason=reason,
         )
         raise
     seconds = round(time.monotonic() - started, 3)
@@ -173,8 +180,16 @@ def run_turn(account: Account, talk: str, turn: str, kind: str, work: Work) -> d
         tools=record["tools"],
         items=_kinds(response),
         error=None,
+        reason=None,
     )
     return response
+
+
+def _reason(error: Exception) -> str | None:
+    """Причина збою для запису ходу й рядка `turn` (3.2, «Журнал», картка 36к): для `ModelFailed` і `TooSlow` —
+    їхній текст, який складає сам код (`models/gemini.py`, `talk/loop.py`, `voice/speak.py`), без змісту ходу;
+    для інших помилок — None."""
+    return str(error) if isinstance(error, errors.ModelFailed | errors.TooSlow) else None
 
 
 def open_talk(account: Account, talk: str, turn: str) -> dict[str, Any]:
@@ -634,6 +649,7 @@ def _replay(base: dict[str, Any], stored: dict[str, Any]) -> dict[str, Any]:
         tools=stored.get("tools") or [],
         items=_kinds(response),
         error=stored.get("error"),
+        reason=stored.get("reason"),
         stored=True,
     )
     return response

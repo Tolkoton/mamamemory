@@ -678,7 +678,9 @@ def _say(args: argparse.Namespace) -> int:
     id розмови й ходу, кроки з викликами інструментів, секунди, токени і кожен елемент; повтор того самого ходу —
     «зі збереженої, моделі не кликали». Рядок журналу — без id акаунта. `--shown П` чи `none` і `--step N` — те, що
     шле екран, який живого питання не дістав; без них — живе питання розмови і його крок (`_say_shown`, картка 36и),
-    рядок «показано: …»."""
+    рядок «показано: …». `--call-s N` і `--turn-s N` — замість `call_s` і `turn_s` з `app.deadlines` у цьому
+    запуску (картка 36к, 2.4 «Справжній запуск»): повтори `_generate` беруть `CALL_TIMEOUT_S` з налаштувань, тож
+    `--call-s 1` обриває лише першу спробу кожного кроку."""
     talk = args.talk or _new_id("say")
     turn_id = args.turn or _new_id("say")
     print(f"розмова: {talk}; хід: {turn_id}")
@@ -696,11 +698,13 @@ def _say(args: argparse.Namespace) -> int:
         shown, shown_line = _say_shown(account, talk, args.shown, args.step)
         print(shown_line)
         limits = app.deadlines(config.load())
+        call_s = args.call_s or limits.call_s
+        turn_s = args.turn_s or limits.turn_s
         started = datetime.now(UTC)
         captured = io.StringIO()
         try:
             with contextlib.redirect_stdout(captured):
-                answer = loop.say(account, talk, turn_id, phrase, limits.call_s, limits.turn_s, shown)
+                answer = loop.say(account, talk, turn_id, phrase, call_s, turn_s, shown)
         finally:
             seconds = (datetime.now(UTC) - started).total_seconds()
             logged = _parse_log(captured.getvalue())
@@ -1407,6 +1411,14 @@ def _step_arg(value: str) -> int:
     return step
 
 
+def _seconds_arg(value: str) -> int:
+    """`--call-s N`, `--turn-s N`: ціле ≥ 1 (картка 36к)."""
+    seconds = int(value)
+    if seconds < 1:
+        raise argparse.ArgumentTypeError("секунди — ціле ≥ 1")
+    return seconds
+
+
 def _question_of(account: Account, item: str) -> Mapping[str, Any] | None:
     return account.get(f"{questions.QUESTIONS}/{item}") if turn.ID.fullmatch(item) else None
 
@@ -2102,6 +2114,15 @@ def main() -> None:
         type=_step_arg,
         metavar="N",
         help="крок питання, який бачив екран; без нього — нинішній крок (для m:… — відбиток)",
+    )
+    say_command.add_argument(
+        "--call-s",
+        type=_seconds_arg,
+        metavar="N",
+        help="межа першої спроби кожного виклику моделі, с (ціле ≥ 1); без нього — CALL_TIMEOUT_S",
+    )
+    say_command.add_argument(
+        "--turn-s", type=_seconds_arg, metavar="N", help="дедлайн ходу, с (ціле ≥ 1); без нього — як у Сервера"
     )
     say_command.set_defaults(run=_say)
     press_command = commands.add_parser(

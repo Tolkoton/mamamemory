@@ -12,7 +12,7 @@
 `mm inspect --turns` (`turns`) — числа ходів: види, секунди p50 і p90, стани, збої за видом, виклики й токени
 моделі, рядок на день, прострочені `expire_at`. Джерело: docs/architecture.md — «Спільні домовленості» («Журнал»,
 «Час», «Межа запуску»), 2.13 «Пульт» («Продукція»), 3.2, 3.5, 6.5, 9.1 ризики 3 і 8, 9.2 П1, П9, П12, 9.3 Є-6 і
-Є-37, розділ 8 рядок 35. Ходи читаються проєкцією (`select`) лише полів `TURN_FIELDS`: `contents` і `response`
+Є-37, розділ 8 рядок 35; збої за причиною (`reason`, лише тексти коду, решта — «інший») — «Журнал», 3.2, картка 36к. Ходи читаються проєкцією (`select`) лише полів `TURN_FIELDS`: `contents` і `response`
 з бази не виходять.
 
 `mm turns export` (`export_turns`) — зміст ходів однієї розмови у файл для розбору скарги; на екран — лише
@@ -26,6 +26,7 @@ import base64
 import json
 import math
 import os
+import re
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -232,7 +233,7 @@ def _show(name: str, shape: Shape) -> bool:
     return ok
 
 
-TURN_FIELDS = ("kind", "state", "at", "seconds", "calls", "error", "expire_at")
+TURN_FIELDS = ("kind", "state", "at", "seconds", "calls", "error", "reason", "expire_at")
 """Єдині поля ходу, які `turns` бере з бази (проєкція запиту); `contents` і `response` не читаються."""
 
 TURN_KINDS = NEW_SETS[TURNS]["kind"]
@@ -245,6 +246,15 @@ FAILURE_KINDS: dict[str, str] = {
     if isinstance(cls, type) and issubclass(cls, errors.Failure)
 }
 """Назва класу збою з `base/errors.py` → його вид; у `error` ходу лежить назва класу (`talk/turn.py`)."""
+
+REASON = re.compile(
+    r"(?:[A-Za-z]+Error \d{3}|понад \d+(?:\.\d)? с|зламаний крок [A-Z_]+|порожня відповідь|\d+ кроків без тексту"
+    r"|відповідь не JSON|час ходу вийшов|speak: час вийшов)"
+    r"(?:; спроб \d+|; до дедлайну лишилось замало на повтор)?"
+)
+"""Тексти причин, які складає сам код (`models/gemini.py`, `talk/loop.py`, `voice/speak.py`; «Журнал», картка 36к):
+лише такі друкуються в «збої за причиною»; решта — «інший»."""
+NOT_RECORDED = "не записано"
 
 PRICE_PER_MILLION: tuple[float, float] | None = None
 """Офіційна ціна моделі розмови в доларах за мільйон токенів (вхід, вихід) — з рядка `docs/facts.md`. На 2026-12-22
@@ -277,6 +287,7 @@ def turns(client: firestore.Client) -> int:
     kinds: Counter[str] = Counter()
     states: Counter[str] = Counter()
     failures: Counter[str] = Counter()
+    reasons: Counter[str] = Counter()
     seconds: dict[str, list[float]] = {kind: [] for kind in TURN_KINDS}
     days: dict[str, Day] = {}
     no_day = 0
@@ -300,6 +311,7 @@ def turns(client: firestore.Client) -> int:
                     seconds[kind].append(float(data["seconds"]))
                 if data.get("error") is not None:
                     failures[_failure(data["error"])] += 1
+                    reasons[_reason(data.get("reason"))] += 1
                 turn_calls = [call for call in data.get("calls") or [] if isinstance(call, dict)]
                 turn_in = sum(_tokens(call, "tokens_in") for call in turn_calls)
                 turn_thought = sum(_tokens(call, "tokens_thought") for call in turn_calls)
@@ -335,6 +347,10 @@ def turns(client: firestore.Client) -> int:
         print("  збій за видом: " + ", ".join(f"{kind} {number}" for kind, number in sorted(failures.items())))
     else:
         print("  збій за видом: немає")
+    if reasons:
+        print("  збої за причиною: " + "; ".join(f"«{reason}» {number}" for reason, number in sorted(reasons.items())))
+    else:
+        print("  збої за причиною: немає")
     print(f"  виклики моделі: {calls}")
     print(f"  токени: вхід {tokens_in}, вихід {tokens_out} (з них думок {tokens_thought})")
     if total:
@@ -379,6 +395,16 @@ def _failure(value: Any) -> str:
             return value
     if isinstance(value, dict) and value.get("kind") in FAILURE_KINDS.values():
         return str(value["kind"])
+    return OTHER
+
+
+def _reason(value: Any) -> str:
+    """Причина збою ходу: текст коду (`REASON`) — як є; немає — «не записано»; будь-що інше — «інший» (не
+    друкується)."""
+    if value is None:
+        return NOT_RECORDED
+    if isinstance(value, str) and REASON.fullmatch(value):
+        return value
     return OTHER
 
 
