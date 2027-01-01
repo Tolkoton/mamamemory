@@ -288,6 +288,7 @@ TASKS_FAILED = Text(
 )
 DONE_MARK = Text("✓", "essence E-40; architecture 9.3 Є-23; «Галочка хрестик…», «✓ ✗ праворуч» [власник, 2026-12-03]")
 DELETE_MARK = Text("✗", "essence E-40; architecture 9.3 Є-23; «Галочка хрестик…», «✓ ✗ праворуч» [власник, 2026-12-03]")
+PRINT = Text("Друкувати", "architecture «Хід і відповідь», 2.12; «Так, додавай друкувати.» [власник, 2027-01-01]")
 THINKING = Text(
     "Думаю…",
     "docs/journeys/J-1-shcho-v-mene.md S2 і J-2-zminyty-chy-vydalyty.md S2 («своє повідомлення праворуч, «Думаю…»»; "

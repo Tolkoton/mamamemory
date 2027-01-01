@@ -62,6 +62,14 @@ SIGN_IN_ACTION = "показати план"
 """Дія в «Щоб показати план, увійди знову.» (E-06; J-1 S6, крок 5c)."""
 DONE = "done"
 DELETE = "delete"
+PRINT = "print"
+"""Дія картки «Друкувати» на картці списку задач з рядками — як `PRINT` у `web/items.js`: натиск не йде на сервер,
+телефон сам відкриває вікно друку цієї картки (картка 36л; architecture «Хід і відповідь», 2.12)."""
+
+
+def print_action() -> dict[str, Any]:
+    """«Друкувати» під карткою списку задач; дієслова немає — натиск не стає реплікою (картка 36л; 2.12)."""
+    return {"id": PRINT, "label": texts.PRINT.text, "verb": ""}
 
 
 def actions() -> list[dict[str, Any]]:
@@ -153,7 +161,8 @@ def tasks_card(account: Account, turn: str, deadline: float, task_list: TaskList
     задачі, дії ✓ ✗. Порожньо — «Відкритих задач немає.»; не прочиталось — «Не вдалося прочитати задачі…». 401 —
     `SignInAgain("показати план")`. `task_list` — названий список (картка 36а; architecture 2.5, 3.2): id картки
     `tasks:{хід}:{id списку}`, заголовок — назва списку з Google, id рядка — посилання `<id списку>.<id задачі>`;
-    порожньо й збій — ті самі тексти."""
+    порожньо й збій — ті самі тексти. Картка з рядками (загальна й названого списку) має дію картки «Друкувати»
+    (картка 36л; «Хід і відповідь», 2.12); текст «Відкритих задач немає.» і текст збою — без неї."""
     card_id = f"{TASKS}{turn}" if task_list is None else f"{TASKS}{turn}:{task_list.id}"
     try:
         found = read.read_tasks(account, deadline, list_id=task_list.id if task_list is not None else None)
@@ -164,7 +173,9 @@ def tasks_card(account: Account, turn: str, deadline: float, task_list: TaskList
     if not found:
         return _text(card_id, texts.NO_OPEN_TASKS.text)
     rows = [{"id": task.id, "text": task_line(task), "actions": actions()} for task in found]
-    return _card(card_id, texts.TASKS_TITLE.text if task_list is None else task_list.title, rows)
+    card = _card(card_id, texts.TASKS_TITLE.text if task_list is None else task_list.title, rows)
+    card["actions"] = [print_action()]
+    return card
 
 
 def tasks_failed(card_id: str) -> dict[str, Any]:

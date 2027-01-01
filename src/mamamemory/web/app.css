@@ -70,3 +70,18 @@ h1 { font-size: 24px; margin: 0; color: #2f6b4f; flex: 1; min-width: 0; overflow
 .sign-out-box { background: #fff; border-radius: 16px; padding: 20px; max-width: 520px; min-width: 0; font-size: 22px; overflow-wrap: anywhere; }
 .sign-out-box p { margin: 0 0 16px; }
 .sign-out-box button { font-size: 22px; padding: 10px 28px; border-radius: 12px; border: 0; background: #2f6b4f; color: #fff; margin-right: 12px; }
+
+/* картка 36л: «Друкувати» на картці списку задач — на папері лише позначена картка: назва й рядки задач; кнопки
+   (✓ ✗, «Друкувати», 🔊), верх, «Що я вмію», поле з 🎤 ➤ ＋, вікна й решта розмови не друкуються (2.12, «Хід і
+   відповідь»; «Так, додавай друкувати.» [власник, 2027-01-01]) */
+@media print {
+  body.printing { background: #fff; color: #000; padding: 0; overflow: visible; }
+  body.printing main { min-height: 0; display: block; }
+  body.printing #top, body.printing #guide, body.printing #dock, body.printing #viewer,
+  body.printing #sign-out-window { display: none !important; }
+  body.printing #conversation > :not(.printing) { display: none !important; }
+  body.printing .item.printing { background: #fff; border-radius: 0; padding: 0; margin: 0; }
+  body.printing .item.printing .item-title { color: #000; }
+  body.printing .item.printing button, body.printing .item.printing .actions,
+  body.printing .item.printing .row-actions { display: none !important; }
+}

@@ -9,6 +9,8 @@
 // Картка 29: під кожним елементом з непорожнім `speech` — 🔊 з speak.js (2.12, E-68; J-1 крок 7).
 // Картка 32: `menu` — текст і великі кнопки з `actions` тим самим шляхом натиску; «Файл» спершу відкриває вибір
 // файла `pickFile` з plus.js, як ＋ (2.12 «меню «Додати / Показати»»; J-6 S3–S5, 4b, AC-7).
+// Картка 36л: «Друкувати» на картці списку задач — єдина кнопка без дії на сервері: телефон сам відкриває вікно друку
+// цієї картки (2.12 «Що робить», «Хід і відповідь»; «Так, додавай друкувати.» [власник, 2027-01-01]).
 
 import { showGuide } from "./app.js";
 import { documentNodes, pickFile } from "./plus.js";
@@ -16,6 +18,23 @@ import { speakButton } from "./speak.js";
 
 /** Дія «Файл» меню — як `FILE` у src/mamamemory/talk/turn.py (картка 32). */
 const MENU_FILE = "file";
+
+/** Дія «Друкувати» картки списку задач — як `PRINT` у src/mamamemory/plans/cards.py (картка 36л). Натиск не йде на
+ *  сервер і не стає реплікою: позначка `printing` на картці й на `body`, системне вікно друку, позначка знімається на
+ *  `afterprint` (2.12, «Хід і відповідь»). */
+const PRINT = "print";
+
+/** Друк лише цієї картки: `@media print` в app.css лишає на папері позначений елемент (картка 36л). */
+function printItem(node) {
+  const clear = () => {
+    node.classList.remove("printing");
+    document.body.classList.remove("printing");
+  };
+  window.addEventListener("afterprint", clear, { once: true });
+  node.classList.add("printing");
+  document.body.classList.add("printing");
+  window.print();
+}
 
 /** Кнопка дії: підпис — `label`; елемент не живий — сіра й `disabled`. */
 function button(action, live, className, onPress) {
@@ -102,6 +121,11 @@ export function drawItem(item, onAction) {
     buttons.append(
       ...actions.map((action) =>
         button(action, live, "action", () => {
+          // «Друкувати» на картці списку задач: вікно друку телефона, без сервера (картка 36л; 2.12)
+          if (item.kind === "card" && action.id === PRINT) {
+            printItem(node);
+            return;
+          }
           // «Файл» у меню: спершу вибір файла, як ＋, далі звичайний натиск (картка 32; J-6 4b)
           if (item.kind === "menu" && action.id === MENU_FILE) pickFile();
           if (onAction) onAction(item, null, action);
